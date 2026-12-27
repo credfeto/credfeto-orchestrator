@@ -121,9 +121,10 @@ FINGERPRINT_SCHEMA_VERSION=2
 # lib/project-status always asks the tool (`discovery project-status-field`, `project-status-conversion`) and a read
 # it cannot answer fails the step; the self-install asks the installed binary when it lists `discovery
 # feed-response-field`, with three jq filters as its bootstrap reader for a host with no working tool.
-# The predicates of lib/github-status always ask the tool, the plan-approval ones (issue_json_has_plan_comment,
-# issue_json_has_human_plan_approval) too since slice 96 of ~109, which deleted the PREDICATES switch; a
-# plan-approval predicate the tool cannot answer is unknown, and the Issue is skipped for the tick.
+# The predicates of lib/github-status always ask the tool, the plan-approval one (issue_json_has_plan_comment) too
+# since slice 96 of ~109, which deleted the PREDICATES switch; a plan-approval predicate the tool cannot answer is
+# unknown, and the Issue is skipped for the tick. The human-approval predicate is the tool's own since slice 126 of
+# 128, which asks it inside run issue-path.
 # oneshot installs the tool itself (lib/self-install): the native linux-x64 binary, from the tool package on the
 # NuGet feed, checked and kept under ORCHESTRATOR_CMD_INSTALL_DIR. When the environment does not set
 # ORCHESTRATOR_CMD and an installed binary is there, ORCHESTRATOR_CMD is that binary (through the current link);
@@ -523,8 +524,8 @@ TOOL_DENIED_NEGATED_WORKAROUND_PATTERNS=(
 )
 
 # The plan-approval rule's patterns (#1772): copies of the four of the same name in cfwf, which
-# applies the rule in issue plan-status --approval; issue_json_has_human_plan_approval
-# (lib/github-status) applies it host-side. test/oneshot-approval.bats checks each copy is identical
+# applies the rule in issue plan-status --approval; the tool (predicate issue-has-human-plan-approval)
+# applies it host-side. test/oneshot-approval.bats checks each copy is identical
 # to cfwf's, so the two can never disagree on what counts as a human approving a plan. See cfwf for
 # each.
 # shellcheck disable=SC2034  # read by lib/github-status after sourcing

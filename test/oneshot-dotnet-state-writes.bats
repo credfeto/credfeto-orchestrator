@@ -134,7 +134,7 @@ make_state_changes_stub() {
 
 # The state files the removals below remove, each holding "x"
 STATE_CHANGE_FILES=(PullRequest_7.infra-failures PullRequest_7.preflight-failure PullRequest_7.runaway-blocked
-    PullRequest_7.env-unblocks PullRequest_7.env-unblock-cap-notified Issue_9.plan-block Issue_9.blocked-replan
+    PullRequest_7.env-unblocks PullRequest_7.env-unblock-cap-notified Issue_9.blocked-replan
     Issue_9.background-stall Issue_9.last-diagnostic Issue_9.blocked Issue_9.closed-takeover-checked
     Issue_9.closed-pr-tagged)
 
@@ -148,10 +148,9 @@ make_state_change_files() {
 }
 
 # The marks and clears, which always ask the tool (slice 86 of ~108), each with the status it returns
-MARKER_CHANGES=("mark_issue_plan_block 9" "mark_issue_blocked_replan 9" "mark_background_stall PullRequest 7"
-    "mark_env_unblock_cap_notified 7" "clear_infra_failure_count PullRequest 7" "clear_preflight_failure PullRequest 7"
-    "clear_runaway_blocked_marker PullRequest 7" "reset_env_unblock_attempts 7" "clear_issue_plan_block_marker 9"
-    "clear_issue_blocked_replan_marker 9" "clear_background_stall_marker Issue 9" "clear_last_diagnostic Issue 9"
+MARKER_CHANGES=("mark_issue_blocked_replan 9" "mark_background_stall PullRequest 7" "mark_env_unblock_cap_notified 7"
+    "clear_infra_failure_count PullRequest 7" "clear_preflight_failure PullRequest 7"
+    "clear_runaway_blocked_marker PullRequest 7" "reset_env_unblock_attempts 7" "clear_issue_blocked_replan_marker 9" "clear_background_stall_marker Issue 9" "clear_last_diagnostic Issue 9"
     "clear_blocked_marker Issue 9" "rearm_closed_issue_markers 9" "clear_owner_rate_limit")
 
 # Runs each mark and clear once, printing its status, one a line
@@ -169,7 +168,6 @@ run_every_marker_change() {
 expected_marker_changes() {
     local s="${SESSION_BASE_DIR}" d="${ORCHESTRATOR_STATE_DIR}"
     printf '%s\n' \
-        "state mark --session-dir ${s} --type Issue --id 9 --kind plan-block" \
         "state mark --session-dir ${s} --type Issue --id 9 --kind blocked-replan" \
         "state mark --session-dir ${s} --type PullRequest --id 7 --kind background-stall" \
         "state mark --session-dir ${s} --type PullRequest --id 7 --kind env-unblock-cap-notified" \
@@ -178,7 +176,6 @@ expected_marker_changes() {
         "state clear --session-dir ${s} --type PullRequest --id 7 --kind runaway-blocked" \
         "state clear --session-dir ${s} --type PullRequest --id 7 --kind env-unblocks" \
         "state clear --session-dir ${s} --type PullRequest --id 7 --kind env-unblock-cap-notified" \
-        "state clear --session-dir ${s} --type Issue --id 9 --kind plan-block" \
         "state clear --session-dir ${s} --type Issue --id 9 --kind blocked-replan" \
         "state clear --session-dir ${s} --type Issue --id 9 --kind background-stall" \
         "state clear --session-dir ${s} --type Issue --id 9 --kind last-diagnostic" \
@@ -209,7 +206,7 @@ print_changed_state() {
     rm -f "${TEST_TMP}/cmd_args"
     run --separate-stderr run_every_marker_change
     [ "${status}" -eq 0 ]
-    [ "${output}" = "$(printf '0\n%.0s' {1..15})" ]
+    [ "${output}" = "$(printf '0\n%.0s' {1..13})" ]
     [ "${stderr}" = "" ]
     [ "$(recorded_state_changes)" = "$(expected_marker_changes)" ]
     # The stand-in changes nothing, and nor does bash
@@ -231,14 +228,12 @@ print_changed_state() {
         [ "${status}" -eq 0 ]
         # The blocked-replan and cap-notice marks, the runaway-blocked clear and the rate-limit clear say so: their
         # callers act on it (fail closed); the rest return 0, as the bash did, their callers carrying on
-        [ "${output}" = "0
-1
+        [ "${output}" = "1
 0
 1
 0
 0
 1
-0
 0
 0
 0
@@ -246,8 +241,7 @@ print_changed_state() {
 0
 0
 1" ]
-        [ "$(grep -c "state [a-z-]* failed (exit ${tool_status}); taking the state change as not made" <<< "${stderr}")" -eq 17 ]
-        [[ "${stderr}" == *"Failed to write plan-block self-heal marker for Issue #9"* ]]
+        [ "$(grep -c "state [a-z-]* failed (exit ${tool_status}); taking the state change as not made" <<< "${stderr}")" -eq 15 ]
         [[ "${stderr}" == *"Failed to write blocked-replan marker for Issue #9: it is not re-invoked to plan this tick"* ]]
         [[ "${stderr}" == *"Failed to write background-stall marker for PullRequest #7"* ]]
         [[ "${stderr}" == *"Failed to write the env auto-unblock cap notice marker for PR #7: the cap comment is not posted this tick"* ]]

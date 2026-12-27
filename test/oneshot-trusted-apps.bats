@@ -142,23 +142,19 @@ STUBEOF
     [ "${status}" -eq 0 ]
 }
 
-@test "a trusted App never approves a plan, even as a collaborator with the approval keyword (#2181)" {
+@test "a trusted App never approves a plan: the Issue path hands the tool the trusted people alone as approvers (#2181)" {
     TRUSTED_APPS=review-app
-    local trusted='["copilot-pull-request-reviewer","credfeto","github-advanced-security[bot]","review-app"]'
-    local app issue
-    for app in copilot-pull-request-reviewer review-app; do
-        issue='{"comments":[{"author":{"login":"bot"},"body":"## Implementation Plan\n..."},{"author":{"login":"'"${app}"'"},"authorAssociation":"COLLABORATOR","body":"approved"}]}'
-        run issue_json_has_human_plan_approval "${issue}" "bot" "${trusted}"
-        [ "${status}" -ne 0 ]
-    done
-    # A trusted person still does
-    issue='{"comments":[{"author":{"login":"bot"},"body":"## Implementation Plan\n..."},{"author":{"login":"credfeto"},"authorAssociation":"OWNER","body":"approved"}]}'
-    run issue_json_has_human_plan_approval "${issue}" "bot" "${trusted}"
-    [ "${status}" -eq 0 ]
-    # The tool is never handed a trusted App as a person who may approve
-    [[ "$(tool_stub_file "$(tool_stub_calls | wc -l)" trusted-file)" == *'"credfeto"'* ]]
-    [[ "$(tool_stub_file "$(tool_stub_calls | wc -l)" trusted-file)" != *review-app* ]]
-    [[ "$(tool_stub_file "$(tool_stub_calls | wc -l)" trusted-file)" != *copilot-pull-request-reviewer* ]]
+    local trusted='["copilot-pull-request-reviewer","credfeto","github-advanced-security[bot]","review-app"]' call
+    local count_unchanged=0 count_human_driven=0 count_error=0 issue_fp="" issue_idle_advance=0
+    local -a item_status_log=() fields=()
+    issue_path_for_item 7 org/repo '{"comments":[]}' "${trusted}" false false || true
+    call=$(tool_stub_calls | grep -n '^run issue-path ' | tail -n 1 | cut -d: -f1)
+    mapfile -d '' -t fields < <(tool_stub_stdin "${call}")
+    # The trusted logins (field 15) keep the Apps for the fingerprint; the approvers (field 16) never do
+    [ "${fields[14]}" = "${trusted}" ]
+    [[ "${fields[15]}" == *'"credfeto"'* ]]
+    [[ "${fields[15]}" != *review-app* ]]
+    [[ "${fields[15]}" != *copilot-pull-request-reviewer* ]]
 }
 
 @test "a trusted App never adopts a dependency PR, a TRUSTED_APPS App without [bot] included (#2181)" {

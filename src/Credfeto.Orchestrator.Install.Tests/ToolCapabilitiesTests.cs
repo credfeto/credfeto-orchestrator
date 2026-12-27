@@ -32,7 +32,6 @@ public sealed partial class ToolCapabilitiesTests : TestBase
         "child",
         "component",
         "config-dir",
-        "issue-path",
         "login-attempts",
         "login-delay",
         "loop",
@@ -304,6 +303,8 @@ public sealed partial class ToolCapabilitiesTests : TestBase
                 _ = PromptCommandParser.Parse(args: args, error: out error);
 
                 return error;
+            case RunCommandParser.Verb when IssuePathCommand.Matches(args):
+                return string.Empty;
             case RunCommandParser.Verb:
                 _ = RunCommandParser.Parse(args: args, error: out error);
 

@@ -294,57 +294,6 @@ git stale-issue-branch --repo ${TEST_TMP}/stale --issue 13 --ctype  --collate " 
     [ "$(tool_stub_call_count git origin-branch-exists --repo "${REPO_WORK_DIR}" --branch main-copy)" = 3 ]
 }
 
-@test "recover_orphaned_branch discards an orphaned branch only when the tool says origin lacks it, listing its porcelain status first (#252)" {
-    _setup_git_checkout
-    git -C "${REPO_WORK_DIR}" checkout -q -b gone
-    printf 'dirty\n' > "${REPO_WORK_DIR}/dirty.txt"
-    tool_stub_answer 1 "" git origin-branch-exists
-    tool_stub_answer 0 $' M from-the-tool.txt\n\n' git porcelain-status
-    run recover_orphaned_branch
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *$'Files affected:\n M from-the-tool.txt'* ]]
-    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = main ]
-}
-
-@test "recover_orphaned_branch leaves the checkout alone when origin's branch cannot be read, git's 128 included (#252)" {
-    _setup_git_checkout
-    git -C "${REPO_WORK_DIR}" checkout -q -b gone
-    printf 'dirty\n' > "${REPO_WORK_DIR}/dirty.txt"
-    local exit_code
-    for exit_code in 128 129 2 3 125; do
-        tool_stub_answer "${exit_code}" "" git origin-branch-exists
-        run recover_orphaned_branch
-        [ "${status}" -eq 1 ]
-        [[ "${output}" == *"Could not read whether branch 'gone' for org/repo still exists on origin"* ]]
-        [[ "${output}" != *"returning to main"* ]]
-        [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = gone ]
-        [ -f "${REPO_WORK_DIR}/dirty.txt" ]
-    done
-    [ "$(tool_stub_call_count git porcelain-status)" = 0 ]
-    # A branch origin has is no orphan
-    tool_stub_answer 0 "" git origin-branch-exists
-    run recover_orphaned_branch
-    [ "${status}" -eq 1 ]
-    [ "${output}" = "" ]
-}
-
-@test "recover_orphaned_branch leaves the checkout alone when its uncommitted changes cannot be listed (#252)" {
-    _setup_git_checkout
-    git -C "${REPO_WORK_DIR}" checkout -q -b gone
-    printf 'dirty\n' > "${REPO_WORK_DIR}/dirty.txt"
-    tool_stub_answer 1 "" git origin-branch-exists
-    local exit_code
-    for exit_code in 128 3; do
-        tool_stub_answer "${exit_code}" "" git porcelain-status
-        run recover_orphaned_branch
-        [ "${status}" -eq 1 ]
-        [[ "${output}" == *"Could not list the uncommitted changes on orphaned branch 'gone' for org/repo"* ]]
-        [[ "${output}" != *"returning to main"* ]]
-        [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = gone ]
-        [ -f "${REPO_WORK_DIR}/dirty.txt" ]
-    done
-}
-
 @test "autostash_dirty_checkout reports the tool's file count, or an unknown number when it gives none (#252)" {
     _setup_git_checkout
     printf 'new\n' > "${REPO_WORK_DIR}/new.txt"

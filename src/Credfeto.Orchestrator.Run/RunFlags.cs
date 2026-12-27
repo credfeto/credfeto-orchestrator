@@ -25,6 +25,4 @@ internal sealed class RunFlags
     public bool PrStandOff { get; set; }
 
     public bool PrRest { get; set; }
-
-    public bool IssuePath { get; set; }
 }

@@ -100,9 +100,6 @@ public sealed class LoopSkeleton
 
     private const int REST_HOME_SET = 35;
 
-    // and after "issue" and the index (slice 125 of 128)
-    private const int ISSUE_FIELDS = 15;
-
     private static readonly byte[] Next = "next"u8.ToArray();
 
     private static readonly byte[] Read = "pr"u8.ToArray();
@@ -117,8 +114,6 @@ public sealed class LoopSkeleton
 
     private static readonly byte[] Rest = "rest"u8.ToArray();
 
-    private static readonly byte[] Issue = "issue"u8.ToArray();
-
     private readonly PullRequestBlocked? _blocked;
     private readonly int _count;
     private readonly PullRequestBlockedNotice? _notice;
@@ -127,7 +122,6 @@ public sealed class LoopSkeleton
     private readonly PullRequestBlockedSide? _side;
     private readonly PullRequestStandOff? _standOff;
     private readonly PullRequestRest? _rest;
-    private readonly IssuePath? _issue;
 
     // The item whose Blocked step was answered last, blocked or still-blocked, and its read; null otherwise
     private (int Index, PullRequestOpenRead Read)? _lastBlocked;
@@ -152,8 +146,7 @@ public sealed class LoopSkeleton
         PullRequestBlockedSide? side = null,
         PullRequestBlockedNotice? notice = null,
         PullRequestStandOff? standOff = null,
-        PullRequestRest? rest = null,
-        IssuePath? issue = null
+        PullRequestRest? rest = null
     )
     {
         this._count = count;
@@ -163,7 +156,6 @@ public sealed class LoopSkeleton
         this._notice = this._side is null ? null : notice;
         this._standOff = this._blocked is null ? null : standOff;
         this._rest = this._standOff is null ? null : rest;
-        this._issue = issue;
     }
 
     // How many items have been given
@@ -285,13 +277,6 @@ public sealed class LoopSkeleton
         if (first == Rest.Length && this.PendingStartsWith(Rest))
         {
             used = this.TakeRest(answers);
-
-            return true;
-        }
-
-        if (first == Issue.Length && this.PendingStartsWith(Issue))
-        {
-            used = this.TakeIssue(answers);
 
             return true;
         }
@@ -582,94 +567,6 @@ public sealed class LoopSkeleton
             )
             ? rest.Take(request: request, read: none.Read, trustedLogins: none.Logins, child: this.Child)
             : PullRequestRest.RefusedAnswer;
-    }
-
-    // A request for an Issue's path from its fingerprint on (slice 125 of 128) at the start of what is pending: answered
-    // for the item given last, else refused
-    private int? TakeIssue(List<byte> answers)
-    {
-        IssuePath? issue = this._issue;
-
-        return issue is null
-            ? null
-            : this.Whole(start: Issue.Length + 1, values: ISSUE_FIELDS, answers: answers, answer: fields =>
-                this.AnswerIssue(issue: issue, fields: fields)
-            );
-    }
-
-    // The path's answer to the request in fields, or null when they are not one
-    private byte[]? AnswerIssue(IssuePath issue, List<byte[]> fields)
-    {
-        IssuePathRequest? request = IssueRequest(fields);
-
-        if (request is null)
-        {
-            return null;
-        }
-
-        this.ForgetLast();
-
-        return this.Given > 0 && request.Index == this.Given - 1 ? issue.Take(request) : IssuePath.RefusedAnswer;
-    }
-
-    // The request in the fields after "issue" (the index first), or null when a number or a flag is not one
-    private static IssuePathRequest? IssueRequest(List<byte[]> fields)
-    {
-        int? index = Digits(field: fields[0], most: MAX_INDEX_DIGITS);
-        int? schema = Digits(field: fields[9], most: MAX_ENTRY_DIGITS);
-        int? maxIdle = Digits(field: fields[10], most: MAX_ENTRY_DIGITS);
-        bool? approved = Flag(fields[12]);
-        bool? orLater = Flag(fields[13]);
-
-        return index is null || schema is null || maxIdle is null || approved is null || orLater is null
-            ? null
-            : ReadIssueRequest(
-                fields: fields,
-                index: index.Value,
-                schema: schema.Value,
-                maxIdle: maxIdle.Value,
-                approved: approved.Value,
-                orLater: orLater.Value
-            );
-    }
-
-    // The request in the fields after "issue", its numbers and flags already read
-    private static IssuePathRequest ReadIssueRequest(
-        List<byte[]> fields,
-        int index,
-        int schema,
-        int maxIdle,
-        bool approved,
-        bool orLater
-    )
-    {
-        return new(
-            Index: index,
-            Number: Encoding.UTF8.GetString(fields[1]),
-            Repository: Encoding.UTF8.GetString(fields[2]),
-            Command: Encoding.UTF8.GetString(fields[3]),
-            CheckoutDirectory: Encoding.UTF8.GetString(fields[4]),
-            SessionDirectory: Encoding.UTF8.GetString(fields[5]),
-            CharacterType: Encoding.UTF8.GetString(fields[6]),
-            Collation: Encoding.UTF8.GetString(fields[7]),
-            SchemaVersion: schema,
-            MaxIdle: maxIdle,
-            Me: Encoding.UTF8.GetString(fields[11]),
-            PlanApproved: approved,
-            PlanApprovedOrLater: orLater,
-            TrustedLogins: Encoding.UTF8.GetString(fields[14]),
-            IssueJson: Encoding.UTF8.GetString(fields[8])
-        );
-    }
-
-    // "true" or "false", as bash's board reads print them; null for anything else
-    private static bool? Flag(byte[] field)
-    {
-        ReadOnlySpan<byte> value = field;
-        bool isTrue = value.SequenceEqual("true"u8);
-        bool? whenNotTrue = value.SequenceEqual("false"u8) ? false : null;
-
-        return isTrue ? true : whenNotTrue;
     }
 
     // The request in the fields after "rest" (the index first), or null when the index or a set mark is not one
@@ -1055,8 +952,7 @@ public sealed class LoopSkeleton
             || this.PendingIsPrefixOf(BlockedSide)
             || this.PendingIsPrefixOf(BlockedNotice)
             || this.PendingIsPrefixOf(StandOff)
-            || this.PendingIsPrefixOf(Rest)
-            || this.PendingIsPrefixOf(Issue);
+            || this.PendingIsPrefixOf(Rest);
     }
 
     private bool PendingIsPrefixOf(byte[] kind)

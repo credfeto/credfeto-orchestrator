@@ -119,26 +119,18 @@ _warnings() {
 }
 
 @test "a plan-approval predicate the self-installed binary lacks is still asked, and with no answer it is unknown, never false and never jq (#252)" {
-    local command
-    printf 'predicate issue-has-plan-comment\npredicate issue-has-human-plan-approval\n' > "${TEST_TMP}/lacks"
+    printf 'predicate issue-has-plan-comment\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     check_orchestrator_cmd_capabilities 2> "${TEST_TMP}/check-stderr"
     make_stub jq 'printf "jq ran\n" >> "${TEST_TMP}/jq_ran"; exit 0'
 
-    for command in issue-has-plan-comment issue-has-human-plan-approval; do
-        if [ "${command}" = issue-has-plan-comment ]; then
-            run --separate-stderr issue_json_has_plan_comment '{"comments":[{"body":"## Implementation Plan"}]}'
-        else
-            run --separate-stderr issue_json_has_human_plan_approval '{"comments":[{"body":"## Implementation Plan"}]}' me ''
-        fi
-        [ "${status}" -eq 2 ]
-        [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd predicate ${command} gave no answer (exit 2); taking its answer as unknown" ]]
-        [[ "${stderr}" != *Usage* ]]
-    done
+    run --separate-stderr issue_json_has_plan_comment '{"comments":[{"body":"## Implementation Plan"}]}'
+    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd predicate issue-has-plan-comment gave no answer (exit 2); taking its answer as unknown" ]]
+    [[ "${stderr}" != *Usage* ]]
     [ ! -s "${TEST_TMP}/check-stderr" ]
     [ ! -e "${TEST_TMP}/jq_ran" ]
     [ "$(grep -c '^predicate issue-has-plan-comment$' "${TEST_TMP}/calls")" -eq 1 ]
-    [ "$(grep -c '^predicate issue-has-human-plan-approval --me me --trusted-file ' "${TEST_TMP}/calls")" -eq 1 ]
 }
 
 @test "orchestrator_cmd_supports lets every command through until a binary was checked (#2095)" {

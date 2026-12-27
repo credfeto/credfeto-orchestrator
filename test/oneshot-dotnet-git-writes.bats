@@ -31,6 +31,7 @@ _STATE_WRITES='save-infra-failures | save-invocations | save-env-unblock-attempt
 make_git_writes_cmd_stub() {
     make_stub_multiline fake-orchestrator \
         "case \"\$1\" in checks | discovery) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
+        "[ \"\$1 \$2\" != 'run issue-path' ] || exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\"" \
         "[ \"\$1\" != git ] || case \"\$2\" in ${_GIT_READS}) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
         "[ \"\$1\" != state ] || case \"\$2\" in infra-failures | env-unblock-attempts | invocations | marker | runaway-backstop | session-outcome | last-diagnostic | precheck-result | pull-duration-baseline | rate-limit | ${_STATE_WRITES}) exec $(printf '%q' "${STUB_BIN}/orchestrator-tool-stub") \"\$@\" ;; esac" \
         '{ printf "%s\n" "$@"; printf -- "---\n"; } >> "${TEST_TMP}/cmd_args"' \
@@ -328,7 +329,7 @@ restore-checkout --repo /work/my repo --ref feat/1 x" ]
     _call_always_asked_writes
     [ "$(_asked_writes)" = "$(_always_asked_lines)" ]
 }
-@test "ensure_repo_current, checkout_item_branch, recover_orphaned_branch and try_nonagentic_rebase hand their writes to the tool (#252)" {
+@test "ensure_repo_current, checkout_item_branch and try_nonagentic_rebase hand their writes to the tool (#252)" {
     make_git_writes_cmd_stub
     _setup_git_checkout
     git -C "${REPO_WORK_DIR}" checkout -q -b feat/1-x
@@ -349,12 +350,7 @@ rebase-onto --repo ${repo} --upstream origin/main --abort-on-failure" ]
 checkout-branch --repo ${repo} --branch main" ]
     rm "${TEST_TMP}/cmd_args"
     git -C "${REPO_WORK_DIR}" checkout -q -b gone/2
-    run recover_orphaned_branch
-    [ "${status}" -eq 0 ]
-    [ "$(_asked_writes)" = "fetch-prune --repo ${repo} --hide-errors
-checkout-branch --repo ${repo} --branch main --force
-rebase-onto --repo ${repo} --upstream origin/main" ]
-    rm "${TEST_TMP}/cmd_args"
+    git -C "${REPO_WORK_DIR}" checkout -q main
     printf '%s' 0 > "${TEST_TMP}/status"
     run try_nonagentic_rebase gone/2
     [ "${status}" -eq 0 ]
@@ -418,18 +414,6 @@ checkout-branch --repo ${REPO_WORK_DIR} --branch main --hide-errors" ]
 checkout-branch --repo ${REPO_WORK_DIR} --branch feat/1-x
 checkout-branch --repo ${REPO_WORK_DIR} --branch main --hide-errors" ]
     [ ! -e "${TEST_TMP}/git_calls" ]
-}
-
-@test "recover_orphaned_branch leaves the checkout as it is when the tool gives no answer for the fetch (#252)" {
-    make_git_writes_cmd_stub
-    _setup_git_checkout
-    git -C "${REPO_WORK_DIR}" checkout -q -b gone/2
-    printf '125' > "${TEST_TMP}/status-fetch-prune"
-    run --separate-stderr recover_orphaned_branch
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"$(_not_done fetch-prune 125 "the fetch")"* ]]
-    [ "$(_asked_writes)" = "fetch-prune --repo ${REPO_WORK_DIR} --hide-errors" ]
-    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = gone/2 ]
 }
 
 @test "checkout_item_branch fails, so the item is skipped, when the tool gives no answer for the tracking checkout or the switch to main (#252)" {
