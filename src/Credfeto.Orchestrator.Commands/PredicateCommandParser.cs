@@ -23,6 +23,8 @@ public static class PredicateCommandParser
     public const string Repository = "--repo";
     public const string Me = "--me";
     public const string Email = "--email";
+    public const string Creator = "--creator";
+    public const string Trusted = "--trusted";
 
     private static readonly IReadOnlyList<string> CommentOptions =
     [
@@ -197,6 +199,13 @@ public static class PredicateCommandParser
             name: "commits-have-author-identity",
             kind: PredicateKind.COMMITS_HAVE_AUTHOR_IDENTITY,
             options: [Me, Email]
+        );
+        Add(
+            definitions: definitions,
+            name: "pr-handed-to-bot",
+            kind: PredicateKind.PR_HANDED_TO_BOT,
+            options: [Me, Creator, Trusted],
+            required: [Me]
         );
         Add(definitions: definitions, name: "labels-include-blocked", kind: PredicateKind.LABELS_INCLUDE_BLOCKED);
     }

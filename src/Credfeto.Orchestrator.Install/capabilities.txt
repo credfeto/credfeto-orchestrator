@@ -135,6 +135,7 @@ predicate issue-has-plan-comment
 predicate labels-include-blocked
 predicate pr-annotate-required-checks
 predicate pr-env-block-image-sha
+predicate pr-handed-to-bot
 predicate pr-has-failed-check-of-unknown-requiredness
 predicate pr-has-failed-required-check
 predicate pr-has-only-passed-checks

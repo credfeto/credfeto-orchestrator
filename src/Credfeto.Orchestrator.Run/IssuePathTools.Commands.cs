@@ -100,7 +100,47 @@ public sealed partial class IssuePathTools
             input: input
         );
 
-        return output is { Started: true, Status: 0 };
+        return output is { Started: true, Status: 0 }
+            || this.HandedToBot(request: request, number: number, command: command, input: input);
+    }
+
+    // pr_has_bot_authored_commit's second signal (#1745): the pull request is assigned to the bot and to no trusted
+    // human, as the tool's predicate pr-handed-to-bot reads the same commit authors' read, which carries the assignees
+    private bool HandedToBot(IssuePathRequest request, string number, byte[] command, byte[] input)
+    {
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words(
+            request.Command,
+            "predicate",
+            "pr-handed-to-bot",
+            "--me",
+            request.Me,
+            "--creator",
+            request.Creator,
+            "--trusted",
+            request.TrustedLogins
+        );
+        ChildOutput output = ChildProcess.ReadFromInputQuietly(
+            path: command,
+            arguments: arguments,
+            environment: ProcessEnvironment.ReadOwn(),
+            blockedSignals: 0,
+            input: input
+        );
+
+        if (output is not { Started: true, Status: 0 })
+        {
+            return false;
+        }
+
+        this.Info(
+            "PR #"
+                + number
+                + " in "
+                + request.Repository
+                + ": assigned to the bot and to no trusted human - treating as bot-driven (adopted through assignment)"
+        );
+
+        return true;
     }
 
     // fetch_pr_commit_authors_json: the read tried the given number of times, the delay between tries

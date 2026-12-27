@@ -35,9 +35,25 @@ public static class GitHubJsonOutput
     }
 
     // {"commits":[{"authors":[{"login":L,"email":E}]}]}
-    public static string Commits(IReadOnlyList<PullRequestCommit> commits)
+    // {"commits":[...]} and, when it has any, "assignees":[{"login":L}] in the shape of the pull request JSON the
+    // stand-off reads, so a pull request handed to the bot by assignment is told from its commits' read (#1745)
+    public static string Commits(PullRequestCommitAuthors commits)
     {
-        return Text(JqValue.FromObject([new(Name: "commits", Value: JqValue.FromArray([.. commits.Select(Commit)]))]));
+        JqValue list = JqValue.FromArray([.. commits.Commits.Select(Commit)]);
+
+        if (commits.Assignees.Count == 0)
+        {
+            return Text(JqValue.FromObject([new(Name: "commits", Value: list)]));
+        }
+
+        JqValue assignees = JqValue.FromArray([.. commits.Assignees.Select(Assignee)]);
+
+        return Text(JqValue.FromObject([new(Name: "commits", Value: list), new(Name: "assignees", Value: assignees)]));
+    }
+
+    private static JqValue Assignee(string login)
+    {
+        return JqValue.FromObject([new(Name: "login", Value: JqValue.FromString(login))]);
     }
 
     private static JqValue Commit(PullRequestCommit commit)

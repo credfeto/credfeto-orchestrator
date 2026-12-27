@@ -108,11 +108,11 @@ public sealed class GitHubReaderStandOffTests : TestBase
     }
 
     [Fact]
-    public async Task CommitAuthorsAreAskedOfPrViewForTheCommitsFieldAsync()
+    public async Task CommitAuthorsAreAskedOfPrViewForTheCommitsAndAssigneesFieldsAsync()
     {
         FakeMcpToolCaller tools = new(
             result: """
-            {"pr":"org/repo#7","commits":[
+            {"pr":"org/repo#7","assignees":"steward, Owner","commits":[
               {"oid":"abc","authors":[
                 {"login":"bot-user","email":"bot@example.test","name":"Bot"},
                 {"login":"","email":"jo@example.test","name":"Jo"}
@@ -123,11 +123,12 @@ public sealed class GitHubReaderStandOffTests : TestBase
             error: null
         );
 
-        IReadOnlyList<PullRequestCommit> commits = await new GitHubReader(tools).PullRequestCommitsAsync(
+        PullRequestCommitAuthors read = await new GitHubReader(tools).PullRequestCommitsAsync(
             repository: "org/repo",
             pullRequest: 7,
             cancellationToken: this.CancellationToken()
         );
+        IReadOnlyList<PullRequestCommit> commits = read.Commits;
 
         Assert.Equal(expected: 2, actual: commits.Count);
         Assert.Equal(
@@ -139,16 +140,34 @@ public sealed class GitHubReaderStandOffTests : TestBase
             actual: commits[0].Authors
         );
         Assert.Empty(commits[1].Authors);
+        Assert.Equal(expected: "steward|Owner", actual: string.Join(separator: '|', values: read.Assignees));
         Assert.Equal(expected: "pr_view", actual: tools.Tool);
         Assert.Equal(
             expected: new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["repo"] = "org/repo",
                 ["pr"] = "7",
-                ["fields"] = "[\"commits\"]",
+                ["fields"] = "[\"commits\",\"assignees\"]",
             },
             actual: tools.Arguments
         );
+    }
+
+    [Theory]
+    [InlineData("""{"commits":[]}""")]
+    [InlineData("""{"commits":[],"assignees":""}""")]
+    [InlineData("""{"commits":[],"assignees":" , "}""")]
+    [InlineData("""{"commits":[],"assignees":null}""")]
+    [InlineData("""{"commits":[],"assignees":["bot-user"]}""")]
+    [InlineData("""{"commits":[],"assignees":5}""")]
+    public async Task AssigneesInAnotherShapeAreNoAssigneeAsync(string result)
+    {
+        PullRequestCommitAuthors read = await new GitHubReader(
+            new FakeMcpToolCaller(result: result, error: null)
+        ).PullRequestCommitsAsync(repository: "org/repo", pullRequest: 7, cancellationToken: this.CancellationToken());
+
+        Assert.Empty(read.Commits);
+        Assert.Empty(read.Assignees);
     }
 
     [Theory]

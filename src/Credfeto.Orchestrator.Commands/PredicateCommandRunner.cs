@@ -60,6 +60,14 @@ public sealed class PredicateCommandRunner
                     myEmail: Option(command: command, name: PredicateCommandParser.Email, fallback: string.Empty)
                 )
             ),
+            PredicateKind.PR_HANDED_TO_BOT => Answer(
+                BotAssignment.HandedToBot(
+                    json: input,
+                    me: Option(command: command, name: PredicateCommandParser.Me, fallback: string.Empty),
+                    creator: Option(command: command, name: PredicateCommandParser.Creator, fallback: string.Empty),
+                    trusted: command.Options.GetValueOrDefault(key: PredicateCommandParser.Trusted)
+                )
+            ),
             _ => await this.RunWithFilesAsync(command: command, input: input, cancellationToken: cancellationToken),
         };
     }

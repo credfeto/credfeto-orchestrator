@@ -750,17 +750,26 @@ find_open_nonblocked_pr_for_repo() {
 }
 
 # Tests whether the bot (_GH_ME) has authored (or co-authored) at least one commit on the given
-# PR - the signal that the bot, not a human, is driving the branch (#1131).
+# PR - the signal that the bot, not a human, is driving the branch (#1131) - or the PR is assigned
+# to the bot and to no trusted human, which hands it to the bot whoever authored its commits (#1745:
+# the tool's predicate pr-handed-to-bot, over the same read, which carries the assignees). The
+# trusted logins are the optional third argument, else get_trusted_logins' for the current repo.
 # Returns 0 when a bot-authored commit exists, 1 when none does, and 2 when the gh fetch fails
 # after retries - distinct from 1 so callers can propagate a transient error instead of
 # misreading it as "human-driven".
 pr_has_bot_authored_commit() {
-    local repo_full="$1" pr_number="$2" commits_json
+    local repo_full="$1" pr_number="$2" trusted="${3:-}" commits_json
     # An unresolved identity would make every commit look human-authored, so it is a failure to
     # classify, not an answer (#1517).
     resolve_gh_me || return 2
     commits_json=$(fetch_pr_commit_authors_json "${repo_full}" "${pr_number}") || return 2
-    commits_json_has_author_identity "${commits_json}" "${_GH_ME}" "${GIT_USER_EMAIL}"
+    commits_json_has_author_identity "${commits_json}" "${_GH_ME}" "${GIT_USER_EMAIL}" && return 0
+    if [ -z "${trusted}" ] && [ "${repo_full}" = "${REPO_FULL:-}" ]; then
+        trusted=$(get_trusted_logins 2> /dev/null) || trusted=""
+    fi
+    _predicate_with_orchestrator_cmd pr-handed-to-bot "${commits_json}" --me "${_GH_ME}" \
+        --creator "${PR_CREATOR_LOGIN:-}" ${trusted:+--trusted "${trusted}"} > /dev/null 2>&1 || return 1
+    info "PR #${pr_number} in ${repo_full}: assigned to the bot and to no trusted human - treating as bot-driven (adopted through assignment)" >&2
 }
 
 # Prints, one a line, the numbers of the open PRs in <pr_list> (fetch_open_prs_with_closing_issues' JSON) that
@@ -821,7 +830,7 @@ find_human_taken_over_pr_for_issue() {
         [ -n "${candidate}" ] || continue
         # This candidate owns the issue - commit authorship decides who is driving it.
         commit_rc=0
-        pr_has_bot_authored_commit "${REPO_FULL}" "${candidate}" || commit_rc=$?
+        pr_has_bot_authored_commit "${REPO_FULL}" "${candidate}" "${trusted}" || commit_rc=$?
         [ "${commit_rc}" -eq 2 ] && return 2
         # Bot-driven PR - not a takeover; the pivot handles it.
         [ "${commit_rc}" -eq 0 ] && continue
