@@ -103,7 +103,7 @@ teardown() {
 # $1/side-replies' lines in turn: "side <v>", "raw <printf format>", "close" or "none"; refused without it. A Discord
 # blocked notice (slice 122 of ~128) likewise: its sixteen values and the count to $1/notice-requests, the entries to
 # $1/notice-environ, answered with $1/notice-replies' lines in turn: "notice <v>", "raw <printf format>", "close" or
-# "none"; refused without it. A stand-off check (slice 123 of ~132) likewise: its seventeen values and the count to
+# "none"; refused without it. A stand-off check (slice 123 of ~132) likewise: its sixteen values and the count to
 # $1/standoff-requests, the entries to $1/standoff-environ, answered with $1/standoff-replies' lines in turn:
 # "standoff <v> [<logins>]", "raw <printf format>", "close" or "none"; refused without it. The rest of the pull-request
 # path (slice 124 of ~128) likewise: its thirty-seven values and the count to $1/rest-requests, the entries to
@@ -204,7 +204,7 @@ _loop_serve() {
             [ ! -e "${t}/notice-replies" ] || reply=$(sed -n "${notice_asked}p" "${t}/notice-replies")
         elif [ "${kind}" = standoff ]; then
             values=()
-            for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do
+            for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
                 IFS= read -r -d '' -u "${from}" value
                 values+=("${value}")
             done

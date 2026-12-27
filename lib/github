@@ -471,27 +471,6 @@ resolve_gh_me() {
     return 1
 }
 
-# Lists the numbers of open PRs created by the bot (@me) in the given repo, one per line, in
-# gh pr list order.  Shared by find_open_nonblocked_pr_for_repo and
-# find_human_taken_over_pr_for_issue so the author filter cannot drift between the pivot and
-# stand-off paths (#1134).  PRs carrying the Blocked label are excluded unless include_blocked
-# is "true" - the pivot must never work a Blocked PR, but the takeover stand-off must still see
-# a Blocked human-driven PR, otherwise tagging it Blocked blinds the stand-off and a reopened
-# issue gets duplicate work (#1134 review).
-# Returns 1 if the identity lookup or the read fails.
-# The tool lists every open PR through the cfwf MCP server's pr_list and keeps those whose author is
-# _GH_ME (the AI agent) or PR_CREATOR_LOGIN (the PR create bot that opens the PRs for its work), the
-# logins compared without regard to case (#252).
-# _GH_ME is resolved lazily (with retries) on the first call and cached for subsequent calls.
-list_bot_created_open_prs() {
-    local repo_full="$1" include_blocked="${2:-false}"
-
-    resolve_gh_me || return 1
-
-    _github_read_with_orchestrator_cmd own-open-prs --repo "${repo_full}" --me "${_GH_ME}" \
-        --creator "${PR_CREATOR_LOGIN}" --include-blocked "${include_blocked}"
-}
-
 # Fetches the given comma-separated --json fields for a PR with the standard retry treatment
 # (#1090); single definition shared by every helper that needs a partial PR fetch (#1134).
 # Arguments: PR number, field list, repo (defaults to REPO_FULL from the current repo context).
@@ -538,25 +517,6 @@ _checks_read_with_orchestrator_cmd() {
 # MCP server's pr_list, which lists every open PR (#252).
 fetch_open_prs_with_closing_issues() {
     _github_read_with_orchestrator_cmd open-prs-closing-issues --repo "$1"
-}
-
-# Prints, as one line of JSON, the login and email of every author and co-author of each commit on
-# PR pr_number in repo_full, the fields json_has_commit_author_identity reads:
-# {"commits":[{"authors":[{"login":L,"email":E}]}]}, where L is empty when GitHub has not linked
-# the email to an account. Retries like fetch_pr_fields_json and returns non-zero once it gives up.
-# The tool reads them through the cfwf MCP server's pr_view (#252).
-fetch_pr_commit_authors_json() {
-    local repo_full="$1" pr_number="$2" attempt=1 result
-    while [ "${attempt}" -le "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" ]; do
-        if result=$(_github_read_with_orchestrator_cmd pr-commit-authors --repo "${repo_full}" --pr "${pr_number}"); then
-            printf '%s' "${result}"
-            return 0
-        fi
-        [ "${attempt}" -lt "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" ] && [ "${GH_ITEM_FETCH_RETRY_DELAY_SECS}" -gt 0 ] \
-            && sleep "${GH_ITEM_FETCH_RETRY_DELAY_SECS}"
-        attempt=$((attempt + 1))
-    done
-    return 1
 }
 
 # Prints how many commits branch head_branch of repo_full is behind base_branch (the compare API's
@@ -656,111 +616,22 @@ pr_branch_behind_base() {
     [ "${behind_by}" -gt 0 ]
 }
 
-# Reads JSON with a .commits array on stdin and succeeds when any commit matches the given
-# identity - by resolved GitHub login (of that commit's author OR co-author), or, ONLY when that
-# ENTIRE COMMIT has no resolved login at all (neither author nor any co-author), by raw
-# commit-author email. GitHub maps commit author emails to logins asynchronously after a push; a
-# freshly-pushed commit's login can be temporarily empty even though the raw email (whatever the
-# committer's git identity actually wrote) is present immediately (#1294 - confirmed live: a
-# genuinely bot-authored PR was misclassified as human-driven for ~1h48m purely because the login
-# resolution for its latest commit hadn't landed yet).
-#
-# The email match is deliberately gated per COMMIT, not per individual author entry (#1294
-# review, round 2): raw commit-author email is unauthenticated - anyone with push access can set
-# `git config user.email`, or add a free-text `Co-authored-by:` trailer, to any string, including
-# a value copied from the bot's own commit history (it is literally the author email on every
-# commit the bot makes). Gating per author-entry instead of per commit was itself found to be
-# bypassable: a commit resolved to a genuine human primary author, plus an attacker-added
-# co-author trailer whose email matched, still matched via that co-author entry even though the
-# commit as a whole was unambiguously human-authored. Grouping by commit and requiring NONE of
-# that commit's authors to have a resolved login before trusting any of their emails closes that
-# gap: a commit whose primary author OR any co-author DOES resolve - to the bot, to a human
-# taking over, or to anyone else - is decided by that verified signal alone; email only ever
-# fills the gap when GitHub has told us nothing at all about that commit's identity, never
-# overrides what GitHub has already told us about it.
-#
-# Comparison is case-insensitive on the email side: a commit's raw author email can be recorded
-# in different case than GIT_USER_EMAIL depending on how it was set, and this is not a security
-# boundary (unlike the login match, which is exact) - it only ever fires for the one identity we
-# supply statically in advance, so any is-obviously-a-different-string values still stay refused.
-#
-# The email match exists only for identities we know statically in advance (the bot's own
-# GIT_USER_EMAIL) - there is no general "trusted emails" list, so this is not a substitute for
-# the login check for OTHER (non-bot) trusted identities, only a lag-immune addition to it for
-# the one identity callers can supply an email for. Single definition shared by the pivot and
-# human-driven predicates so they cannot diverge (#1134).
-json_has_commit_author_identity() {
-    local json
-    json=$(cat)
-    commits_json_has_author_identity "${json}" "$1" "${2:-}"
-}
-
-# The same answer as json_has_commit_author_identity, for JSON given as the first argument: `ORCHESTRATOR_CMD predicate
-# commits-have-author-identity` answers (#252); any failure of the tool is read as no match.
-commits_json_has_author_identity() {
-    local json="$1" me="$2" my_email="${3:-}"
-    _predicate_with_orchestrator_cmd commits-have-author-identity "${json}" --me "${me}" --email "${my_email}" \
-        > /dev/null 2>&1 || return 1
-}
-
-# Queries GitHub for the first open, non-blocked PR in the given repo that the bot is actually
-# driving: created by @me AND containing at least one commit authored by @me (#1131).  PR
-# creation authorship alone is not enough - the issue workflow creates the draft PR, but a human
-# can take over the branch afterwards (rebasing the bot's placeholder commit away), and such a
-# PR must be left alone rather than re-invoked against the human's work.
-# Outputs the PR number on stdout, or empty string if no candidate qualifies.
-# A candidate whose commits cannot be fetched is scanned past - one broken PR (e.g. from a
-# deleted fork) must not block pivoting to a healthy later one (#1134) - but if no bot-driven PR
-# is found after such a failure the lookup returns 1, because misreading "could not tell" as
-# "PR-less" would let the issue workflow open a duplicate branch.
-# Returns 1 if the PR list fetch fails.
-# Optional second argument include_blocked ("true"/"false", default "false"): by default a
-# Blocked PR is filtered out of the candidate list entirely, same as list_bot_created_open_prs'
-# own default - right for a caller that only wants a PR it should actively pivot into and drive.
-# A caller that instead needs to recognize "this issue's own PR exists but is Blocked" (so it can
-# stand off explicitly, rather than fall through to Blocked-PR-shaped candidates being invisible
-# and misread as "no PR yet, still needs one opened") must pass "true" here (#1463 review - see
-# oneshot's issue-pivot call site, which pairs this with its own existing pr_json_has_blocked_label
-# check once the candidate is fetched).
+# Prints the number of the newest open PR in the given repo that the bot owns (#1745): assigned to the bot (_GH_ME),
+# whoever opened it, or assigned to nobody and opened by the bot or the PR create bot (PR_CREATOR_LOGIN). Who owns a PR
+# is decided by its assignees alone; a PR a GitHub App other than those two opened (a dependency bot) is never one. The
+# tool (`github own-open-prs`) lists the open PRs through the cfwf MCP server's pr_list and reads each candidate's
+# author and assignees with pr_view, newest first; one it cannot read is passed over, but when no PR is the bot's after
+# such a failure the read fails, because misreading "could not tell" as "PR-less" would let the issue workflow open a
+# duplicate branch. Prints nothing when the bot owns none. Returns 1 when the identity or the read fails.
+# Optional second argument include_blocked ("true"/"false", default "false"): by default a Blocked PR is left out,
+# right for a caller that only wants a PR it should pivot into and drive. A caller that needs to recognize "this
+# issue's own PR exists but is Blocked" (so it can stand off explicitly, rather than misread it as "no PR yet") passes
+# "true" (#1463 review: oneshot's issue-pivot call site, which pairs it with its own pr_json_has_blocked_label check).
 find_open_nonblocked_pr_for_repo() {
     local repo_full="$1" include_blocked="${2:-false}"
-
-    local candidates candidate commit_rc scan_error=0
-    candidates=$(list_bot_created_open_prs "${repo_full}" "${include_blocked}") || return 1
-    while IFS= read -r candidate; do
-        [ -n "${candidate}" ] || continue
-        commit_rc=0
-        pr_has_bot_authored_commit "${repo_full}" "${candidate}" || commit_rc=$?
-        if [ "${commit_rc}" -eq 0 ]; then
-            printf '%s' "${candidate}"
-            return 0
-        fi
-        if [ "${commit_rc}" -eq 2 ]; then
-            warn "Failed to fetch commits for PR #${candidate} in ${repo_full} - continuing scan"
-            scan_error=1
-            continue
-        fi
-        # Diagnosable trail for a systemic misclassification: if GIT_USER_EMAIL stops mapping
-        # to the bot account, every bot PR lands here and the orchestrator goes quiet with only
-        # a "human-driven" count to show for it (#1134).
-        warn "PR #${candidate} in ${repo_full}: created by the bot but has no bot-authored commits - treating as human-driven"
-    done <<< "${candidates}"
-    [ "${scan_error}" -eq 0 ] || return 1
-    return 0
-}
-
-# Tests whether the bot (_GH_ME) has authored (or co-authored) at least one commit on the given
-# PR - the signal that the bot, not a human, is driving the branch (#1131).
-# Returns 0 when a bot-authored commit exists, 1 when none does, and 2 when the gh fetch fails
-# after retries - distinct from 1 so callers can propagate a transient error instead of
-# misreading it as "human-driven".
-pr_has_bot_authored_commit() {
-    local repo_full="$1" pr_number="$2" commits_json
-    # An unresolved identity would make every commit look human-authored, so it is a failure to
-    # classify, not an answer (#1517).
-    resolve_gh_me || return 2
-    commits_json=$(fetch_pr_commit_authors_json "${repo_full}" "${pr_number}") || return 2
-    commits_json_has_author_identity "${commits_json}" "${_GH_ME}" "${GIT_USER_EMAIL}"
+    resolve_gh_me || return 1
+    _github_read_with_orchestrator_cmd own-open-prs --repo "${repo_full}" --me "${_GH_ME}" \
+        --creator "${PR_CREATOR_LOGIN}" --include-blocked "${include_blocked}"
 }
 
 # Prints, one a line, the numbers of the open PRs in <pr_list> (fetch_open_prs_with_closing_issues' JSON) that
@@ -786,45 +657,44 @@ standoff_candidates() {
     return 1
 }
 
-# Finds an open PR that belongs to the given issue and that a human is developing: it has zero
-# bot-authored commits (#1131). Such an issue must be stood off: it is invisible to the
-# find_open_nonblocked_pr_for_repo pivot (no bot commits), but re-working it as a fresh issue would
-# open a duplicate branch/PR alongside the human's work. The PR may have been opened by the bot and
-# taken over, by the PR create bot, or by a trusted person (the owner, a collaborator, a
-# whitelisted user) from the start; whoever opened it, only whose commits are on it decides (#1517).
-# A PR opened by anyone else is not considered: a stranger's PR that says "Closes #N" must not be
-# able to park an Issue, nor be tagged Blocked and commented on by the closed-issue path.
-# Ownership is matched via closingIssuesReferences; only when a PR declares NO closing
-# references at all does the branch-naming convention (issue_branch_regex, lib/git) serve as a
-# fallback - a human takeover can edit the "Closes #N" line out of the PR body entirely, and the
-# stand-off must not silently vanish with it, but explicit references pointing at a different
-# issue must win over a stale branch name (#1134). Blocked PRs are included: a Blocked
-# human-driven PR still owns its issue's work (#1134 review).
-# One fetch_open_prs_with_closing_issues call returns the author, references and branch name of
-# every open PR, so the ownership check costs no per-PR call and only the PR that owns the issue
-# needs its commits fetched. When the issue's own PR cannot be classified this returns 2: a permanently unfetchable
-# PR that owns the issue keeps its issue conservatively parked rather than risking duplicate work
+# Finds an open PR that belongs to the given issue and that someone other than the bot owns (#1745): its assignees are
+# others, not the bot, or it has none and neither the bot nor the PR create bot opened it (`github pr-bot-owned`, the
+# rule find_open_nonblocked_pr_for_repo's pivot follows, so every PR that may own the issue is either pivoted to or
+# stood off). Such an issue must be stood off: re-working it as a fresh issue would open a duplicate branch/PR alongside
+# the other owner's work. Only a PR opened by the bot, by the PR create bot or by a trusted person (the owner, a
+# collaborator, a whitelisted user) is considered: a stranger's PR that says "Closes #N" must not be able to park an
+# Issue, nor be tagged Blocked and commented on by the closed-issue path.
+# Ownership of the issue is matched via closingIssuesReferences; only when a PR declares NO closing references at all
+# does the branch-naming convention (issue_branch_regex, lib/git) serve as a fallback - a human can edit the "Closes #N"
+# line out of the PR body entirely, and the stand-off must not silently vanish with it, but explicit references pointing
+# at a different issue must win over a stale branch name (#1134). Blocked PRs are included: a Blocked PR someone else
+# owns still owns its issue's work (#1134 review).
+# One fetch_open_prs_with_closing_issues call returns the author, references and branch name of every open PR, so only
+# the PRs that may own the issue need their assignees read. When one of them cannot be read this returns 2: a
+# permanently unreadable PR that owns the issue keeps its issue conservatively parked rather than risking duplicate work
 # alongside it (#1134 review round 3).
 # Uses REPO_FULL from the current repo context (set_repo_context).
-# Outputs the PR number and returns 0 when such a PR exists; returns 1 when none does; returns 2
-# on a gh failure, or when the identity or the trusted logins cannot be resolved (caller should skip
-# the item rather than risk duplicating work).
+# Outputs the PR number and returns 0 when such a PR exists; returns 1 when none does; returns 2 on a read failure, or
+# when the identity or the trusted logins cannot be resolved (caller should skip the item rather than risk duplicating
+# work).
 find_human_taken_over_pr_for_issue() {
     local issue_id="$1"
 
-    local pr_list trusted candidates candidate commit_rc
+    local pr_list trusted candidates candidate owned
     resolve_gh_me || return 2
     trusted=$(get_trusted_logins) || return 2
     pr_list=$(fetch_open_prs_with_closing_issues "${REPO_FULL}") || return 2
     candidates=$(standoff_candidates "${pr_list}" "${issue_id}" "${trusted}") || return 2
     while IFS= read -r candidate; do
         [ -n "${candidate}" ] || continue
-        # This candidate owns the issue - commit authorship decides who is driving it.
-        commit_rc=0
-        pr_has_bot_authored_commit "${REPO_FULL}" "${candidate}" || commit_rc=$?
-        [ "${commit_rc}" -eq 2 ] && return 2
-        # Bot-driven PR - not a takeover; the pivot handles it.
-        [ "${commit_rc}" -eq 0 ] && continue
+        owned=$(_github_read_with_orchestrator_cmd pr-bot-owned --repo "${REPO_FULL}" --pr "${candidate}" \
+            --me "${_GH_ME}" --creator "${PR_CREATOR_LOGIN}") || return 2
+        case "${owned}" in
+            # The bot's own PR - the pivot handles it.
+            true) continue ;;
+            false) ;;
+            *) return 2 ;;
+        esac
         printf '%s' "${candidate}"
         return 0
     done <<< "${candidates}"
@@ -984,7 +854,7 @@ dirty_branch_owned_by_queued_item() {
 # feature PR into the CI-verify-only prompt that forbids code changes. The branch name is chosen
 # freely by whoever opens a PR, so only a same-repository branch (whose author has write access)
 # counts: a PR from a fork never does, whatever it is called, and so is never exempted from the
-# human-driven and assignee stand-off checks or given the verify-only prompt. isCrossRepository is
+# assignee stand-off check or given the verify-only prompt. isCrossRepository is
 # only ever true when fetch_pr_json says so, so a PR JSON without the field is treated as
 # same-repository. The tool answers it as read_pr_fields' dependency-branch field (pr_field), and whether a label name
 # holds "dependencies" in any case as its dependency-label field (#252).
@@ -1112,23 +982,14 @@ pr_json_assigned_to_another() {
 
 # Decides whether main stands off an open pull request it has just read (<pr_json>, after read_pr_fields), in one call
 # of the tool (`ORCHESTRATOR_CMD discovery pr-standoff`, slice 102 of ~110 of #252), and sets _PR_STANDOFF to the
-# answer:
-#   human-driven        a human is developing it (#1131): the bot (_GH_ME, or by GIT_USER_EMAIL a commit whose login
-#                       has not resolved, #1294) authored none of its commits, and either the bot or the PR create bot
-#                       (PR_CREATOR_LOGIN) opened it (the issue workflow's draft PR, since taken over) or a trusted human
-#                       committed to it. A dependency PR never is: by its same-repository depends/ or dependabot/
-#                       branch (pr_field dependency-branch, set once at push time, so checked ahead of the author), or,
-#                       for a PR the bot did not open, by a "dependencies" label in any case (#1134: issue-label sync can
-#                       put such a label on any bot PR, so it is not consulted for one). Only the trusted people in
-#                       <trusted_logins> (get_trusted_logins' list) count (trusted_users_from, #2181), none when that
-#                       read fails; a trusted human's commit is seen by its resolved login only.
-#   assigned            it is assigned to someone other than _GH_ME (#1142), and is not a dependency PR adopted by
+# answer. Who owns the pull request is decided by its assignees alone (#1745):
+#   assigned            it is assigned to someone and not to _GH_ME (#1142), and is not a dependency PR adopted by
 #                       trusted maintainers (#1977: leaving out _GH_ME and the PR create bot, #1981, it has an assignee
-#                       and all are trusted people; pr_json_is_owner_adopted_dependency_pr)
-#   none                main works it
-#   authorship-unknown  who is developing it cannot be told: the login lookup fails (resolve_gh_me), jq would fail on
-#                       its author or commits, or the tool fails or answers with anything else (with a warning). The
-#                       caller skips the item for this tick.
+#                       and all are trusted people in <trusted_logins>, get_trusted_logins' list through
+#                       trusted_users_from, #2181; pr_json_is_owner_adopted_dependency_pr)
+#   none                main works it: it is assigned to _GH_ME, or to nobody
+#   authorship-unknown  who owns it cannot be told: the login lookup fails (resolve_gh_me), or the tool fails or
+#                       answers with anything else (with a warning). The caller skips the item for this tick.
 pr_standoff_verdict() {
     local pr_json="$1" trusted_logins="$2" trusted_users answer cmd_rc=0
     local -a trusted_args=()
@@ -1138,14 +999,13 @@ pr_standoff_verdict() {
         trusted_args=(--trusted-users "${trusted_users}")
     fi
     answer=$(printf '%s' "${pr_json}" | "${ORCHESTRATOR_CMD}" discovery pr-standoff --me "${_GH_ME}" \
-        --email "${GIT_USER_EMAIL:-}" --creator "${PR_CREATOR_LOGIN:-prpixie}" \
-        ${trusted_args[@]+"${trusted_args[@]}"} && printf x) || cmd_rc=$?
+        --creator "${PR_CREATOR_LOGIN:-prpixie}" ${trusted_args[@]+"${trusted_args[@]}"} && printf x) || cmd_rc=$?
     if [ "${cmd_rc}" -ne 0 ]; then
         warn "${ORCHESTRATOR_CMD} discovery pr-standoff failed (exit ${cmd_rc}) - cannot tell who is developing the pull request"
         return 0
     fi
     case "${answer}" in
-        human-driven$'\n'x | assigned$'\n'x | none$'\n'x | authorship-unknown$'\n'x)
+        assigned$'\n'x | none$'\n'x)
             _PR_STANDOFF="${answer%$'\n'x}"
             ;;
         *)
@@ -1344,7 +1204,7 @@ pr_standoff_for_item() {
 # Takes Issue #<id> of <repository>'s path from its board read on through the tool (run issue-path, slices 125 and 126
 # of 128 of #252), given <issue json>, <trusted logins>, <plan approved> and <plan approved or later>: the plan-block
 # marker, the fingerprint, the unchanged-fingerprint tree with the plan gate, its Blocked writes and self-heal, and the
-# stand-off from a pull request a human is developing. The tool prints their info and warn lines; this sends the Discord
+# stand-off from a pull request someone else owns. The tool prints their info and warn lines; this sends the Discord
 # blocked notice after a Blocked write. Returns 0 to work the Issue, main's issue_fp and issue_idle_advance set (dynamic
 # scoping); 1 when it is skipped this tick, counted and recorded, also when the tool gave no usable answer (it may have
 # written, so nothing is redone); dies as main did when the tool says so
@@ -1357,8 +1217,7 @@ issue_path_for_item() {
         printf '%s\0' "$1" "$2" "${ORCHESTRATOR_CMD}" "${REPO_WORK_DIR}" "${SESSION_BASE_DIR}" \
             "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" "${FINGERPRINT_SCHEMA_VERSION}" \
             "${MAX_ISSUE_IDLE_INVOCATIONS}" "${MAX_ISSUE_TOTAL_INVOCATIONS}" "${_GH_ME}" "$5" "$6" "${board}" "$4" \
-            "${trusted_users}" "${ORCHESTRATOR_CFWF_MCP_URL:-}" "${PR_CREATOR_LOGIN:-}" "${GIT_USER_EMAIL:-}" \
-            "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" "${GH_ITEM_FETCH_RETRY_DELAY_SECS}" "$3" \
+            "${trusted_users}" "${ORCHESTRATOR_CFWF_MCP_URL:-}" "${PR_CREATOR_LOGIN:-}" "$3" \
             | "${ORCHESTRATOR_CMD}" run issue-path --answer "${answer}" || status=$?
         [ "${status}" -ne 0 ] || mapfile -d '' -t fields < "${answer}"
         rm -f "${answer}"

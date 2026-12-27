@@ -602,7 +602,7 @@ make_dirty_branch_checkout() {
 @test "main works an Issue that has no PR of its own, with no repo-wide slot deferral (#1517)" {
     # The one-active-branch-or-PR rule is per user, so there is no check that any open PR in the
     # repo defers the Issue: only the orchestrator's own PRs (find_open_nonblocked_pr_for_repo,
-    # empty here) and a PR that owns this Issue and is human-driven (find_human_taken_over_pr_for_issue,
+    # empty here) and a PR that owns this Issue and another user owns (find_human_taken_over_pr_for_issue,
     # none here) stop it being worked. That an unrelated PR is ignored by those two is covered by
     # their own tests above.
     setup_main_mocks
@@ -622,10 +622,9 @@ make_dirty_branch_checkout() {
     [[ "${output}" != *"repo-active"* ]]
 }
 
-@test "main reports an Issue whose linked PR a human is developing as human-driven, not repo-active (#1517)" {
-    # The credfeto-dotnet-repo-tools case: Issue #317's PR #318 was opened by the PR create bot
-    # and has only the owner's commits, so the tool (run issue-path) stands off. The Issue is
-    # skipped for that one reason, under the one label.
+@test "main reports an Issue whose linked PR another user owns as human-driven, not repo-active (#1517)" {
+    # Issue #317's PR #318 is assigned to another user and not to the agent, so the tool (run
+    # issue-path) stands off. The Issue is skipped for that one reason, under the one label.
     setup_main_mocks
     priorities_feed_stub() {
         printf '[{"id":317,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
@@ -636,7 +635,7 @@ make_dirty_branch_checkout() {
     }
     issue_json_has_blocked_label() { return 1; }
     # shellcheck disable=SC2016  # expanded by the stub: $4 is the answer file
-    tool_stub_answer_run 'printf "%s\0" issue skip "" 0 human-driven "linked PR #318 is being developed by a human - standing off" "" "" > "$4"' \
+    tool_stub_answer_run 'printf "%s\0" issue skip "" 0 human-driven "linked PR #318 is assigned to another user - standing off" "" "" > "$4"' \
         run issue-path
 
     run main
@@ -780,7 +779,7 @@ make_dirty_branch_checkout() {
     [[ "${output}" == *"Found actionable Issue #42"* ]]
 }
 
-# --- human-driven PR stand-off integration (#1131) -----------------------------
+# --- PR stand-off integration (#1131) -----------------------------------------
 
 @test "main skips the whole repository when its Workflow board could not be converted, and still works another repository (#1519)" {
     setup_main_mocks
@@ -805,7 +804,7 @@ make_dirty_branch_checkout() {
     [[ "${output}" == *"Found actionable Issue #200"* ]]
 }
 
-@test "main still works another issue in the same repo after a human-driven stand-off (#1131)" {
+@test "main still works another issue in the same repo after a stand-off (#1131)" {
     setup_main_mocks
     priorities_feed_stub() {
         printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":200,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
@@ -816,7 +815,7 @@ make_dirty_branch_checkout() {
     # shellcheck disable=SC2016  # expanded by the stub: $4 is the answer file
     tool_stub_answer_run 'mapfile -d "" -t f
         if [ "${f[0]}" = 164 ]; then
-            printf "%s\0" issue skip "" 0 human-driven "linked PR #167 is being developed by a human - standing off" "" "" > "$4"
+            printf "%s\0" issue skip "" 0 human-driven "linked PR #167 is assigned to another user - standing off" "" "" > "$4"
         else
             printf "%s\0" issue work 2:stub 0 "" "" "" "" > "$4"
         fi' run issue-path
@@ -830,21 +829,21 @@ make_dirty_branch_checkout() {
     [[ "${output}" == *"Found actionable Issue #200 in org/repo"* ]]
 }
 
-@test "main stands off a human-driven PR from the priorities feed without marking the repo active (#1131)" {
+@test "main stands off a PR another user owns from the priorities feed without marking the repo active (#1131)" {
     setup_main_mocks
     priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
     }
     fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}\n'; }
     pr_json_has_blocked_label() { return 1; }
-    tool_stub_answer 0 $'human-driven\n' discovery pr-standoff
+    tool_stub_answer 0 $'assigned\n' discovery pr-standoff
     find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 0; }
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is being developed by a human - standing off"* ]]
+    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
     # The repo is NOT marked active: issue #10 reaches its own evaluation (blocked path)
     # instead of being skipped with "repo already has active work".
     [[ "${output}" != *"repo already has active work"* ]]
@@ -852,7 +851,7 @@ make_dirty_branch_checkout() {
     [[ "${output}" == *"human-driven: 1"* ]]
 }
 
-@test "main marks the repo active when the human-driven check fails, so issues stay serialized (#1134)" {
+@test "main marks the repo active when the owner check fails, so issues stay serialized (#1134)" {
     setup_main_mocks
     priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
@@ -863,12 +862,12 @@ make_dirty_branch_checkout() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to determine commit authorship for PR #5 in org/repo"* ]]
+    [[ "${output}" == *"Failed to determine who owns PR #5 in org/repo"* ]]
     # The unknown-status PR must still serialize the repo - issue #10 is skipped as active.
     [[ "${output}" == *"Skipping Issue #10 in org/repo - repo already has active work"* ]]
 }
 
-@test "main tags a human-driven PR for investigation when its issue is no longer open (#1134)" {
+@test "main tags a PR another user owns for investigation when its issue is no longer open (#1134)" {
     setup_main_mocks
     priorities_feed_stub() {
         printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
@@ -880,7 +879,7 @@ make_dirty_branch_checkout() {
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #164 in org/repo is closed but human-driven PR #167 is still open - tagging for investigation"* ]]
+    [[ "${output}" == *"Issue #164 in org/repo is closed but PR #167, which another user owns, is still open - tagging for investigation"* ]]
     [[ "${output}" == *"TAGGED pr=167 issue=164"* ]]
     [[ "${output}" == *"Issue #164 in org/repo is no longer open - skipping"* ]]
     # One-time check: the marker must exist so later ticks pay no API cost and post no repeat comment.
@@ -1514,7 +1513,7 @@ _setup_stale_pr_branch() {
     run main
     [ "${status}" -eq 0 ]
     [[ "${output}" == *"discovery pr-standoff failed (exit 3) - cannot tell who is developing the pull request"* ]]
-    [[ "${output}" == *"Failed to determine commit authorship for PR #5 in org/repo - skipping this item for now"* ]]
+    [[ "${output}" == *"Failed to determine who owns PR #5 in org/repo - skipping this item for now"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }

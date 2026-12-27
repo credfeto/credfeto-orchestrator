@@ -276,23 +276,23 @@ make_orchestrator_github_stub() {
     [ "$(tr '\n' ' ' < "${TEST_TMP}/cmd_args")" = "github branch-requires-status-checks --repo org/other --branch main " ]
 }
 
-@test "list_bot_created_open_prs hands the repository, logins and Blocked choice to ORCHESTRATOR_CMD github (#252)" {
+@test "find_open_nonblocked_pr_for_repo hands the repository, logins and Blocked choice to ORCHESTRATOR_CMD github (#252)" {
     make_orchestrator_github_stub
     make_stub gh 'exit 1'
     _GH_ME=bot-user
     PR_CREATOR_LOGIN=app/prpixie
 
-    printf '31\n5\n' > "${TEST_TMP}/github_output"
-    run list_bot_created_open_prs org/repo
+    printf '31\n' > "${TEST_TMP}/github_output"
+    run find_open_nonblocked_pr_for_repo org/repo
     [ "${status}" -eq 0 ]
-    [ "${output}" = "$(printf '31\n5')" ]
+    [ "${output}" = "31" ]
     [ "$(tr '\n' ' ' < "${TEST_TMP}/cmd_args")" = "github own-open-prs --repo org/repo --me bot-user --creator app/prpixie --include-blocked false " ]
 
-    run list_bot_created_open_prs org/repo true
+    run find_open_nonblocked_pr_for_repo org/repo true
     [ "$(tr '\n' ' ' < "${TEST_TMP}/cmd_args")" = "github own-open-prs --repo org/repo --me bot-user --creator app/prpixie --include-blocked true " ]
 
     touch "${TEST_TMP}/fail"
-    run list_bot_created_open_prs org/repo
+    run find_open_nonblocked_pr_for_repo org/repo
     [ "${status}" -ne 0 ]
     [ -z "${output}" ]
 }
@@ -364,7 +364,6 @@ make_orchestrator_github_reads_stub() {
     make_stub gh 'exit 1'
     printf 'bot-user\n' > "${TEST_TMP}/github_whoami"
     printf '[]\n' > "${TEST_TMP}/github_open-prs-closing-issues"
-    printf '{"commits":[]}\n' > "${TEST_TMP}/github_pr-commit-authors"
     printf '0\n' > "${TEST_TMP}/github_branch-behind-by"
 
     run fetch_current_login
@@ -373,40 +372,20 @@ make_orchestrator_github_reads_stub() {
     run fetch_open_prs_with_closing_issues org/repo
     [ "${status}" -eq 0 ]
     [ "${output}" = "[]" ]
-    run fetch_pr_commit_authors_json org/repo 7
-    [ "${status}" -eq 0 ]
-    [ "${output}" = '{"commits":[]}' ]
     run fetch_branch_behind_by org/repo "release/1.0" "fix/3 a#b"
     [ "${status}" -eq 0 ]
     [ "${output}" = "0" ]
     [ "$(cat "${TEST_TMP}/cmd_calls")" = "$(printf '%s\n' \
         'github whoami' \
         'github open-prs-closing-issues --repo org/repo' \
-        'github pr-commit-authors --repo org/repo --pr 7' \
         'github branch-behind-by --repo org/repo --base release/1.0 --head fix/3 a#b')" ]
 }
 
-@test "fetch_pr_commit_authors_json retries the tool as fetch_pr_fields_json retries gh (#252)" {
-    make_orchestrator_github_reads_stub
-    make_stub gh 'exit 1'
-    GH_ITEM_FETCH_RETRY_ATTEMPTS=3
-    GH_ITEM_FETCH_RETRY_DELAY_SECS=0
-    run fetch_pr_commit_authors_json org/repo 7
-    [ "${status}" -ne 0 ]
-    [ -z "${output}" ]
-    [ "$(wc -l < "${TEST_TMP}/cmd_calls")" -eq 3 ]
-}
-
 @test "the takeover stand-off, the pivot, the identity and the behind check use the tool's reads (#252)" {
-    tool_stub_answer_once 3 "" predicate commits-have-author-identity
-    tool_stub_answer_once 0 "" predicate commits-have-author-identity
-    tool_stub_answer_once 0 "" predicate commits-have-author-identity
-    tool_stub_answer_once 0 "" predicate commits-have-author-identity
     make_orchestrator_github_reads_stub
     make_stub gh 'exit 1'
     REPO_FULL=org/repo
     PR_CREATOR_LOGIN=app/prpixie
-    GIT_USER_EMAIL=bot@example.test
     get_trusted_logins() { printf '["owner"]'; }
     _GH_ME=""
     printf 'bot-user\n' > "${TEST_TMP}/github_whoami"
@@ -415,16 +394,15 @@ make_orchestrator_github_reads_stub() {
 
     printf '%s\n' '[{"number":31,"author":{"login":"app/prpixie"},"closingIssuesReferences":[{"number":12}],"headRefName":"feat/12-thing"},{"number":5,"author":{"login":"owner"},"closingIssuesReferences":[],"headRefName":"fix/9-other"}]' \
         > "${TEST_TMP}/github_open-prs-closing-issues"
-    printf '%s\n' '{"commits":[{"authors":[{"login":"owner","email":"owner@example.test"}]}]}' > "${TEST_TMP}/github_pr-commit-authors"
+    printf 'false\n' > "${TEST_TMP}/github_pr-bot-owned"
     run find_human_taken_over_pr_for_issue 12
     [ "${status}" -eq 0 ]
     [ "${output}" = "31" ]
+    [ "$(tail -n 1 "${TEST_TMP}/cmd_calls")" = "github pr-bot-owned --repo org/repo --pr 31 --me bot-user --creator app/prpixie" ]
 
-    printf '%s\n' '{"commits":[{"authors":[{"login":"","email":"Bot@Example.test"}]}]}' > "${TEST_TMP}/github_pr-commit-authors"
+    printf 'true\n' > "${TEST_TMP}/github_pr-bot-owned"
     run find_human_taken_over_pr_for_issue 12
     [ "${status}" -eq 1 ]
-    run pr_has_bot_authored_commit org/repo 31
-    [ "${status}" -eq 0 ]
 
     printf '31\n' > "${TEST_TMP}/github_own-open-prs"
     run find_open_nonblocked_pr_for_repo org/repo
@@ -450,8 +428,6 @@ make_orchestrator_github_reads_stub() {
     make_stub gh 'exit 1'
     GH_USER_RETRY_ATTEMPTS=2
     GH_USER_RETRY_DELAY_SECS=0
-    GH_ITEM_FETCH_RETRY_ATTEMPTS=2
-    GH_ITEM_FETCH_RETRY_DELAY_SECS=0
     REPO_FULL=org/repo
     PR_CREATOR_LOGIN=app/prpixie
     get_trusted_logins() { printf '["owner"]'; }
@@ -467,8 +443,6 @@ make_orchestrator_github_reads_stub() {
     printf '%s\n' '[{"number":31,"author":{"login":"app/prpixie"},"closingIssuesReferences":[{"number":12}],"headRefName":"feat/12-thing"}]' \
         > "${TEST_TMP}/github_open-prs-closing-issues"
     run find_human_taken_over_pr_for_issue 12
-    [ "${status}" -eq 2 ]
-    run pr_has_bot_authored_commit org/repo 31
     [ "${status}" -eq 2 ]
 
     _PR_FIELDS=(OPEN false UNKNOWN feat/12-thing T abc false '[]' false false)
@@ -1446,35 +1420,33 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
 # Which pull requests main stands off is the tool's decision (discovery pr-standoff), tested in C# against the old
 # shell's answers (test/fixtures/discovery-parity.json, prStandOff); these test the bash around the call.
 
-@test "pr_standoff_verdict hands the pull request, login, email, PR create bot and trusted users to ORCHESTRATOR_CMD discovery pr-standoff (#252)" {
+@test "pr_standoff_verdict hands the pull request, login, PR create bot and trusted users to ORCHESTRATOR_CMD discovery pr-standoff (#252)" {
     _GH_ME=bot
-    GIT_USER_EMAIL=bot@example.test
     PR_CREATOR_LOGIN=maker
     TRUSTED_APPS=helper-app
     tool_stub_answer 0 $'none\n' discovery pr-standoff
     pr_standoff_verdict '{"number":5}' '["alice","Helper-App"]'
     [ "${_PR_STANDOFF}" = none ]
-    [ "$(tool_stub_calls | tail -n 1)" = 'discovery pr-standoff --me bot --email bot@example.test --creator maker --trusted-users ["alice"]' ]
+    [ "$(tool_stub_calls | tail -n 1)" = 'discovery pr-standoff --me bot --creator maker --trusted-users ["alice"]' ]
     [ "$(tool_stub_stdin "$(tool_stub_calls | wc -l)")" = '{"number":5}' ]
 }
 
 @test "pr_standoff_verdict leaves out --trusted-users when the trusted users cannot be read, and the PR create bot is prpixie when unset (#252)" {
     _GH_ME=bot
-    GIT_USER_EMAIL=""
     PR_CREATOR_LOGIN=""
     tool_stub_answer 0 $'assigned\n' discovery pr-standoff
     pr_standoff_verdict '{}' ''
     [ "${_PR_STANDOFF}" = assigned ]
-    [ "$(tool_stub_calls | tail -n 1)" = "discovery pr-standoff --me bot --email  --creator prpixie" ]
+    [ "$(tool_stub_calls | tail -n 1)" = "discovery pr-standoff --me bot --creator prpixie" ]
     pr_standoff_verdict '{}' 'not json'
     [ "${_PR_STANDOFF}" = assigned ]
-    [ "$(tool_stub_calls | tail -n 1)" = "discovery pr-standoff --me bot --email  --creator prpixie" ]
+    [ "$(tool_stub_calls | tail -n 1)" = "discovery pr-standoff --me bot --creator prpixie" ]
 }
 
 @test "pr_standoff_verdict takes each answer the tool gives (#252)" {
     _GH_ME=bot
     local answer
-    for answer in human-driven assigned none authorship-unknown; do
+    for answer in assigned none; do
         tool_stub_answer 0 "${answer}"$'\n' discovery pr-standoff
         pr_standoff_verdict '{}' '["alice"]'
         [ "${_PR_STANDOFF}" = "${answer}" ]
@@ -1492,7 +1464,7 @@ _ISSUE_FIELDS_JSON='{"state":"OPEN","title":"feat: x","assignees":[{"login":"hum
     pr_standoff_verdict '{}' '["alice"]' > "${TEST_TMP}/out" 2>&1
     [ "${_PR_STANDOFF}" = authorship-unknown ]
     grep -q "discovery pr-standoff failed (exit 1)" "${TEST_TMP}/out"
-    for answer in "" none $'none\n\n' $'None\n' $'none \n' $'none\r\n' $'human-driven\nnone\n' $'assignees-unknown\n'; do
+    for answer in "" none $'none\n\n' $'None\n' $'none \n' $'none\r\n' $'human-driven\n' $'authorship-unknown\n' $'assignees-unknown\n'; do
         tool_stub_answer 0 "${answer}" discovery pr-standoff
         pr_standoff_verdict '{}' '["alice"]' > "${TEST_TMP}/out" 2>&1
         [ "${_PR_STANDOFF}" = authorship-unknown ]
