@@ -341,7 +341,8 @@ public sealed class DiscoveryCommandRunner
 
     // Whether main stands off the pull request (Discovery.PrStandOff): one word and a newline, or exit 3 where
     // read_pr_fields' read fails on it, which main never asks about. <pr> is the pull request as jq reads it,
-    // <commitsText> as the commits-have-author-identity predicate reads it
+    // <commitsText> as the commits-have-author-identity predicate reads it. For one the bot drives because it is
+    // assigned to it (#1745) the answer is none and the problem names it, for the log on stderr
     public static DiscoveryOutcome PrStandOff(string pr, string commitsText, PrStandOffRequest request)
     {
         string? answer = Discovery.PrStandOff.Decide(
@@ -351,16 +352,22 @@ public sealed class DiscoveryCommandRunner
             email: request.Email,
             creator: request.Creator,
             trustedUsers: request.TrustedUsers,
-            problem: out string problem
+            problem: out string problem,
+            note: out string note
         );
 
-        return answer is null
-            ? new(
+        if (answer is null)
+        {
+            return new(
                 ExitCode: ExitCodes.Unparseable,
                 Printed: string.Empty,
                 Problem: "cannot decide the pull request stand-off: " + problem
-            )
-            : new(ExitCode: ExitCodes.Success, Printed: answer);
+            );
+        }
+
+        return note.Length == 0
+            ? new(ExitCode: ExitCodes.Success, Printed: answer)
+            : new(ExitCode: ExitCodes.Success, Printed: answer, Problem: note);
     }
 
     // read_pr_fields' twenty fields of the pull request, each ended by a NUL, or exit 3 where jq fails on it, so the

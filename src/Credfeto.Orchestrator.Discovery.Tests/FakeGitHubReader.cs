@@ -77,7 +77,7 @@ internal sealed class FakeGitHubReader : IGitHubReader
         throw new NotSupportedException();
     }
 
-    public ValueTask<IReadOnlyList<PullRequestCommit>> PullRequestCommitsAsync(
+    public ValueTask<PullRequestCommitAuthors> PullRequestCommitsAsync(
         string repository,
         int pullRequest,
         CancellationToken cancellationToken

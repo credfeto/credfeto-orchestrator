@@ -150,6 +150,33 @@ public sealed class GitHubCommandRunnerTests : TestBase
     }
 
     [Fact]
+    public async Task CommitAuthorsArePrintedWithTheAssigneesWhenThePullRequestHasSomeAsync()
+    {
+        Result result = await RunAsync(
+            tools: new(
+                result: """
+                {"pr":"org/repo#7","assignees":"bot-user,owner","commits":[
+                  {"oid":"abc","authors":[{"login":"owner","email":"owner@example.test","name":"Owner"}]}
+                ]}
+                """,
+                error: null
+            ),
+            args: ["github", "pr-commit-authors", "--repo", "org/repo", "--pr", "7"],
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(
+            expected: new(
+                ExitCode: ExitCodes.Success,
+                Output: "{\"commits\":[{\"authors\":[{\"login\":\"owner\",\"email\":\"owner@example.test\"}]}],"
+                    + "\"assignees\":[{\"login\":\"bot-user\"},{\"login\":\"owner\"}]}\n",
+                Error: string.Empty
+            ),
+            actual: result
+        );
+    }
+
+    [Fact]
     public async Task TheBehindByCountIsPrintedAsync()
     {
         Result result = await RunAsync(

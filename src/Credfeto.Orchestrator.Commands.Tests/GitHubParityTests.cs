@@ -159,7 +159,7 @@ public sealed class GitHubParityTests : TestBase
                 {
                     ["repo"] = Text(item: item, field: "repo"),
                     ["pr"] = Text(item: item, field: "pr"),
-                    ["fields"] = "[\"commits\"]",
+                    ["fields"] = "[\"commits\",\"assignees\"]",
                 }
         );
     }

@@ -197,7 +197,7 @@ public sealed class GitHubReader : IGitHubReader
             : throw Unexpected(PR_LIST);
     }
 
-    public async ValueTask<IReadOnlyList<PullRequestCommit>> PullRequestCommitsAsync(
+    public async ValueTask<PullRequestCommitAuthors> PullRequestCommitsAsync(
         string repository,
         int pullRequest,
         CancellationToken cancellationToken
@@ -206,13 +206,27 @@ public sealed class GitHubReader : IGitHubReader
         PullRequestViewResult result = await this.PullRequestViewAsync(
             repository: repository,
             pullRequest: pullRequest,
-            field: "commits",
+            fields: ["commits", "assignees"],
             cancellationToken: cancellationToken
         );
 
         IReadOnlyList<PullRequestViewCommitResult?> commits = result.Commits ?? throw Unexpected(PR_VIEW);
 
-        return [.. commits.Select(Commit)];
+        return new(Commits: [.. commits.Select(Commit)], Assignees: AssigneeLogins(result.Assignees));
+    }
+
+    // pr_view's assignees: the logins joined by commas; anything else is read as no assignee, so the stand-off falls
+    // back to commit authorship rather than failing
+    private static IReadOnlyList<string> AssigneeLogins(JsonElement? assignees)
+    {
+        if (assignees is not { ValueKind: JsonValueKind.String } text)
+        {
+            return [];
+        }
+
+        return text.GetString()
+            ?.Split(separator: ',', options: StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            ?? [];
     }
 
     private static PullRequestCommit Commit(PullRequestViewCommitResult? commit)
@@ -358,7 +372,7 @@ public sealed class GitHubReader : IGitHubReader
         PullRequestViewResult result = await this.PullRequestViewAsync(
             repository: repository,
             pullRequest: pullRequest,
-            field: "closing-issues",
+            fields: ["closing-issues"],
             cancellationToken: cancellationToken
         );
 
@@ -396,7 +410,7 @@ public sealed class GitHubReader : IGitHubReader
     private ValueTask<PullRequestViewResult> PullRequestViewAsync(
         string repository,
         int pullRequest,
-        string field,
+        IReadOnlyList<string> fields,
         CancellationToken cancellationToken
     )
     {
@@ -406,7 +420,7 @@ public sealed class GitHubReader : IGitHubReader
             {
                 ["repo"] = McpArgument.Of(repository),
                 ["pr"] = McpArgument.Of(pullRequest),
-                ["fields"] = McpArgument.Of([field]),
+                ["fields"] = McpArgument.Of(fields),
             },
             typeInfo: GitHubJsonContext.Default.PullRequestViewResult,
             cancellationToken: cancellationToken

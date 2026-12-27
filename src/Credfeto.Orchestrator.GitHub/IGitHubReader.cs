@@ -42,8 +42,8 @@ public interface IGitHubReader
         CancellationToken cancellationToken
     );
 
-    // The authors and co-authors of every commit on the pull request
-    ValueTask<IReadOnlyList<PullRequestCommit>> PullRequestCommitsAsync(
+    // The authors and co-authors of every commit on the pull request, and its assignees
+    ValueTask<PullRequestCommitAuthors> PullRequestCommitsAsync(
         string repository,
         int pullRequest,
         CancellationToken cancellationToken

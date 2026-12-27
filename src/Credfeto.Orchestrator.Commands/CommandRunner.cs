@@ -80,8 +80,8 @@ public sealed class CommandRunner
         leaving out those labelled Blocked unless --include-blocked is true; whoami the login the token
         authenticates as; open-prs-closing-issues every open pull request's number, author login, closing
         issue numbers and head branch, newest first, as one line of JSON; pr-commit-authors the login and
-        email of each commit author, as one line of JSON; branch-behind-by how many commits --head is
-        behind --base; pr-review-comments and pr-issue-comments the pull request's inline review
+        email of each commit author and the assignees' logins, as one line of JSON; branch-behind-by
+        how many commits --head is behind --base; pr-review-comments and pr-issue-comments the pull request's inline review
         comments and top-level comments with the REST fields the shell reads, in id order, as one line
         of JSON; pr-closing-issues the numbers of the issues the pull request closes, one a line;
         closing-issue-labels the labels of those issues, leaving out Blocked, On Hold and On-Hold,
@@ -133,8 +133,9 @@ public sealed class CommandRunner
         a same-repository depends/ or dependabot/ branch never being one, nor a "dependencies" label on one --me did
         not open; else assigned when it is assigned to someone other than --me, unless it is such a branch whose
         assignees, leaving out --me and --creator, are all --trusted-users people; authorship-unknown when jq would
-        fail on its author or commits, or --trusted-users is not one JSON text; else none (exit 3, refusing, for JSON
-        the shell must read itself);
+        fail on its author or commits, or --trusted-users is not one JSON text; else none, and none in place of
+        human-driven, with a note on stderr, when it is assigned to --me and to no --trusted-users human (exit 3,
+        refusing, for JSON the shell must read itself);
         pr-ci-gate reads a pull request's JSON on stdin and prints on one line what main does about its CI checks:
         clear when none is pending; pending when one is and the clock in --state-file ("<head> <seconds>") for
         --head-sha has not reached --timeout-minutes, or there is no --head-sha; pending-restart when one is and the
@@ -189,8 +190,10 @@ public sealed class CommandRunner
         pr-has-failed-required-check, pr-has-failed-check-of-unknown-requiredness,
         pr-has-pending-ci-checks, pr-has-unaddressed-review-request, pr-needs-review-approval,
         issue-has-plan-comment, issue-has-human-plan-approval [--me <login>] [--trusted-file <file>],
-        commits-have-author-identity [--me <login>] [--email <email>] and labels-include-blocked print true
-        (exit 0) or false (exit 3); pr-latest-trusted-comment-timestamp and
+        commits-have-author-identity [--me <login>] [--email <email>],
+        pr-handed-to-bot --me <login> [--creator <login>] [--trusted <json>] (assigned to --me and to no
+        --trusted human) and labels-include-blocked print true (exit 0) or false (exit 3);
+        pr-latest-trusted-comment-timestamp and
         pr-unaddressed-trusted-comments [--trusted-file <file>] [--review-comments-file <file>]
         [--issue-comments-file <file>] [--exclude-login <login>] (the second also [--last-seen <time>]
         --per-comment-max <n>) print the newest trusted activity time and the unaddressed trusted
@@ -753,7 +756,7 @@ public sealed class CommandRunner
         CancellationToken cancellationToken
     )
     {
-        IReadOnlyList<PullRequestCommit> commits = await this._github.PullRequestCommitsAsync(
+        PullRequestCommitAuthors commits = await this._github.PullRequestCommitsAsync(
             repository: command.Repository,
             pullRequest: command.PullRequest,
             cancellationToken: cancellationToken

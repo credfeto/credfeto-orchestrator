@@ -307,6 +307,39 @@ public sealed class PredicateCommandTests : TestBase
     }
 
     [Fact]
+    public async Task APullRequestAssignedToTheBotAndNoTrustedHumanIsHandedToItAsync()
+    {
+        const string bot = """{"commits":[],"assignees":[{"login":"Bot"},{"login":"prpixie"}]}""";
+        const string shared = """{"commits":[],"assignees":[{"login":"bot"},{"login":"Owner"}]}""";
+        const string human = """{"commits":[],"assignees":[{"login":"owner"}]}""";
+        const string trusted = """["owner"]""";
+
+        Result handed = await this.RunAsync(
+            bot,
+            "predicate",
+            "pr-handed-to-bot",
+            "--me",
+            "bot",
+            "--creator",
+            "prpixie",
+            "--trusted",
+            trusted
+        );
+        Result kept = await this.RunAsync(shared, "predicate", "pr-handed-to-bot", "--me", "bot", "--trusted", trusted);
+        Result unknown = await this.RunAsync(shared, "predicate", "pr-handed-to-bot", "--me", "bot");
+        Result other = await this.RunAsync(human, "predicate", "pr-handed-to-bot", "--me", "bot", "--trusted", trusted);
+        Result commits = await this.RunAsync("""{"commits":[]}""", "predicate", "pr-handed-to-bot", "--me", "bot");
+        Result missing = await this.RunAsync(bot, "predicate", "pr-handed-to-bot");
+
+        Assert.Equal(expected: new(ExitCode: ExitCodes.Success, Output: "true\n", Error: string.Empty), actual: handed);
+        Assert.Equal(expected: new(ExitCode: ExitCodes.No, Output: "false\n", Error: string.Empty), actual: kept);
+        Assert.Equal(expected: new(ExitCode: ExitCodes.No, Output: "false\n", Error: string.Empty), actual: unknown);
+        Assert.Equal(expected: new(ExitCode: ExitCodes.No, Output: "false\n", Error: string.Empty), actual: other);
+        Assert.Equal(expected: new(ExitCode: ExitCodes.No, Output: "false\n", Error: string.Empty), actual: commits);
+        Assert.NotEqual(expected: ExitCodes.Success, actual: missing.ExitCode);
+    }
+
+    [Fact]
     public async Task LabelsIncludeBlockedInAnyAsciiCaseAsync()
     {
         Result upper = await this.RunAsync(

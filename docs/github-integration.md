@@ -52,6 +52,12 @@ Pull Requests for the agent's work but never commits to them. A Pull Request aut
 is the bot's own; commit authorship then decides whether it is still bot-driven. The PR create
 bot is never a trusted login, so a comment of its own can never count as a human's approval.
 
+Assignment overrides commit authorship (#1745): a Pull Request assigned to the AI agent and to no
+trusted human is bot-driven, whoever created it or authored its commits, and the log says it was
+adopted through assignment. A human hands a branch to the bot by assigning the bot (and
+unassigning themselves), and keeps or takes it back by assigning themselves or unassigning the
+bot. The same rule decides whether an Issue stands off for its linked Pull Request.
+
 The rule that only one branch or Pull Request is active at a time applies **per user**, so it is
 about the bot's own Pull Requests only. A Pull Request from a person, or from a dependency bot, is
 not the bot's and does not stop it working on other Issues in the same repository; an Issue whose

@@ -19,13 +19,18 @@ public static class PrStandOff
     public const string NONE = "none";
     public const string AUTHORSHIP_UNKNOWN = "authorship-unknown";
 
+    // What the log says of a pull request the bot drives because it is assigned to the bot and to no trusted human
+    public const string HANDED_TO_BOT =
+        " is assigned to the bot and to no trusted human, so the bot drives it (adopted through assignment)";
+
     private const string NEUTRAL_REVIEWER = "copilot-pull-request-reviewer";
     private const string BOT_SUFFIX = "[bot]";
 
     // Returns the answer and a newline, or null with the reason where read_pr_fields' read fails on the pull request
     // (it is not one JSON text, or jq cannot index it), which main never asks about. <pr> is the pull request as jq
     // reads it; <commitsText> as the commits-have-author-identity predicate reads it. <trustedUsers> is what
-    // trusted_users_from printed, or null when it failed, so no trusted user counts
+    // trusted_users_from printed, or null when it failed, so no trusted user counts. A pull request handed to the bot
+    // by assignment (BotAssignment, #1745) is never human-driven: <note> then says so, for the log, else it is empty
     public static string? Decide(
         string pr,
         string commitsText,
@@ -33,9 +38,11 @@ public static class PrStandOff
         string email,
         string creator,
         string? trustedUsers,
-        out string problem
+        out string problem,
+        out string note
     )
     {
+        note = string.Empty;
         JqValue? value = PrFields.ReadValue(pr: pr, problem: out problem);
 
         if (value is null)
@@ -51,6 +58,15 @@ public static class PrStandOff
             creator: creator,
             trustedUsers: trustedUsers
         );
+
+        if (
+            StringComparer.Ordinal.Equals(x: verdict, y: HUMAN_DRIVEN)
+            && BotAssignment.HandedToBot(pullRequest: value, me: me, creator: creator, trusted: trustedUsers)
+        )
+        {
+            verdict = string.Empty;
+            note = Named(value) + HANDED_TO_BOT;
+        }
 
         if (verdict.Length == 0)
         {
@@ -256,6 +272,14 @@ public static class PrStandOff
         {
             return false;
         }
+    }
+
+    // The pull request, by its head branch where the JSON gives one as text
+    private static string Named(JqValue pr)
+    {
+        JqValue? branch = pr.Kind == JqKind.DICTIONARY ? JqOps.Field(value: pr, name: "headRefName") : null;
+
+        return branch is { Kind: JqKind.TEXT } ? "the pull request on " + branch.Text : "the pull request";
     }
 
     private static string Lower(string login)
