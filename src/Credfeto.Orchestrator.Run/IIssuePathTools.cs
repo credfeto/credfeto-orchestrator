@@ -71,6 +71,6 @@ public interface IIssuePathTools
     // The numbers of the open pull requests that may own the Issue, or null when they could not be read
     string? StandOffCandidates(IssuePathRequest request);
 
-    // Whether pull request number has a commit by the bot: true, false, or null when its commits could not be read
-    bool? HasBotAuthoredCommit(IssuePathRequest request, string number);
+    // Whether the bot owns pull request number (github pr-bot-owned): true, false, or null when that could not be read
+    bool? BotOwns(IssuePathRequest request, string number);
 }

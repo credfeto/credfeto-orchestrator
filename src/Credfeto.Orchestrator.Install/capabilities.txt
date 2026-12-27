@@ -97,8 +97,8 @@ github open-pr-count
 github open-prs
 github open-prs-closing-issues
 github own-open-prs
+github pr-bot-owned
 github pr-closing-issues
-github pr-commit-authors
 github pr-issue-comments
 github pr-review-comments
 github repo-invitations
@@ -129,7 +129,6 @@ podman result-type-check
 podman review-result-marker
 podman run-container
 podman tool-denied-quit
-predicate commits-have-author-identity
 predicate issue-has-human-plan-approval
 predicate issue-has-plan-comment
 predicate labels-include-blocked

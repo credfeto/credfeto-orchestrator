@@ -43,43 +43,6 @@ public sealed class GitHubParityTests : TestBase
         return this.CheckAsync(read: GitHubParityFixture.BranchRequiresStatusChecks, index: index, name: name);
     }
 
-    public static Task<TheoryData<int, string>> OwnPullRequestCasesAsync()
-    {
-        return GitHubParityFixture.CaseNamesAsync(GitHubParityFixture.OwnOpenPullRequests);
-    }
-
-    [Theory]
-    [MemberData(nameof(OwnPullRequestCasesAsync))]
-    public async Task OwnOpenPullRequestsMatchTheShellVersionAsync(int index, string name)
-    {
-        GitHubOwnParityCase parity = await GitHubParityFixture.OwnCaseAsync(
-            index: index,
-            cancellationToken: this.CancellationToken()
-        );
-        FakeMcpToolCaller tools = new(result: parity.McpResult, error: parity.McpError);
-
-        string? actual = await this.RunAsync(
-            runner: Runner(tools),
-            "github",
-            "own-open-prs",
-            "--repo",
-            parity.Repository,
-            "--me",
-            parity.Me,
-            "--creator",
-            parity.Creator,
-            "--include-blocked",
-            parity.IncludeBlocked
-        );
-
-        Assert.Equal(
-            expected: Describe(name: name, printed: parity.Expected),
-            actual: Describe(name: name, printed: actual)
-        );
-        Assert.Equal(expected: "pr_list", actual: tools.Tool);
-        Assert.Equal(expected: parity.Repository, actual: tools.Arguments?["repo"]);
-    }
-
     public static Task<TheoryData<int, string>> RepositoryInvitationsCasesAsync()
     {
         return GitHubParityFixture.CaseNamesAsync("repositoryInvitations");
@@ -135,32 +98,6 @@ public sealed class GitHubParityTests : TestBase
             args: static item => ["open-prs-closing-issues", "--repo", Text(item: item, field: "repo")],
             arguments: static item =>
                 new(StringComparer.Ordinal) { ["repo"] = Text(item: item, field: "repo"), ["closingIssues"] = "true" }
-        );
-    }
-
-    public static Task<TheoryData<int, string>> CommitAuthorCasesAsync()
-    {
-        return GitHubParityFixture.CaseNamesAsync("pullRequestCommitAuthors");
-    }
-
-    [Theory]
-    [MemberData(nameof(CommitAuthorCasesAsync))]
-    public Task PullRequestCommitAuthorsMatchTheShellVersionAsync(int index, string name)
-    {
-        return this.CheckCaseAsync(
-            collection: "pullRequestCommitAuthors",
-            index: index,
-            name: name,
-            tool: "pr_view",
-            args: static item =>
-                ["pr-commit-authors", "--repo", Text(item: item, field: "repo"), "--pr", Text(item: item, field: "pr")],
-            arguments: static item =>
-                new(StringComparer.Ordinal)
-                {
-                    ["repo"] = Text(item: item, field: "repo"),
-                    ["pr"] = Text(item: item, field: "pr"),
-                    ["fields"] = "[\"commits\"]",
-                }
         );
     }
 

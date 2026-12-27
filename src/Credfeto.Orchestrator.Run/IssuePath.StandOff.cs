@@ -2,42 +2,42 @@ using System;
 
 namespace Credfeto.Orchestrator.Run;
 
-// The stand-off from a pull request a human has taken over (slice 126 of 128 of #252), as lib/github's
-// find_human_taken_over_pr_for_issue answered it after the fingerprint: the open pull requests that may own the Issue,
-// and for each in turn whether the bot has a commit on it; the first without one is the human's. Checked after the
+// The stand-off from a pull request someone else owns (#1745), as lib/github's find_human_taken_over_pr_for_issue
+// answers it after the fingerprint: the open pull requests that may own the Issue, and for each in turn whether the bot
+// owns it by its assignees (github pr-bot-owned); the first the bot does not own is someone else's. Checked after the
 // unchanged-fingerprint skip, so an idle Issue never pays for these reads
 public sealed partial class IssuePath
 {
-    // Skipped when a human is developing the Issue's pull request or that could not be told, else null
+    // Skipped when someone else owns the Issue's pull request or that could not be told, else null
     private IssuePathDecision? StandOff(IssuePathRequest request)
     {
-        bool known = this.HumanPullRequest(request: request, number: out string? human);
+        bool known = this.OthersPullRequest(request: request, number: out string? other);
 
         if (!known)
         {
-            string failed = "Failed to check for a human-driven PR for " + Prefix(request) + SKIPPING;
+            string failed = "Failed to check who owns the linked PRs of " + Prefix(request) + SKIPPING;
             this._tools.Warn(failed);
 
             return IssuePathDecision.Skipped(
                 counter: ErrorCounter,
-                status: "failed to check for a human-driven PR" + SKIPPING
+                status: "failed to check who owns the linked PRs" + SKIPPING
             );
         }
 
-        if (human is null)
+        if (other is null)
         {
             return null;
         }
 
-        string standingOff = Prefix(request) + ": PR #" + human + " is being developed by a human - standing off";
+        string standingOff = Prefix(request) + ": PR #" + other + " is assigned to another user - standing off";
         this._tools.Info(standingOff);
-        string status = "linked PR #" + human + " is being developed by a human - standing off";
+        string status = "linked PR #" + other + " is assigned to another user - standing off";
 
         return IssuePathDecision.Skipped(counter: HumanDrivenCounter, status: status);
     }
 
-    // false when it could not be told; number is the human's pull request, null for none
-    private bool HumanPullRequest(IssuePathRequest request, out string? number)
+    // false when it could not be told; number is the pull request someone else owns, null for none
+    private bool OthersPullRequest(IssuePathRequest request, out string? number)
     {
         number = null;
 
@@ -50,7 +50,7 @@ public sealed partial class IssuePath
 
         foreach (string candidate in candidates.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
-            bool? bot = this._tools.HasBotAuthoredCommit(request: request, number: candidate);
+            bool? bot = this._tools.BotOwns(request: request, number: candidate);
 
             if (bot is null)
             {

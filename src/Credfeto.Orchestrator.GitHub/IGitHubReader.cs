@@ -21,10 +21,10 @@ public interface IGitHubReader
         CancellationToken cancellationToken
     );
 
-    // The numbers of the open pull requests the orchestrator itself opened (authored by me or by the pull request bot,
-    // creator, compared case-insensitively), leaving out those labelled Blocked unless includeBlocked, newest first as
-    // list_bot_created_open_prs prints them
-    ValueTask<IReadOnlyList<int>> OwnOpenPullRequestsAsync(
+    // The newest open pull request the bot owns (PullRequestOwnership), null when it owns none, leaving out those
+    // labelled Blocked unless includeBlocked and those a GitHub App other than me or the pull request bot (creator)
+    // opened, such as a dependency bot
+    ValueTask<int?> OwnOpenPullRequestAsync(
         string repository,
         string me,
         string creator,
@@ -42,10 +42,12 @@ public interface IGitHubReader
         CancellationToken cancellationToken
     );
 
-    // The authors and co-authors of every commit on the pull request
-    ValueTask<IReadOnlyList<PullRequestCommit>> PullRequestCommitsAsync(
+    // Whether the bot (me) owns the pull request, by its author and assignees (PullRequestOwnership)
+    ValueTask<bool> BotOwnsPullRequestAsync(
         string repository,
         int pullRequest,
+        string me,
+        string creator,
         CancellationToken cancellationToken
     );
 

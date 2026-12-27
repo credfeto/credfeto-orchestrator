@@ -10,8 +10,7 @@ namespace Credfeto.Orchestrator.Run;
 // repository, the tool bash runs, the checkout and session directories, the locale bash's tool reads take, the
 // fingerprint schema and the idle and total budgets, the GitHub login, the board's two answers (exactly Approved, and at
 // or past it) and whether the repository has a Workflow board, the trusted logins and the trusted people among them,
-// the cfwf MCP URL, the pull request creator's login, the bot's commit email, the commit-author read's retries and
-// delay, and the Issue JSON bash read
+// the cfwf MCP URL, the pull request creator's login and the Issue JSON bash read
 [DebuggerDisplay("Issue={Number} Repository={Repository}")]
 public sealed record IssuePathRequest(
     string Number,
@@ -32,14 +31,11 @@ public sealed record IssuePathRequest(
     string TrustedUsers,
     string McpEndpoint,
     string Creator,
-    string GitEmail,
-    int FetchAttempts,
-    int FetchDelaySeconds,
     string IssueJson
 )
 {
     // How many NUL-ended values oneshot sends, in the order above
-    public const int FieldCount = 22;
+    public const int FieldCount = 19;
 
     // The request in the values oneshot sent, or null when there are not exactly FieldCount, or a number or a flag is not
     // one
@@ -50,19 +46,10 @@ public sealed record IssuePathRequest(
             return null;
         }
 
-        int?[] numbers =
-        [
-            ReadNumber(fields[7]),
-            ReadNumber(fields[8]),
-            ReadNumber(fields[9]),
-            ReadNumber(fields[19]),
-            ReadNumber(fields[20]),
-        ];
+        int?[] numbers = [ReadNumber(fields[7]), ReadNumber(fields[8]), ReadNumber(fields[9])];
         bool?[] flags = [ReadFlag(fields[11]), ReadFlag(fields[12]), ReadFlag(fields[13])];
 
-        return
-            numbers is [{ } schema, { } maxIdle, { } maxTotal, { } attempts, { } delay]
-            && flags is [{ } approved, { } orLater, { } board]
+        return numbers is [{ } schema, { } maxIdle, { } maxTotal] && flags is [{ } approved, { } orLater, { } board]
             ? new(
                 Number: Text(fields[0]),
                 Repository: Text(fields[1]),
@@ -82,10 +69,7 @@ public sealed record IssuePathRequest(
                 TrustedUsers: Text(fields[15]),
                 McpEndpoint: Text(fields[16]),
                 Creator: Text(fields[17]),
-                GitEmail: Text(fields[18]),
-                FetchAttempts: attempts,
-                FetchDelaySeconds: delay,
-                IssueJson: Text(fields[21])
+                IssueJson: Text(fields[18])
             )
             : null;
     }

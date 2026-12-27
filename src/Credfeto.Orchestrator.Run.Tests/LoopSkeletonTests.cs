@@ -1053,7 +1053,7 @@ public sealed class LoopSkeletonTests : TestBase
                 .Replace(oldValue: "\0", newValue: @"\0", comparisonType: StringComparison.Ordinal);
     }
 
-    // The stand-off check (slice 123 of ~132): "standoff", the index, eighteen values and the environment's entries,
+    // The stand-off check (slice 123 of ~132): "standoff", the index, seventeen values and the environment's entries,
     // answered for the item given last whose Blocked step was answered unblocked last, from the read's JSON
     [Fact]
     public static void TheStandOffOfAPullRequestFoundUnblockedIsAnswered()
@@ -1270,7 +1270,7 @@ public sealed class LoopSkeletonTests : TestBase
                 + number
                 + "\0"
                 + repository
-                + "\0acme/r1\0acme\0/opt/tool\0https://mcp.example/mcp\0\0\0prpixie\03\02\0bot\0\0"
+                + "\0acme/r1\0acme\0/opt/tool\0https://mcp.example/mcp\0\0\0prpixie\03\02\0bot\0"
                 + pathSet
                 + "\0/bin\0"
                 + homeSet

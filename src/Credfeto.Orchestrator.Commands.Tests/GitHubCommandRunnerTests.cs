@@ -55,11 +55,27 @@ public sealed class GitHubCommandRunnerTests : TestBase
     }
 
     [Fact]
-    public async Task OwnPullRequestsArePrintedNewestFirstOneALineAsync()
+    public async Task TheNewestPullRequestTheBotOwnsIsPrintedOnALineAsync()
+    {
+        // Every pr_view of a candidate gets the same answer: assigned to the bot
+        Result result = await RunAsync(
+            tools: new(
+                result: """{"pullRequests":[{"number":4,"author":"app/prpixie","labels":[]},{"number":19,"author":"x","labels":[]}],"author":"x","assignees":"Me"}""",
+                error: null
+            ),
+            args: ["github", "own-open-prs", "--repo", "org/repo", "--me", "me", "--creator", "app/prpixie"],
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: new(ExitCode: ExitCodes.Success, Output: "19\n", Error: string.Empty), actual: result);
+    }
+
+    [Fact]
+    public async Task NoPullRequestTheBotOwnsPrintsNothingAsync()
     {
         Result result = await RunAsync(
             tools: new(
-                result: """{"pullRequests":[{"number":4,"author":"app/prpixie","labels":[]},{"number":9,"author":"x","labels":[]},{"number":19,"author":"me","labels":[]}]}""",
+                result: """{"pullRequests":[{"number":4,"author":"x","labels":[]}],"author":"x","assignees":""}""",
                 error: null
             ),
             args: ["github", "own-open-prs", "--repo", "org/repo", "--me", "me", "--creator", "app/prpixie"],
@@ -67,7 +83,7 @@ public sealed class GitHubCommandRunnerTests : TestBase
         );
 
         Assert.Equal(
-            expected: new(ExitCode: ExitCodes.Success, Output: "19\n4\n", Error: string.Empty),
+            expected: new(ExitCode: ExitCodes.Success, Output: string.Empty, Error: string.Empty),
             actual: result
         );
     }
@@ -121,32 +137,32 @@ public sealed class GitHubCommandRunnerTests : TestBase
         );
     }
 
-    [Fact]
-    public async Task CommitAuthorsArePrintedAsOneLineOfJsonAsync()
+    [Theory]
+    [InlineData("""{"author":"x","assignees":"alice,Me"}""", "true\n")]
+    [InlineData("""{"author":"app/prpixie","assignees":""}""", "true\n")]
+    [InlineData("""{"author":"me","assignees":"alice"}""", "false\n")]
+    [InlineData("""{"author":"x","assignees":""}""", "false\n")]
+    public async Task WhetherTheBotOwnsThePullRequestIsPrintedAsync(string view, string expected)
     {
         Result result = await RunAsync(
-            tools: new(
-                result: """
-                {"pr":"org/repo#7","commits":[
-                  {"oid":"abc","authors":[{"login":"bot-user","email":"bot@example.test","name":"Bot"}]},
-                  {"oid":"def","authors":[{"login":"","email":"Jo <x>@example.test","name":"Jo"}]}
-                ]}
-                """,
-                error: null
-            ),
-            args: ["github", "pr-commit-authors", "--repo", "org/repo", "--pr", "7"],
+            tools: new(result: view, error: null),
+            args:
+            [
+                "github",
+                "pr-bot-owned",
+                "--repo",
+                "org/repo",
+                "--pr",
+                "7",
+                "--me",
+                "me",
+                "--creator",
+                "app/prpixie",
+            ],
             cancellationToken: this.CancellationToken()
         );
 
-        Assert.Equal(
-            expected: new(
-                ExitCode: ExitCodes.Success,
-                Output: "{\"commits\":[{\"authors\":[{\"login\":\"bot-user\",\"email\":\"bot@example.test\"}]},"
-                    + "{\"authors\":[{\"login\":\"\",\"email\":\"Jo <x>@example.test\"}]}]}\n",
-                Error: string.Empty
-            ),
-            actual: result
-        );
+        Assert.Equal(expected: new(ExitCode: ExitCodes.Success, Output: expected, Error: string.Empty), actual: result);
     }
 
     [Fact]

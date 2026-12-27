@@ -796,9 +796,10 @@ public sealed class DiscoveryParityTests : TestBase
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.PrStandOff);
     }
 
-    // The goldens are what oneshot's main decided with lib/github's pr_is_human_driven and pr_json_assigned_to_another
-    // under jq 1.8.2 before the tool did (slice 102 of ~110); trustedUsers is what trusted_users_from printed, null
-    // when it failed, so the shell passes no --trusted-users
+    // The goldens are what lib/github's pr_json_assigned_to_another and pr_json_is_owner_adopted_dependency_pr jq
+    // programs decide under jq 1.8.2 (the assignees alone, #1745, recomputed from the inputs main recorded in slice 102
+    // of ~110); trustedUsers is what trusted_users_from printed, null when it failed, so the shell passes no
+    // --trusted-users
     [Theory]
     [MemberData(nameof(PrStandOffCasesAsync))]
     public async Task ThePullRequestStandOffMatchesTheShellVersionAsync(int index, string name)
@@ -814,8 +815,6 @@ public sealed class DiscoveryParityTests : TestBase
             "pr-standoff",
             "--me",
             DiscoveryParityFixture.Text(element: parity, name: "me"),
-            "--email",
-            DiscoveryParityFixture.Text(element: parity, name: "email"),
             "--creator",
             DiscoveryParityFixture.Text(element: parity, name: "creator"),
         ];

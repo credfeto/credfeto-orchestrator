@@ -53,7 +53,7 @@ internal sealed class FakeGitHubReader : IGitHubReader
         throw new NotSupportedException();
     }
 
-    public ValueTask<IReadOnlyList<int>> OwnOpenPullRequestsAsync(
+    public ValueTask<int?> OwnOpenPullRequestAsync(
         string repository,
         string me,
         string creator,
@@ -77,9 +77,11 @@ internal sealed class FakeGitHubReader : IGitHubReader
         throw new NotSupportedException();
     }
 
-    public ValueTask<IReadOnlyList<PullRequestCommit>> PullRequestCommitsAsync(
+    public ValueTask<bool> BotOwnsPullRequestAsync(
         string repository,
         int pullRequest,
+        string me,
+        string creator,
         CancellationToken cancellationToken
     )
     {
