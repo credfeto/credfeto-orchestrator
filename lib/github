@@ -597,7 +597,6 @@ _pr_path_verdict() {
 # is not read here) and
 # the pull request read's fields (from <count> and the fields), as main's own lines left them (dynamic scoping).
 # Returns 1, after setting the login and logins only, when the fields are not that read's answer
-# shellcheck disable=SC2034  # main's locals and lib/github's fields globals, read elsewhere
 _pr_path_take() {
     [ -z "$1" ] || _GH_ME="$1"
     if [ -n "$2" ]; then

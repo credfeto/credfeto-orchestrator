@@ -399,14 +399,21 @@ remove_podman_secrets() {
 # real session, the infra and pre-flight counts cleared, the pull request's idle accounting, the outcome recorded, the
 # invocation counts saved and the post-run fingerprints and last-agent-comment-seen marker saved. The request goes on
 # stdin as NUL-ended NAME=value fields, the prompt, the CLAUDE.md text and the three tokens among them, so no token is
-# ever in an argument list; the answer comes back in a file. Reads main's locals for the item (dynamic scoping).
+# ever in an argument list; the answer comes back in a file. main hands it the item's values as arguments: <item type>,
+# <item id>, <repository>, the original Issue id, the trusted logins, the prompt, the CLAUDE.md content, the item's head
+# SHA and branch, pr_idle_advance, pr_json, pr_review_comments, pr_issue_comments, pr_required_checks,
+# pr_base_requires_checks and issue_idle_advance; the count_* counters and item_status_log are still main's, counted
+# and recorded here (dynamic scoping, as in lib/work-item).
 # The Discord notices are sent here, from the answer, since this shell holds the webhooks. Returns 0 when main exits
 # 0 (a completed session, or a likely GitHub outage with no earlier item's infra failure), 1 when main goes on to the
 # next item (its count and status-log entry added here), and 2 when main returns 1 (a likely GitHub outage after an
 # earlier item's infra failure). A death the session met is this shell's, with its message. When the run stopped
 # after the container started, or gave no usable answer, the three secrets are removed here as well.
-# shellcheck disable=SC2154  # main's locals for the item, read by dynamic scoping
 session_for_item() {
+    local item_type="$1" item_id="$2" item_repo="$3" original_issue_id="$4" trusted_logins="$5" prompt="$6"
+    local claude_md_content="$7" item_head_sha="$8" item_branch="$9" pr_idle_advance="${10}" pr_json="${11}"
+    local pr_review_comments="${12}" pr_issue_comments="${13}" pr_required_checks="${14}"
+    local pr_base_requires_checks="${15}" issue_idle_advance="${16}"
     local answer status=0 owner_token trusted_users="" fingerprint_trusted="" plan_approved="" status_options="" name
     local container="orchestrator-${OWNER}" plan_issue="" pr_head="" never_secret
     local -a fields=()
@@ -516,7 +523,7 @@ session_for_item() {
         || notify_discord_session_stalled "${item_type}" "${item_id}" "${fields[18]}" "${fields[19]}" "${fields[20]}"
     case "${fields[1]}" in
         completed) return 0 ;;
-        died) session_died_notice "${fields[@]}" ;;
+        died) session_died_notice "${item_type}" "${item_id}" "${fields[@]}" ;;
     esac
     count_infra_failure=$((count_infra_failure + 1))
     if [ "${fields[4]}" = blocked ]; then
@@ -536,9 +543,11 @@ session_for_item() {
     return 2
 }
 
-# The notice of the session's death (the answer's fields in $@, as session_for_item read them), then the death
-# shellcheck disable=SC2154  # main's item_type and item_id, read by dynamic scoping
+# The notice of the session's death for <item type> and <item id> (the answer's fields after them, as session_for_item
+# read them), then the death
 session_died_notice() {
+    local item_type="$1" item_id="$2"
+    shift 2
     local -a fields=("$@")
     [ "${fields[12]}" != 1 ] || report_unparseable_rate_limit "${item_type}" "${item_id}" "${fields[10]}"
     case "${fields[9]}" in

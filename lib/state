@@ -308,7 +308,6 @@ set_invocation_counts() {
 # State file path for the current owner's rolling podman-pull-duration history (#1400): one
 # duration (seconds) per line, oldest first.
 pull_duration_state_file_path() {
-    # shellcheck disable=SC2153  # OWNER is the global set by set_repo_context (lib/git), not a misspelling of the owner locals below
     printf '%s/%s/pull-durations' "${ORCHESTRATOR_STATE_DIR}" "${OWNER}"
 }
 
@@ -666,8 +665,8 @@ date_days_after() {
 # Per-owner, per-day record of every agent session's denial outcome, read by the daily digest
 # (send_daily_digest_if_due) and by the tasks/healthcheck.md prompt.
 session_denials_file_path() {
-    local owner="$1" day="$2"
-    printf '%s/%s/session-denials.%s' "${ORCHESTRATOR_STATE_DIR}" "${owner}" "${day}"
+    local owner_login="$1" day="$2"
+    printf '%s/%s/session-denials.%s' "${ORCHESTRATOR_STATE_DIR}" "${owner_login}" "${day}"
 }
 
 # Removes the owner's session-denials files older than SESSION_DENIALS_RETENTION_DAYS before
@@ -678,8 +677,8 @@ session_denials_file_path() {
 # going on past a failed removal. Returns 0 either way, as the bash did: when the tool does not prune them all it has
 # warned, and the files left are tried again on the next rollover; nothing reads them as pruned.
 prune_session_denials_files() {
-    local owner="$1" today="$2"
-    _state_tool_write prune-session-denials --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner}" \
+    local owner_login="$1" today="$2"
+    _state_tool_write prune-session-denials --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner_login}" \
         --today "${today}" --retention-days "${SESSION_DENIALS_RETENTION_DAYS}" < /dev/null
     return 0
 }
@@ -700,8 +699,8 @@ summarise_session_denials_day() {
 
 # Holds the date (YYYY-MM-DD) the owner's last daily digest was sent.
 daily_digest_marker_path() {
-    local owner="$1"
-    printf '%s/%s/last-digest-sent' "${ORCHESTRATOR_STATE_DIR}" "${owner}"
+    local owner_login="$1"
+    printf '%s/%s/last-digest-sent' "${ORCHESTRATOR_STATE_DIR}" "${owner_login}"
 }
 
 # Lazy daily rollover: when the owner's digest marker is older than today (or missing), sends one
@@ -712,16 +711,16 @@ daily_digest_marker_path() {
 # run and a no-owner run overlap; a tick that finds the lock held skips the digest and leaves it to
 # the holder.
 send_daily_digest_if_due() {
-    local owner="$1" lock_file lock_fd
-    lock_file="${ORCHESTRATOR_STATE_DIR}/${owner}/.digest.lock"
+    local owner_login="$1" lock_file lock_fd
+    lock_file="${ORCHESTRATOR_STATE_DIR}/${owner_login}/.digest.lock"
     if ! mkdir -p "${lock_file%/*}" 2>/dev/null || ! { exec {lock_fd}>"${lock_file}"; } 2>/dev/null; then
-        warn "Daily digest for ${owner}: could not open the digest lock ${lock_file}, skipping the digest this tick"
+        warn "Daily digest for ${owner_login}: could not open the digest lock ${lock_file}, skipping the digest this tick"
         return 0
     fi
     if flock --exclusive --nonblock "${lock_fd}"; then
-        send_daily_digest_under_lock "${owner}"
+        send_daily_digest_under_lock "${owner_login}"
     else
-        info "Daily digest for ${owner}: another run holds the digest lock, leaving the digest to it"
+        info "Daily digest for ${owner_login}: another run holds the digest lock, leaving the digest to it"
     fi
     exec {lock_fd}>&-
     return 0
@@ -733,17 +732,17 @@ send_daily_digest_if_due() {
 # digest is retried on the next tick. A summary the tool gives no answer for (2, unknown) is a
 # failed summary too: nothing is sent with a summary missing.
 summarise_and_send_daily_digest() {
-    local owner="$1" day="$2" day_file="$3" day_before_file="$4" summary previous
+    local owner_login="$1" day="$2" day_file="$3" day_before_file="$4" summary previous
     if ! summary=$(summarise_session_denials_day "${day_file}"); then
-        warn "Daily digest for ${owner}: failed to summarise ${day_file}, will retry on the next tick"
+        warn "Daily digest for ${owner_login}: failed to summarise ${day_file}, will retry on the next tick"
         return 1
     fi
     if ! previous=$(summarise_session_denials_day "${day_before_file}"); then
-        warn "Daily digest for ${owner}: failed to summarise ${day_before_file}, will retry on the next tick"
+        warn "Daily digest for ${owner_login}: failed to summarise ${day_before_file}, will retry on the next tick"
         return 1
     fi
-    if ! notify_discord_daily_digest "${owner}" "${day}" "${summary}" "${previous}"; then
-        warn "Daily digest for ${owner}: sending the digest for ${day} failed, will retry on the next tick"
+    if ! notify_discord_daily_digest "${owner_login}" "${day}" "${summary}" "${previous}"; then
+        warn "Daily digest for ${owner_login}: sending the digest for ${day} failed, will retry on the next tick"
         return 1
     fi
     return 0
@@ -758,17 +757,17 @@ summarise_and_send_daily_digest() {
 # moved (since slice 86 of ~108; before, the caller went on to the next day): the next tick resumes from this day,
 # which may send its digest again, but no later day goes out with the marker behind it. Arguments: owner, marker, day.
 send_daily_digest_for_day() {
-    local owner="$1" marker="$2" day="$3" day_before next_day day_file day_before_file
-    day_before=$(date_days_before "${day}" 1) || { warn "Daily digest for ${owner}: could not work out the day before ${day}, will retry on the next tick"; return 1; }
-    next_day=$(date_days_after "${day}" 1) || { warn "Daily digest for ${owner}: could not work out the day after ${day}, will retry on the next tick"; return 1; }
-    day_file=$(session_denials_file_path "${owner}" "${day}")
-    day_before_file=$(session_denials_file_path "${owner}" "${day_before}")
+    local owner_login="$1" marker="$2" day="$3" day_before next_day day_file day_before_file
+    day_before=$(date_days_before "${day}" 1) || { warn "Daily digest for ${owner_login}: could not work out the day before ${day}, will retry on the next tick"; return 1; }
+    next_day=$(date_days_after "${day}" 1) || { warn "Daily digest for ${owner_login}: could not work out the day after ${day}, will retry on the next tick"; return 1; }
+    day_file=$(session_denials_file_path "${owner_login}" "${day}")
+    day_before_file=$(session_denials_file_path "${owner_login}" "${day_before}")
     if [ -f "${day_file}" ] || [ -f "${day_before_file}" ]; then
-        summarise_and_send_daily_digest "${owner}" "${day}" "${day_file}" "${day_before_file}" || return 1
+        summarise_and_send_daily_digest "${owner_login}" "${day}" "${day_file}" "${day_before_file}" || return 1
     else
-        info "Daily digest for ${owner}: no session record for ${day} or ${day_before}, nothing to send"
+        info "Daily digest for ${owner_login}: no session record for ${day} or ${day_before}, nothing to send"
     fi
-    if ! save_daily_digest_marker "${owner}" "${next_day}"; then
+    if ! save_daily_digest_marker "${owner_login}" "${next_day}"; then
         warn "Failed to write the daily digest marker ${marker}: the digest may be sent again, stopping here until the next tick"
         return 1
     fi
@@ -780,8 +779,8 @@ send_daily_digest_for_day() {
 # and moves it over the marker with mv, as bash did (state save-digest-marker, through _state_tool_write; always, since
 # slice 86 of ~108). Returns 1, after the tool's warning, when it was not written.
 save_daily_digest_marker() {
-    local owner="$1" day="$2"
-    _state_tool_write save-digest-marker --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner}" --day "${day}" \
+    local owner_login="$1" day="$2"
+    _state_tool_write save-digest-marker --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner_login}" --day "${day}" \
         < /dev/null
 }
 
@@ -794,8 +793,8 @@ save_daily_digest_marker() {
 # "catch-up " when there was no usable marker). Returns 1 when there is no usable marker and the day before today
 # cannot be worked out, and 2 (unknown), nothing printed, when the tool gives no answer.
 daily_digest_first_due_day() {
-    local owner="$1" today="$2" state_tool_output state_tool_status
-    _state_tool_read digest-due --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner}" --today "${today}" \
+    local owner_login="$1" today="$2" state_tool_output state_tool_status
+    _state_tool_read digest-due --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${owner_login}" --today "${today}" \
         --retention-days "${SESSION_DENIALS_RETENTION_DAYS}" \
         --ctype "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" --collate "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" || return 2
     printf '%s' "${state_tool_output}"
@@ -816,33 +815,33 @@ daily_digest_first_due_day() {
 # and the marker is left as it is, so the next tick tries again, and the old files are still
 # pruned, since the prune goes by today's date and the retention, not by the marker.
 send_daily_digest_under_lock() {
-    local owner="$1" today marker due day due_status=0
-    today=$(orchestrator_today) || { warn "Daily digest for ${owner}: could not work out today's date, skipping the digest"; return 0; }
-    marker=$(daily_digest_marker_path "${owner}")
-    due=$(daily_digest_first_due_day "${owner}" "${today}") || due_status=$?
+    local owner_login="$1" today marker due day due_status=0
+    today=$(orchestrator_today) || { warn "Daily digest for ${owner_login}: could not work out today's date, skipping the digest"; return 0; }
+    marker=$(daily_digest_marker_path "${owner_login}")
+    due=$(daily_digest_first_due_day "${owner_login}" "${today}") || due_status=$?
     case "${due_status}" in
         0) ;;
         1)
-            warn "Daily digest for ${owner}: could not work out the day before ${today}, skipping the digest"
-            prune_session_denials_files "${owner}" "${today}"
+            warn "Daily digest for ${owner_login}: could not work out the day before ${today}, skipping the digest"
+            prune_session_denials_files "${owner_login}" "${today}"
             return 0
             ;;
         *)
-            warn "Daily digest for ${owner}: could not read the digest state for ${owner}, skipping the digest this tick"
-            prune_session_denials_files "${owner}" "${today}"
+            warn "Daily digest for ${owner_login}: could not read the digest state for ${owner_login}, skipping the digest this tick"
+            prune_session_denials_files "${owner_login}" "${today}"
             return 0
             ;;
     esac
     [ -n "${due}" ] || return 0
     day=${due%%$'\n'*}
     if [[ "${due}" == *$'\n'"catch-up "* ]]; then
-        info "Daily digest for ${owner}: the last digest went out on ${due#*$'\n'"catch-up "}, catching up from ${day} only (SESSION_DENIALS_RETENTION_DAYS)"
+        info "Daily digest for ${owner_login}: the last digest went out on ${due#*$'\n'"catch-up "}, catching up from ${day} only (SESSION_DENIALS_RETENTION_DAYS)"
     fi
     while [[ "${day}" < "${today}" ]]; do
-        send_daily_digest_for_day "${owner}" "${marker}" "${day}" || break
+        send_daily_digest_for_day "${owner_login}" "${marker}" "${day}" || break
         day=$(date_days_after "${day}" 1) || break
     done
-    prune_session_denials_files "${owner}" "${today}"
+    prune_session_denials_files "${owner_login}" "${today}"
 }
 
 # Runs send_daily_digest_if_due for the --owner this run serves or, with no --owner, for every
