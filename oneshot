@@ -56,11 +56,15 @@ main() {
     self_install_orchestrator_cmd
     check_orchestrator_cmd_capabilities
     if ! orchestrator_cmd_supports run tick; then
-        # The installed tool predates run tick: ask the feed again now rather than after the version cache expires
+        # The installed tool predates run tick: ask the feed again now rather than after the version cache expires (0
+        # turns the cache off; a version that failed its checks still waits out its back-off, #2349)
         ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES=0 self_install_orchestrator_cmd
         check_orchestrator_cmd_capabilities
         if ! orchestrator_cmd_supports run tick; then
-            warn "${ORCHESTRATOR_CMD} does not list run tick yet - skipping this tick until the self-install has a newer tool"
+            local installed
+            installed=$(_self_install_current_version "${ORCHESTRATOR_CMD_INSTALL_DIR}")
+            warn "The installed tool ${installed:-(unknown version)} (${ORCHESTRATOR_CMD}) does not list run tick and" \
+                "the self-install found no newer version - skipping this tick until a newer package is installed"
             exit 0
         fi
     fi

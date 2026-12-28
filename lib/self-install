@@ -110,8 +110,31 @@ _self_install_newest_version() {
     printf '%s' "${version}"
 }
 
+# Prints the resolved-version cache period in minutes: ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES when it is 0 or a whole
+# number up to 999999, else 60. 0 turns the cache off: the feed is asked every time (oneshot's retry when the installed
+# tool lacks run tick relies on it, #2349).
+_self_install_cache_minutes() {
+    local minutes="${ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES}"
+    if [[ "${minutes}" =~ ^0+$ ]]; then
+        minutes=0
+    elif ! [[ "${minutes}" =~ ^[1-9][0-9]{0,5}$ ]]; then
+        minutes=60
+    fi
+    printf '%s' "${minutes}"
+}
+
+# Prints the minutes a version that failed its checks is not downloaded again: the cache period, or 60 when the cache
+# is off, so turning the cache off (as oneshot's same-run retry does) never downloads a broken package twice in a row
+_self_install_failed_minutes() {
+    local minutes
+    minutes=$(_self_install_cache_minutes)
+    [ "${minutes}" -gt 0 ] || minutes=60
+    printf '%s' "${minutes}"
+}
+
 # Prints the version to install: ORCHESTRATOR_CMD_VERSION when pinned, else the channel's newest, taken from the
-# resolved-version cache while that is younger than ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES
+# resolved-version cache while that is younger than ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES (never when that is 0).
+# The newest version read from the feed is always written to the cache.
 _self_install_wanted_version() {
     local dir="$1" channel="${ORCHESTRATOR_CMD_CHANNEL}" cache="$1/resolved-version" minutes cached version
 
@@ -125,10 +148,9 @@ _self_install_wanted_version() {
         return 0
     fi
 
-    minutes="${ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES}"
-    [[ "${minutes}" =~ ^[1-9][0-9]{0,5}$ ]] || minutes=60
+    minutes=$(_self_install_cache_minutes)
 
-    if [ -f "${cache}" ] && [ -n "$(find "${cache}" -mmin "-${minutes}" 2> /dev/null)" ]; then
+    if [ "${minutes}" -gt 0 ] && [ -f "${cache}" ] && [ -n "$(find "${cache}" -mmin "-${minutes}" 2> /dev/null)" ]; then
         cached=$(cat "${cache}" 2> /dev/null) || cached=""
         if [ "${cached%% *}" = "${channel}" ] && [[ "${cached#* }" =~ ${_SELF_INSTALL_VERSION_PATTERN} ]]; then
             printf '%s' "${cached#* }"
@@ -299,9 +321,9 @@ _self_install_locked() {
     current=$(_self_install_current_version "${dir}")
     [ "${version}" = "${current}" ] && return 0
 
-    # A version that failed its checks is not downloaded again until the cache period has passed
-    minutes="${ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES}"
-    [[ "${minutes}" =~ ^[1-9][0-9]{0,5}$ ]] || minutes=60
+    # A version that failed its checks is not downloaded again until the cache period (60 minutes when the cache is
+    # off) has passed
+    minutes=$(_self_install_failed_minutes)
     failed=$(cat "${dir}/failed-version" 2> /dev/null) || failed=""
     if [ "${failed}" = "${version}" ] && [ -n "$(find "${dir}/failed-version" -mmin "-${minutes}" 2> /dev/null)" ]; then
         warn "Self-install: ${version} failed to install less than ${minutes} minutes ago - keeping the installed tool"

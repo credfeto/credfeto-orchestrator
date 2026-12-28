@@ -103,7 +103,8 @@ _tick_call() {
     _self_installed_tool "run session"
     run --separate-stderr main --owner my-org
     [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"does not list run tick yet - skipping this tick"* ]]
+    [ "$(grep -c '^! ' <<< "${stderr}")" -eq 1 ]
+    [[ "${stderr}" == *"(${ORCHESTRATOR_CMD}) does not list run tick and the self-install found no newer version - skipping this tick"* ]]
     # The second install skips the version cache
     [ "$(cat "${TEST_TMP}/installs")" = $'60\n0' ]
     [ "$(cat "${TEST_TMP}/tool-calls")" = $'--capabilities\n--capabilities' ]

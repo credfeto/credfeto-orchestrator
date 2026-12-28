@@ -19,13 +19,13 @@ Since slice 128 of 128 of #252 nothing of the tick is left in bash. `oneshot` ch
 1. Source `lib/globals`, `lib/core` and `lib/self-install`; each `source` has a dependency-free `|| exit 1` fallback because `die` may not exist yet.
 2. Trap `stop_ssh_agent` on `EXIT`, which asks the tool (`agent stop-ssh-agent --socket "${SSH_AUTH_SOCK}" --user <user>`) to stop the ssh-agent the unit started, when `SSH_AUTH_SOCK` is set (#1103). It only runs when the launcher ends before the `exec`; once the tool runs, it stops the agent itself.
 3. `migrate_legacy_orchestrator_state` (lib/core), before anything can create `ORCHESTRATOR_STATE_DIR`, then parse `--owner`.
-4. `self_install_orchestrator_cmd` and `check_orchestrator_cmd_capabilities` (lib/self-install). When the installed tool does not list `run tick` (the checkout updates within minutes of a merge, the tool only once its package reaches the feed), the self-install runs again with `ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES=0`. If the tool still lacks it, `oneshot` warns and exits 0, so the unit's `OnFailure=` alert does not fire for a package that is on its way. An `ORCHESTRATOR_CMD` from the environment is never checked.
+4. `self_install_orchestrator_cmd` and `check_orchestrator_cmd_capabilities` (lib/self-install). When the installed tool does not list `run tick` (the checkout updates within minutes of a merge, the tool only once its package reaches the feed), the self-install runs again with `ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES=0`, which skips the resolved-version cache and asks the feed for the newest version (#2349); a version that failed its checks still waits out its 60-minute back-off, so the retry never downloads a broken package twice. If the tool still lacks it, `oneshot` warns once, naming the installed version and its path, and exits 0, so the unit's `OnFailure=` alert does not fire for a package that is on its way. An `ORCHESTRATOR_CMD` from the environment is never checked.
 5. Clear the trap and `exec "${ORCHESTRATOR_CMD}" run tick --checkout-dir <oneshot's directory> [--owner <owner>]`. From here the exit status is the tool's.
 
 ## Tests
 
-- `test/oneshot.bats` covers the launcher, with a stand-in tool and the self-install mocked: the argument checks, the `run tick` capability check and the second self-install, the `exec` and its arguments, an `ORCHESTRATOR_CMD` from the environment, the `EXIT` trap and the legacy state move.
-- `test/oneshot-self-install.bats` covers `lib/self-install` against a local `file://` feed, with the tool stand-in from `test/tool_stub.bash` for the feed reads.
+- `test/oneshot.bats` covers the launcher, with a stand-in tool and the self-install mocked: the argument checks, the `run tick` capability check, the second self-install and its single warning, the `exec` and its arguments, an `ORCHESTRATOR_CMD` from the environment, the `EXIT` trap and the legacy state move.
+- `test/oneshot-self-install.bats` covers `lib/self-install` against a local `file://` feed, with the tool stand-in from `test/tool_stub.bash` for the feed reads, and the launcher's retry end to end against that feed (#2349).
 - The tick is tested in C# (`src/Credfeto.Orchestrator.Run.Tests` and the other test projects).
 
 ## Changing it safely

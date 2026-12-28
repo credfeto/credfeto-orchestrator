@@ -46,7 +46,7 @@ _feed_versions() {
 
 # Writes a stand-in binary for the version to the file in $2. Kinds: good; wrong-version (prints 9.9.9);
 # version-fails (--version exits 3); self-test-fails (--self-test exits 1 with a message); metadata (prints the
-# version upper-cased with +build metadata)
+# version upper-cased with +build metadata); run-tick (--capabilities lists run tick, which the others do not)
 _stand_in_binary() {
     local version="$1" file="$2" kind="${3:-good}" printed="$1" version_status=0 self_test_status=0
     case "${kind}" in
@@ -58,6 +58,9 @@ _stand_in_binary() {
     {
         printf '#!/usr/bin/env bash\n'
         printf 'case "$1" in\n'
+        if [ "${kind}" = run-tick ]; then
+            printf '    --capabilities) printf "credfeto-orchestrator capabilities 1\\nrun tick\\n" ;;\n'
+        fi
         printf '    --version) printf "%%s\\n" "%s"; exit %d ;;\n' "${printed}" "${version_status}"
         printf '    --self-test) [ %d -eq 0 ] || { echo "self-test: json failed: expected a, got b" >&2; exit 1; }; echo "self-test: passed" ;;\n' "${self_test_status}"
         printf '    *) printf "%%s\\n" "$*" >> "%s/ran" ;;\n' "${TEST_TMP}"
@@ -342,6 +345,111 @@ _assert_kept_with_warning() {
     run --separate-stderr _install
     [ -z "${stderr}" ]
     [ "$(cat "${INSTALL_DIR}/resolved-version")" = "prerelease 1.0.0.2-main" ]
+}
+
+@test "a cache period of 0 asks the feed even while a fresh cache names an older version (#2349)" {
+    _self_install_setup
+    _feed_versions 1.0.0.1-main
+    _feed_package 1.0.0.1-main
+    run --separate-stderr _install
+    _assert_current 1.0.0.1-main
+    _feed_versions 1.0.0.1-main 1.0.0.2-main
+    _feed_package 1.0.0.2-main
+    # The cache, written moments ago, still names 1.0.0.1-main
+    [ "$(cat "${INSTALL_DIR}/resolved-version")" = "prerelease 1.0.0.1-main" ]
+    [ -n "$(find "${INSTALL_DIR}/resolved-version" -mmin -60)" ]
+    ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES=0
+    run --separate-stderr _install
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    [[ "${output}" == *"1.0.0.2-main installed (was 1.0.0.1-main)"* ]]
+    _assert_current 1.0.0.2-main
+    # The answer is still cached for the runs that use the cache
+    [ "$(cat "${INSTALL_DIR}/resolved-version")" = "prerelease 1.0.0.2-main" ]
+    ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES=00
+    _feed_versions 1.0.0.1-main 1.0.0.2-main 1.0.0.3-main
+    _feed_package 1.0.0.3-main
+    run --separate-stderr _install
+    _assert_current 1.0.0.3-main
+}
+
+@test "a value that is not a whole number of minutes still caches for 60 minutes (#2349)" {
+    local minutes
+    _self_install_setup
+    _feed_versions 1.0.0.1-main
+    _feed_package 1.0.0.1-main
+    run --separate-stderr _install
+    _assert_current 1.0.0.1-main
+    _feed_versions 1.0.0.1-main 1.0.0.2-main
+    _feed_package 1.0.0.2-main
+    for minutes in "" -1 abc 1.5 1234567; do
+        ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES="${minutes}"
+        run --separate-stderr _install
+        [ -z "${stderr}" ]
+        _assert_current 1.0.0.1-main
+    done
+}
+
+@test "a cache period of 0 still waits out the failed-version back-off (#2349)" {
+    _self_install_setup
+    _install_good_first
+    _feed_versions 1.0.0.1-main 1.0.0.2-main
+    _feed_package 1.0.0.2-main self-test-fails
+    run --separate-stderr _install
+    [ "$(cat "${INSTALL_DIR}/failed-version")" = "1.0.0.2-main" ]
+    ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES=0
+    # Fixed under the same version: the back-off still keeps it out for 60 minutes
+    _feed_package 1.0.0.2-main
+    run --separate-stderr _install
+    _assert_kept_with_warning "1.0.0.2-main failed to install less than 60 minutes ago"
+    touch -t 202001010000 "${INSTALL_DIR}/failed-version"
+    run --separate-stderr _install
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    _assert_current 1.0.0.2-main
+    [ ! -e "${INSTALL_DIR}/failed-version" ]
+}
+
+# Runs the launcher's main against the test feed; the stand-in binaries log their other calls to ${TEST_TMP}/ran
+_launch() {
+    unset SSH_AUTH_SOCK
+    main
+}
+
+@test "the launcher's retry installs the newer tool with run tick while a fresh cache names the old one (#2349)" {
+    _self_install_setup
+    _feed_versions 1.0.0.1-main
+    _feed_package 1.0.0.1-main
+    run --separate-stderr _install
+    _assert_current 1.0.0.1-main
+    _feed_versions 1.0.0.1-main 1.0.0.2-main
+    _feed_package 1.0.0.2-main run-tick
+    [ "$(cat "${INSTALL_DIR}/resolved-version")" = "prerelease 1.0.0.1-main" ]
+    : > "${TEST_TMP}/ran"
+    run --separate-stderr _launch
+    [ "${status}" -eq 0 ]
+    [ -z "${stderr}" ]
+    [[ "${output}" == *"1.0.0.2-main installed (was 1.0.0.1-main)"* ]]
+    _assert_current 1.0.0.2-main
+    # The old tool was only asked its capabilities; the new one runs the tick
+    [[ "$(tail -n 1 "${TEST_TMP}/ran")" == "run tick --checkout-dir ${REPO_ROOT} "* ]]
+    [ "$(grep -cv '^--capabilities$' "${TEST_TMP}/ran")" -eq 1 ]
+}
+
+@test "the launcher warns once, naming the installed version, when the feed has no newer tool (#2349)" {
+    _self_install_setup
+    _feed_versions 1.0.0.1-main
+    _feed_package 1.0.0.1-main
+    run --separate-stderr _install
+    _assert_current 1.0.0.1-main
+    : > "${TEST_TMP}/ran"
+    run --separate-stderr _launch
+    [ "${status}" -eq 0 ]
+    [ "$(grep -c '^! ' <<< "${stderr}")" -eq 1 ]
+    [[ "${stderr}" == *"! The installed tool 1.0.0.1-main (${INSTALL_DIR}/current/Credfeto.Orchestrator.Cmd) does not list run tick and the self-install found no newer version - skipping this tick"* ]]
+    _assert_current 1.0.0.1-main
+    run grep -v '^--capabilities$' "${TEST_TMP}/ran"
+    [ "${status}" -eq 1 ]
 }
 
 @test "each new version keeps the one it replaced and prunes the older ones (#252)" {
