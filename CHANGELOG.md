@@ -107,6 +107,8 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - oneshot: shellcheck no longer follows lib/pinned-exec, so its lint fits the 6 GiB memory cap
 - PR rebases route ordinary conflicts to Code Fixer and re-run the review loop instead of stopping
 - Required and running check reads ask pr_checks; the server dropped the old tools (#2178)
+- .NET rewrite (#252): run tick's commands get the launcher's ignored signals and open-files limit
+- .NET rewrite (#252): run tick checks the pre-check's bind-mount sources; Unknown board substatus
 ### Changed
 - .NET rewrite (#252): oneshot is a launcher that self-installs the tool and runs its run tick
 - .NET rewrite (#252): the test bed runs the tick through the tool (ORCHESTRATOR_DOTNET_RUN=1)
