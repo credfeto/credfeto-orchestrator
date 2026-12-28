@@ -15,6 +15,11 @@
 # Versions are directory names here: the flat container's lower-case form, digits, letters, dots and hyphens only
 _SELF_INSTALL_VERSION_PATTERN='^[0-9a-z][0-9a-z.-]{0,63}$'
 
+# Whether check_orchestrator_cmd_capabilities asked the binary this run, and what it listed: nothing is trusted from
+# the environment before it has
+ORCHESTRATOR_CMD_CHECKED=0
+ORCHESTRATOR_CMD_CAPABILITIES=""
+
 # Prints the extraction tool to use, unzip or else bsdtar, or fails when neither is installed
 _self_install_zip_tool() {
     if command -v unzip > /dev/null 2>&1; then

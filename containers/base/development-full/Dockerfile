@@ -218,7 +218,7 @@ RUN mkdir -p /home/developer/.claude/agents \
 # developer user cannot write to them directly at runtime; /etc/claude-code
 # and its ancestors are root-owned, so that is the real guarantee, whereas the
 # ~/.claude copies can be replaced along with ~/.claude itself (see the skills
-# link step above). oneshot does not (and must not) bind-mount over these
+# link step above). The orchestrator does not (and must not) bind-mount over these
 # paths - see containers/agent/Dockerfile.
 # managed-mcp.json pins the only MCP servers Claude Code loads and is
 # world-readable, so it holds no token. The sanity check requires the six the

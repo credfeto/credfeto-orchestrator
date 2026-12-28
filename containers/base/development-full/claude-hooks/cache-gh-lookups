@@ -8,7 +8,7 @@
 # Currently handles exactly one lookup:
 #   * `gh api user --jq '.login'` (single/double/unquoted `.login`) -> reads/populates
 #     "${XDG_CACHE_HOME:-${HOME}/.cache}/orchestrator/global/user.json" instead. This is the
-#     literal command lib/github's resolve_gh_me runs on the host side; the agent's own Bash
+#     read the host side's resolve_gh_me (now the tool's login read) makes; the agent's own Bash
 #     tool sometimes reaches for the same thing to resolve its own GitHub identity.
 #
 # Why this doesn't reopen #1344:

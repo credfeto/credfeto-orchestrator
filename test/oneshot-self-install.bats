@@ -572,7 +572,6 @@ _fr_feed() {
     ORCHESTRATOR_CMD_FEED_URL="https://feed.example/flat/"
     ORCHESTRATOR_CMD_REGISTRATION_URL="https://feed.example/registration"
     ORCHESTRATOR_CMD_PACKAGE_ID="${FEED_RESPONSES_ID}"
-    # shellcheck disable=SC2329  # called by the self-install functions under test
     _self_install_fetch() {
         case "$1" in
             "https://feed.example/flat/${FEED_RESPONSES_ID}/index.json") cat "${TEST_TMP}/index.json" ;;

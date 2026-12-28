@@ -67,6 +67,14 @@ main() {
 
     local -a args=(run tick --checkout-dir "${ONESHOT_DIR}")
     [ -z "${owner}" ] || args+=(--owner "${owner}")
+    # The runtime ignores SIGPIPE and raises the open-files limit for itself, so the tool is told what this shell's
+    # commands get (SigIgn as a command run here sees it, ulimit -Sn) and gives the commands it runs the same; a value
+    # that cannot be read is left out and the tool uses the defaults
+    local ignored open_files
+    ignored=$(sed -n 's/^SigIgn:[[:space:]]*//p' /proc/self/status 2> /dev/null) || ignored=""
+    [[ "${ignored}" =~ ^[0-9a-f]{16}$ ]] && args+=(--ignored-signals "${ignored}")
+    open_files=$(ulimit -Sn 2> /dev/null) || open_files=""
+    [[ "${open_files}" =~ ^([0-9]+|unlimited)$ ]] && args+=(--open-files "${open_files}")
     trap - EXIT
     exec "${ORCHESTRATOR_CMD}" "${args[@]}"
 }

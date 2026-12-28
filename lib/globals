@@ -20,11 +20,6 @@ if [ "${ORCHESTRATOR_CMD_FROM_ENVIRONMENT}" = 0 ] && [ -f "${ORCHESTRATOR_CMD_IN
     ORCHESTRATOR_CMD="${ORCHESTRATOR_CMD_INSTALL_DIR}/current/${ORCHESTRATOR_CMD_BINARY}"
 fi
 ORCHESTRATOR_CMD="${ORCHESTRATOR_CMD:-credfeto-orchestrator}"
-# Whether check_orchestrator_cmd_capabilities (lib/self-install) asked the binary this run, and what it listed
-# shellcheck disable=SC2034  # read by lib/self-install after sourcing
-ORCHESTRATOR_CMD_CHECKED=0
-# shellcheck disable=SC2034  # read by lib/self-install after sourcing
-ORCHESTRATOR_CMD_CAPABILITIES=""
 # The self-install's feed (lib/self-install): the linux-x64 package, the NuGet flat container and registration, the
 # channel (prerelease: the newest -main pre-release), an optional pinned version, and how long a resolved version is
 # trusted before the feed is asked again

@@ -1,11 +1,9 @@
 #!/usr/bin/env bats
-# shellcheck disable=SC2034  # variables set in test bodies are read by the sourced oneshot functions, where shellcheck cannot trace them
-# shellcheck disable=SC2329  # functions in @test bodies are invoked by the sourced oneshot
 
 # The oneshot launcher (#252 slice 128 of 128): it checks its arguments, moves a legacy state directory, self-installs
-# the tool and replaces itself with the tool's run tick. The self-install is mocked (its own tests are in
-# test/oneshot-self-install.bats), so no test reaches a feed. The tool is a stand-in in the stub directory that logs
-# each call's arguments, one line a call, to ${TEST_TMP}/tool-calls.
+# the tool and replaces itself with the tool's run tick, passing its own signal set and open-files limit. The
+# self-install is mocked (its own tests are in test/oneshot-self-install.bats), so no test reaches a feed. The tool is a
+# stand-in in the stub directory that logs each call's arguments, one line a call, to ${TEST_TMP}/tool-calls.
 
 bats_require_minimum_version 1.5.0
 
@@ -13,14 +11,12 @@ load test_helper
 
 setup() {
     setup_isolated_env
+    # lib/globals then finds no tool named by the environment, as on a host
+    unset ORCHESTRATOR_CMD
     # shellcheck source=/dev/null
     source "${REPO_ROOT}/oneshot"
     : > "${TEST_TMP}/tool-calls"
     : > "${TEST_TMP}/installs"
-    # Each self-install logs the version cache minutes it ran with
-    self_install_orchestrator_cmd() {
-        printf '%s\n' "${ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES}" >> "${TEST_TMP}/installs"
-    }
 }
 
 teardown() {
@@ -40,13 +36,29 @@ _write_tool() {
     mv "${STUB_BIN}/tool" "$1"
 }
 
-# Makes the stand-in the self-installed tool, listing the commands given, one an argument
+# Makes the stand-in the self-installed tool, listing the commands given, one an argument, and the self-install a mock
+# that logs the version cache minutes it ran with. A self-install with the cache off brings a tool listing the lines of
+# ${TEST_TMP}/capabilities-from-feed when that file is there.
 _self_installed_tool() {
     ORCHESTRATOR_CMD_INSTALL_DIR="${STUB_BIN}/install"
     ORCHESTRATOR_CMD="${ORCHESTRATOR_CMD_INSTALL_DIR}/current/${ORCHESTRATOR_CMD_BINARY}"
-    ORCHESTRATOR_CMD_FROM_ENVIRONMENT=0
     _write_tool "${ORCHESTRATOR_CMD}"
     printf '%s\n' "$@" > "${TEST_TMP}/capabilities"
+    self_install_orchestrator_cmd() {
+        printf '%s\n' "${ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES}" >> "${TEST_TMP}/installs"
+        if [ "${ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES}" = 0 ] && [ -f "${TEST_TMP}/capabilities-from-feed" ]; then
+            cp "${TEST_TMP}/capabilities-from-feed" "${TEST_TMP}/capabilities"
+        fi
+    }
+}
+
+# The run tick call the launcher makes from this test: the checkout, then the owner when given ($1), then this shell's
+# signal set as a command it runs sees it and its soft open-files limit
+_tick_call() {
+    local call="run tick --checkout-dir ${REPO_ROOT}"
+    [ -z "${1:-}" ] || call+=" --owner $1"
+    printf '%s --ignored-signals %s --open-files %s' "${call}" \
+        "$(sed -n 's/^SigIgn:[[:space:]]*//p' /proc/self/status)" "$(ulimit -Sn)"
 }
 
 @test "an unknown argument stops the launcher before the self-install (#252)" {
@@ -76,7 +88,7 @@ _self_installed_tool() {
     _self_installed_tool "discovery feed-response-field" "run tick"
     run --separate-stderr main
     [ "${status}" -eq 0 ]
-    [ "$(cat "${TEST_TMP}/tool-calls")" = "--capabilities"$'\n'"run tick --checkout-dir ${REPO_ROOT}" ]
+    [ "$(cat "${TEST_TMP}/tool-calls")" = "--capabilities"$'\n'"$(_tick_call)" ]
     [ "$(cat "${TEST_TMP}/installs")" = "60" ]
 }
 
@@ -84,7 +96,7 @@ _self_installed_tool() {
     _self_installed_tool "run tick"
     run --separate-stderr main --owner my-org.1
     [ "${status}" -eq 0 ]
-    [ "$(tail -n 1 "${TEST_TMP}/tool-calls")" = "run tick --checkout-dir ${REPO_ROOT} --owner my-org.1" ]
+    [ "$(tail -n 1 "${TEST_TMP}/tool-calls")" = "$(_tick_call my-org.1)" ]
 }
 
 @test "a tool without run tick makes the launcher ask the self-install again, then warn and exit 0 (#252)" {
@@ -99,15 +111,12 @@ _self_installed_tool() {
 
 @test "a tool the second self-install brings with run tick is exec'd (#252)" {
     _self_installed_tool "run session"
-    self_install_orchestrator_cmd() {
-        printf '%s\n' "${ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES}" >> "${TEST_TMP}/installs"
-        [ "${ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES}" != 0 ] || printf 'run tick\n' > "${TEST_TMP}/capabilities"
-    }
+    printf 'run tick\n' > "${TEST_TMP}/capabilities-from-feed"
     run --separate-stderr main
     [ "${status}" -eq 0 ]
     [ -z "${stderr}" ]
     [ "$(cat "${TEST_TMP}/installs")" = $'60\n0' ]
-    [ "$(tail -n 1 "${TEST_TMP}/tool-calls")" = "run tick --checkout-dir ${REPO_ROOT}" ]
+    [ "$(tail -n 1 "${TEST_TMP}/tool-calls")" = "$(_tick_call)" ]
 }
 
 @test "an ORCHESTRATOR_CMD from the environment is exec'd without asking its capabilities (#252)" {
@@ -116,7 +125,7 @@ _self_installed_tool() {
     run --separate-stderr env ORCHESTRATOR_CMD="${STUB_BIN}/env-tool/tool" bash -c \
         "source \"\$1\"; self_install_orchestrator_cmd() { :; }; main --owner my-org" _ "${REPO_ROOT}/oneshot"
     [ "${status}" -eq 0 ]
-    [ "$(cat "${TEST_TMP}/tool-calls")" = "run tick --checkout-dir ${REPO_ROOT} --owner my-org" ]
+    [ "$(cat "${TEST_TMP}/tool-calls")" = "$(_tick_call my-org)" ]
 }
 
 @test "the EXIT trap stops the ssh-agent when the launcher ends before the exec (#1103, #252)" {
@@ -135,11 +144,28 @@ _self_installed_tool() {
     _self_installed_tool "run tick"
     SSH_AUTH_SOCK="${TEST_TMP}/agent.sock" run --separate-stderr main
     [ "${status}" -eq 0 ]
-    [ "$(cat "${TEST_TMP}/tool-calls")" = "--capabilities"$'\n'"run tick --checkout-dir ${REPO_ROOT}" ]
+    [ "$(cat "${TEST_TMP}/tool-calls")" = "--capabilities"$'\n'"$(_tick_call)" ]
     : > "${TEST_TMP}/tool-calls"
     run --separate-stderr main --bogus
     [ "${status}" -eq 1 ]
     [ ! -s "${TEST_TMP}/tool-calls" ]
+}
+
+@test "the launcher passes the tool the signals its commands ignore and its open-files limit (#252)" {
+    _self_installed_tool "run tick"
+    # SIGPIPE (signal 13) ignored here, as systemd's IgnoreSIGPIPE= default leaves it, and a lower soft limit
+    trap '' PIPE
+    ulimit -Sn 256
+    run --separate-stderr main
+    trap - PIPE
+    [ "${status}" -eq 0 ]
+    local call ignored
+    call=$(tail -n 1 "${TEST_TMP}/tool-calls")
+    [[ "${call}" == "run tick --checkout-dir ${REPO_ROOT} --ignored-signals "*" --open-files 256" ]]
+    ignored="${call#* --ignored-signals }"
+    ignored="${ignored%% *}"
+    [[ "${ignored}" =~ ^[0-9a-f]{16}$ ]]
+    [ $((16#${ignored} & 16#1000)) -ne 0 ]
 }
 
 @test "a legacy ~/.orchestrator is moved to the state directory before the self-install (#52, #252)" {

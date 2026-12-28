@@ -169,7 +169,7 @@ Every hook command in `managed-settings.json`'s `PreToolUse` block is an absolut
 `/etc/claude-code/hooks/cache-gh-lookups`), with no bare command looked up on `PATH`, so the same
 root-owned copies run in the container and on a host set up with `install-claude-hooks` below. The
 Dockerfile's own build-time sanity check fails the build if any hook command is anything else.
-`oneshot` does not bind-mount over any of these
+The orchestrator tool does not bind-mount over any of these
 paths at runtime (see `containers/agent/Dockerfile` for the full mount contract) - only `CLAUDE.md` and
 the persistent state subdirectories (`sessions/`, `session-env/`, `plans/`, `cache/`, `backups/`) and the
 per-work-item transcript directory (`projects/`) are mounted per invocation.
@@ -194,7 +194,7 @@ non-zero and prints nothing, and the token is never written to stderr, a file or
 no deny entries. Its `headersHelper`, the root-owned `kb-mcp-headers`, prints
 `{"Authorization":"Bearer <token>"}` from `KB_MCP_TOKEN` or, when that is unset, from the first line of
 `${XDG_CONFIG_HOME:-$HOME/.config}/kb-mcp/token`, read only when that file is a regular file owned by the
-user with mode 0600. In the container it comes from the token broker instead: `oneshot` turns an optional
+user with mode 0600. In the container it comes from the token broker instead: the orchestrator tool turns an optional
 `KB_MCP_TOKEN=` line in `orchestrator/.env` into a per-container Podman secret, `kb-mcp-token-<container>`,
 mounted as the root-only file `/run/secrets/kb-mcp-token` that only the broker reads, and removes it on exit.
 With no token the helper exits non-zero and prints nothing, so the session starts

@@ -479,7 +479,6 @@ _ps_delete_workflow() {
 # Status field is then left in place, so no value is lost.
 project_status_convert() {
     local project_id="$1" project="${2:-}" status legacy workflow_id
-    # shellcheck disable=SC2034  # read by create-project after sourcing
     PROJECT_STATUS_FAILED_STEP=""
     PROJECT_STATUS_FIELD=""
     # A caller that has just read the project (the orchestrator's discovery) passes the shape in, so
@@ -548,6 +547,15 @@ project_status_convert() {
         info "Deleted the \"${PROJECT_STATUS_REMOVED_WORKFLOW}\" Default Workflow" >&2
     fi
 
-    # shellcheck disable=SC2034  # read by create-project after sourcing
     PROJECT_STATUS_FIELD="${status}"
+}
+
+# What the last project_status_convert left: the converted Status field JSON, and the step that failed ("" when none).
+# Read with these after calling project_status_convert directly (never in $(...), where its globals would be lost).
+project_status_field() {
+    printf '%s' "${PROJECT_STATUS_FIELD}"
+}
+
+project_status_failed_step() {
+    printf '%s' "${PROJECT_STATUS_FAILED_STEP}"
 }

@@ -180,14 +180,16 @@ ensure_project_description() {
 # a caller never carries on with a half-converted field; the Workflow Status field is only deleted
 # once every item's value has been copied onto Status and read back.
 ensure_status_field() {
-    local project_id="$1" status_field
+    local project_id="$1" status_field failed_step
     WF_FIELD_ID=""
     WF_NOT_STARTED_OPT=""
 
     # Called directly, not in $(...), so PROJECT_STATUS_FAILED_STEP survives for the message.
-    project_status_convert "${project_id}" \
-        || die "Could not set up the Status field: ${PROJECT_STATUS_FAILED_STEP:-unknown step} failed"
-    status_field="${PROJECT_STATUS_FIELD}"
+    if ! project_status_convert "${project_id}"; then
+        failed_step=$(project_status_failed_step)
+        die "Could not set up the Status field: ${failed_step:-unknown step} failed"
+    fi
+    status_field=$(project_status_field)
     WF_FIELD_ID=$(printf '%s' "${status_field}" | jq -r '.id // empty' 2>/dev/null)
     [ -n "${WF_FIELD_ID}" ] || die "Could not find the built-in Status field on the project"
     WF_NOT_STARTED_OPT=$(printf '%s' "${status_field}" | \
