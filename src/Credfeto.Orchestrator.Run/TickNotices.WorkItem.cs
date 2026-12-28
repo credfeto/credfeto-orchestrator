@@ -97,7 +97,7 @@ public sealed partial class TickNotices
         CancellationToken cancellationToken
     )
     {
-        string raw = await this.SubstatusAsync(
+        string raw = await this._board.SubstatusAsync(
             repository: request.Repository,
             itemType: itemType,
             itemId: request.ItemId,
@@ -160,24 +160,6 @@ public sealed partial class TickNotices
         };
     }
 
-    // board_substatus_for_item: the card's status name, Unknown when the board does not know it
-    private async ValueTask<string> SubstatusAsync(
-        TickRepository repository,
-        string itemType,
-        string itemId,
-        CancellationToken cancellationToken
-    )
-    {
-        string name = await this._board.SubstatusAsync(
-            repository: repository,
-            itemType: itemType,
-            itemId: itemId,
-            cancellationToken: cancellationToken
-        );
-
-        return name.Length == 0 ? "Unknown" : name;
-    }
-
     // enrich_substatus_with_round_progress: "<substatus> (round <count> of <cap>)" for the four round-tracked phases,
     // AI Coverage with its coverage summary after the cap; any other status as it is
     private async ValueTask<string> EnrichAsync(TickRoundRequest request, CancellationToken cancellationToken)
@@ -214,26 +196,51 @@ public sealed partial class TickNotices
     }
 
     // count_pr_comments_matching: the comments whose body holds the marker, from the comments the caller had or,
-    // without them, gh's read of the pull request's; 0 when they cannot be read
+    // without them, fetch_pr_fields_json's read of the pull request's; 0 when they cannot be read
     private async ValueTask<long> CountCommentsAsync(
         TickRoundRequest request,
         string marker,
         CancellationToken cancellationToken
     )
     {
-        string source = request.CommentsJson.Length > 0 ? "{\"comments\":" + request.CommentsJson + "}" : string.Empty;
+        string source =
+            request.CommentsJson.Length > 0
+                ? "{\"comments\":" + request.CommentsJson + "}"
+                : await this.FetchCommentsAsync(request: request, cancellationToken: cancellationToken);
 
-        if (source.Length == 0)
+        return CountMatching(json: source, marker: marker);
+    }
+
+    // fetch_pr_fields_json <number> comments: gh pr view tried GH_ITEM_FETCH_RETRY_ATTEMPTS times, the delay slept
+    // between tries (none when it is not above 0): the first read that succeeded, empty when none did
+    private async ValueTask<string> FetchCommentsAsync(TickRoundRequest request, CancellationToken cancellationToken)
+    {
+        long attempts = TickNumbers.Parse(this._settings.GhItemFetchRetryAttempts) ?? 0;
+        long delay = TickNumbers.Parse(this._settings.GhItemFetchRetryDelaySecs) ?? 0;
+
+        for (long attempt = 1; attempt <= attempts; ++attempt)
         {
             TickToolOutput read = await this._tools.CommandAsync(
                 program: "gh",
                 arguments: ["pr", "view", request.ItemId, "--repo", request.Repository.RepoFull, "--json", "comments"],
                 cancellationToken: cancellationToken
             );
-            source = read.Status == 0 ? read.Output : string.Empty;
+
+            if (read.Status == 0)
+            {
+                return read.Output;
+            }
+
+            if (attempt < attempts && delay > 0)
+            {
+                await this._tools.PauseAsync(
+                    seconds: (int)Math.Min(val1: delay, val2: int.MaxValue),
+                    cancellationToken: cancellationToken
+                );
+            }
         }
 
-        return CountMatching(json: source, marker: marker);
+        return string.Empty;
     }
 
     internal static long CountMatching(string json, string marker)

@@ -18,6 +18,9 @@ internal sealed class FakeTickLoopSteps : ITickSteps
 
     public string Login { get; set; } = "steward";
 
+    // The tool's exit status for remove-secrets
+    public int SecretsRemovalStatus { get; set; }
+
     public List<string> Calls { get; } = [];
 
     public IReadOnlyList<string>? PullRequestPathAnswer(IReadOnlyList<string> request)
@@ -78,9 +81,11 @@ internal sealed class FakeTickLoopSteps : ITickSteps
         return new(Token: "", File: "", Problem: "");
     }
 
-    public void RemoveSecrets(string command, string container)
+    public int RemoveSecrets(string command, string container)
     {
         this.Calls.Add("remove-secrets " + container);
+
+        return this.SecretsRemovalStatus;
     }
 
     public ValueTask<string> ResolveLoginAsync(CancellationToken cancellationToken)

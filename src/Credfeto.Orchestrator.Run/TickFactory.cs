@@ -47,7 +47,10 @@ public static class TickFactory
                         )
                     ),
                 UseEnvironment: TickRunner.UseEnvironment
-            ),
+            )
+            {
+                ChildDefaults = ChildDefaults.Apply,
+            },
             components: (settings, run) => Components(settings: settings, run: run, log: log)
         );
     }

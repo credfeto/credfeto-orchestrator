@@ -536,7 +536,7 @@ public static class RunCommandParser
     }
 
     // Lower-case hex, as /proc/self/status prints a signal set
-    private static bool TryParseSignals(string text, out ulong value)
+    internal static bool TryParseSignals(string text, out ulong value)
     {
         value = 0;
 
@@ -559,7 +559,7 @@ public static class RunCommandParser
     }
 
     // ASCII digits only, as ulimit -Sn prints the limit, or "unlimited"
-    private static bool TryParseOpenFiles(string text, out ulong value)
+    internal static bool TryParseOpenFiles(string text, out ulong value)
     {
         if (StringComparer.Ordinal.Equals(x: text, y: Unlimited))
         {

@@ -53,7 +53,7 @@ public sealed partial class TickNotices
         string title = TickDiscord.ItemField(field: "title", json: json);
         string labels = TickDiscord.ItemField(field: "labels", json: json);
         string why = reason.Length > 0 ? reason : TickDiscord.ItemField(field: "last-comment-body", json: json);
-        string substatus = await this.SubstatusAsync(
+        string substatus = await this._board.SubstatusAsync(
             repository: repository,
             itemType: itemType,
             itemId: itemId,

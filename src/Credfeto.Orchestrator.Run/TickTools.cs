@@ -56,6 +56,16 @@ public sealed class TickTools : ITickTools
         return this._log.WarnAsync(message: Encoding.UTF8.GetBytes(message), cancellationToken: cancellationToken);
     }
 
+    public ValueTask DieTextAsync(string message, CancellationToken cancellationToken)
+    {
+        return this._log.DieAsync(message: Encoding.UTF8.GetBytes(message), cancellationToken: cancellationToken);
+    }
+
+    public async ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
+    {
+        await Task.Delay(delay: TimeSpan.FromSeconds(seconds), cancellationToken: cancellationToken);
+    }
+
     public ValueTask<TickToolOutput> ToolAsync(TickToolCall call, CancellationToken cancellationToken)
     {
         string? tool = this.Tool();
@@ -213,6 +223,18 @@ public sealed class TickTools : ITickTools
             )
                 is { } status
             && (status.Mode & FILE_TYPE) == SOCKET;
+    }
+
+    public bool Exists(string path)
+    {
+        return OperatingSystem.IsLinux()
+            && UnixFiles.StatusAt(
+                directory: UnixFiles.WorkingDirectory,
+                path: Encoding.UTF8.GetBytes(path),
+                follow: true,
+                error: out _
+            )
+                is not null;
     }
 
     public IReadOnlyList<string>? Files(string root)

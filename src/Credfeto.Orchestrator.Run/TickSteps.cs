@@ -133,7 +133,7 @@ public sealed class TickSteps : ITickSteps
         return PosixSignalRegistration.Create(signal: signal, handler: context =>
         {
             session.Abandon();
-            _ = tools.ToolRun(
+            int removed = tools.ToolRun(
                 request: request,
                 arguments:
                 [
@@ -148,6 +148,11 @@ public sealed class TickSteps : ITickSteps
                 ],
                 toErrors: true
             );
+
+            if (SecretsRemoval.Warning(command: request.Command, status: removed) is { } warning)
+            {
+                tools.Warn(warning);
+            }
 
             // The signal still ends the tool once the secrets are gone, as the trap in bash exited
             context.Cancel = false;
@@ -255,9 +260,9 @@ public sealed class TickSteps : ITickSteps
         );
     }
 
-    public void RemoveSecrets(string command, string container)
+    public int RemoveSecrets(string command, string container)
     {
-        _ = ChildProcess.RunFromNull(
+        return ChildProcess.RunFromNull(
             path: Encoding.UTF8.GetBytes(command),
             arguments: Words(
                 command,

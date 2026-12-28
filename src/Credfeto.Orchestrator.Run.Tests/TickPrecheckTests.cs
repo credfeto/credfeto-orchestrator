@@ -260,6 +260,61 @@ public sealed class TickPrecheckTests : TestBase
         );
     }
 
+    [Fact]
+    public async Task AMissingMountSourceEndsOnlyTheCheckWithoutARunAsync()
+    {
+        FakeTickTools tools = Ready();
+        tools.MissingPaths.Add(TickCases.Repository.RulesDir);
+
+        TickPrecheck result = await this.PrecheckAsync(tools: tools, settings: TickCases.Settings(), sha: SHA);
+
+        Assert.Contains(
+            collection: tools.Lines,
+            expected: "die Bind-mount source does not exist: " + TickCases.Repository.RulesDir,
+            comparer: StringComparer.Ordinal
+        );
+        Assert.DoesNotContain(collection: tools.Calls, filter: static call =>
+            call.StartsWith("tool podman run-container", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(collection: tools.Lines, filter: static line =>
+            line.StartsWith("info Running pre-commit-check", StringComparison.Ordinal)
+        );
+        Assert.Contains(collection: tools.Calls, filter: static call =>
+            call.StartsWith("tool podman has-container", StringComparison.Ordinal)
+        );
+        Assert.Contains(
+            expectedSubstring: "(pre-commit-check did not start in the agent image (exit 1))",
+            actualString: result.Section,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task TheAgentSocketMountedWhenItIsASocketPassesTheCheckAsync()
+    {
+        FakeTickTools tools = Ready();
+        tools.Variables["SSH_AUTH_SOCK"] = "/run/agent.sock";
+        tools.Sockets.Add("/run/agent.sock");
+        tools.RunLog = "PRECHECK START\nall fine\n";
+        tools.RunStatus = 0;
+
+        TickPrecheck result = await this.PrecheckAsync(tools: tools, settings: TickCases.Settings(), sha: SHA);
+
+        Assert.Contains(
+            expectedSubstring: "/run/agent.sock:/tmp/ssh-agent.sock:ro",
+            actualString: tools.RunInput,
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(collection: tools.Lines, filter: static line =>
+            line.StartsWith("die ", StringComparison.Ordinal)
+        );
+        Assert.Contains(
+            expectedSubstring: "Passed: every hook passed on " + SHA,
+            actualString: result.Section,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
     // A clean clone on main, no leftover container, the image already pulled and one secret pattern
     private static FakeTickTools Ready()
     {

@@ -280,6 +280,62 @@ public sealed class TickNoticesTests : TestBase
     }
 
     [Fact]
+    public async Task WithoutTheCallersCommentsTheReadIsTriedAgainAfterTheDelayAsync()
+    {
+        FakeTickTools tools = new();
+        tools.AnswerOnce(prefix: "gh pr view 9", status: 1);
+        tools.AnswerOnce(prefix: "gh pr view 9", status: 1);
+        tools.Answer(
+            prefix: "gh pr view 9",
+            status: 0,
+            output: """{"comments":[{"body":"Code review round 1"},{"body":"x"}]}"""
+        );
+
+        string post = await this.ReviewRoundPostAsync(tools);
+
+        Assert.Equal(
+            expected:
+            [
+                "gh pr view 9 --repo acme/widgets --json comments",
+                "sleep 2",
+                "gh pr view 9 --repo acme/widgets --json comments",
+                "sleep 2",
+                "gh pr view 9 --repo acme/widgets --json comments",
+            ],
+            actual: tools.Calls
+        );
+        Assert.Contains(
+            expectedSubstring: "AI Review (round 1 of 5)",
+            actualString: post,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task CommentsThatCannotBeReadCountNoRoundsAsync()
+    {
+        FakeTickTools tools = new();
+        tools.Answer(prefix: "gh pr view 9", status: 1);
+
+        string post = await this.ReviewRoundPostAsync(tools);
+
+        Assert.Equal(
+            expected: 3,
+            actual: tools.Calls.Count(static call => call.StartsWith("gh pr view 9", StringComparison.Ordinal))
+        );
+        Assert.Equal(
+            expected: 2,
+            actual: tools.Calls.Count(static call => StringComparer.Ordinal.Equals(x: call, y: "sleep 2"))
+        );
+        Assert.Equal(expected: "sleep 2", actual: tools.Calls[1]);
+        Assert.Contains(
+            expectedSubstring: "AI Review (round 0 of 5)",
+            actualString: post,
+            comparisonType: StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
     public async Task AnUnknownWorkItemKindOnlyWarnsAsync()
     {
         FakeTickTools tools = new();
@@ -428,6 +484,30 @@ public sealed class TickNoticesTests : TestBase
         Assert.Equal(expected: """{"type":"Issue","id":"1","repo":"a/b","reason":"why"}""", actual: first);
         Assert.Equal(expected: "[" + first + "," + first + "]", actual: notices.SerializeItemStatusLog([first, first]));
         Assert.Equal(expected: "[]", actual: notices.SerializeItemStatusLog([]));
+    }
+
+    // The resume notice of pull request 9 in AI Review without the caller's comments: the one post it sends
+    private async Task<string> ReviewRoundPostAsync(FakeTickTools tools)
+    {
+        FakeTickBoard board = new();
+        board.Substatuses["9"] = "AI Review";
+
+        await Notices(tools: tools, settings: TickCases.Settings(), board: board)
+            .WorkItemAsync(
+                repository: TickCases.Repository,
+                kind: "resume",
+                itemType: "PullRequest",
+                itemId: "9",
+                title: "Widget",
+                priority: "1",
+                branch: "feature",
+                progress: "",
+                overall: "",
+                commentsJson: "",
+                cancellationToken: this.CancellationToken()
+            );
+
+        return Assert.Single(tools.Posts);
     }
 
     private ValueTask WorkItemAsync(TickNotices notices, string kind)

@@ -214,42 +214,18 @@ public sealed partial class Session
         state.RunArguments.AddRange(["--volume", index + ":" + request.Text("CONTAINER_REPO_PATH") + "/.codegraph:rw"]);
     }
 
-    // validate_bind_mounts: every --volume source exists (a socket where its name says it is one), since podman makes
-    // a missing source as a directory
+    // validate_bind_mounts (BindMounts), each source checked through the session's tools
     private void ValidateBindMounts(SessionState state)
     {
-        List<string> arguments = state.RunArguments;
+        string? problem = BindMounts.Problem(
+            arguments: state.RunArguments,
+            isSocket: source => this._tools.Kind(path: source, follow: true) == SessionPathKind.Socket,
+            exists: source => this._tools.Kind(path: source, follow: true) != SessionPathKind.Missing
+        );
 
-        for (int index = 0; index + 1 < arguments.Count; ++index)
+        if (problem is not null)
         {
-            if (!StringComparer.Ordinal.Equals(x: arguments[index], y: "--volume"))
-            {
-                continue;
-            }
-
-            string volume = arguments[index + 1];
-            int colon = volume.IndexOf(':', StringComparison.Ordinal);
-            string source = colon >= 0 ? volume[..colon] : volume;
-            SessionPathKind kind = this._tools.Kind(path: source, follow: true);
-
-            if (IsSocketPath(source) && kind != SessionPathKind.Socket)
-            {
-                throw new SessionDiedException(
-                    "Bind-mount source must be a socket but is missing or wrong type: " + source
-                );
-            }
-
-            if (!IsSocketPath(source) && kind == SessionPathKind.Missing)
-            {
-                throw new SessionDiedException("Bind-mount source does not exist: " + source);
-            }
+            throw new SessionDiedException(problem);
         }
-    }
-
-    private static bool IsSocketPath(string source)
-    {
-        return source.EndsWith(value: ".sock", comparisonType: StringComparison.Ordinal)
-            || source.EndsWith(value: "/S.gpg-agent", comparisonType: StringComparison.Ordinal)
-            || source.EndsWith(value: "/S.gpg-agent.extra", comparisonType: StringComparison.Ordinal);
     }
 }

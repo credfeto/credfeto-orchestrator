@@ -15,7 +15,8 @@ public interface ITickBoard
     // report_missing_workflow_project (once per repository per run)
     ValueTask ReportMissingAsync(TickRepository repository, CancellationToken cancellationToken);
 
-    // issue_plan_approved "<item repo>" "<id>": true when the plan is Approved on the board (cached per repo per tick)
+    // issue_plan_approved "<item repo>" "<id>": true when the plan is Approved on the board (cached per repo per tick),
+    // the board is the one DiscoverAsync last found, never discovered here
     ValueTask<bool> PlanApprovedAsync(
         TickRepository repository,
         string itemRepo,
@@ -40,7 +41,8 @@ public interface ITickBoard
         CancellationToken cancellationToken
     );
 
-    // board_substatus_for_item <type> <id>: the item's card status name, empty when unknown (notify_discord_work_item)
+    // board_substatus_for_item <type> <id>: the item's card status name, Unknown when the board does not know it
+    // (notify_discord_work_item)
     ValueTask<string> SubstatusAsync(
         TickRepository repository,
         string itemType,

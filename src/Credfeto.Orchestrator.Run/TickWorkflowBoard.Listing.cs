@@ -17,6 +17,9 @@ public sealed partial class TickWorkflowBoard
 
     private const string UNKNOWN = "unknown";
 
+    // board_substatus_for_item's answer when the board does not know the item's status
+    private const string UNKNOWN_SUBSTATUS = "Unknown";
+
     private const string FETCHED = "1";
 
     private const string APPROVED_QUERY =
@@ -36,22 +39,23 @@ public sealed partial class TickWorkflowBoard
         + "ProjectV2ItemFieldSingleSelectValue{optionId}}}}}...on PullRequest{projectItems(first:50){nodes{project{id} "
         + "fieldValueByName(name:\"Status\"){...on ProjectV2ItemFieldSingleSelectValue{optionId}}}}}}}}";
 
-    public async ValueTask<bool> PlanApprovedAsync(
+    public ValueTask<bool> PlanApprovedAsync(
         TickRepository repository,
         string itemRepo,
         string itemId,
         CancellationToken cancellationToken
     )
     {
-        // oneshot discovered the board before it asked; a board left from another repository is never read
+        // As issue_plan_approved: the caller discovered the board just before asking, so it is not discovered again
+        // here (a board that cannot be found costs no extra query); a board left from another repository is never read
         if (!StringComparer.Ordinal.Equals(x: this.State.CachedRepo, y: repository.RepoFull))
         {
-            await this.DiscoverAsync(repository: repository, cancellationToken: cancellationToken);
+            return ValueTask.FromResult(false);
         }
 
         this.FetchApproved(repository);
 
-        return this._approved.Contains(itemRepo + "/" + itemId);
+        return ValueTask.FromResult(this._approved.Contains(itemRepo + "/" + itemId));
     }
 
     public async ValueTask<string> SubstatusAsync(
@@ -63,7 +67,7 @@ public sealed partial class TickWorkflowBoard
     {
         await this.DiscoverAsync(repository: repository, cancellationToken: cancellationToken);
 
-        return this.Substatus(repository: repository, itemId: itemId) ?? string.Empty;
+        return this.Substatus(repository: repository, itemId: itemId) ?? UNKNOWN_SUBSTATUS;
     }
 
     public async ValueTask SyncPullRequestFromLinkedIssuesAsync(

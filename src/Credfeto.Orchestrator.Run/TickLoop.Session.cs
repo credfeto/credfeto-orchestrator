@@ -28,7 +28,12 @@ public sealed partial class TickLoop
         ) ?? [];
         string container = "orchestrator-" + repository.Owner;
 
-        this.DieWhenStartedOnly(item: item, fields: fields, container: container);
+        await this.DieWhenStartedOnlyAsync(
+            item: item,
+            fields: fields,
+            container: container,
+            cancellationToken: cancellationToken
+        );
 
         if (
             fields.Count != SessionAnswer.FieldCount
@@ -69,7 +74,12 @@ public sealed partial class TickLoop
     }
 
     // An answer of only "session started": the agent container started and the run stopped, so it is never run again
-    private void DieWhenStartedOnly(TickItem item, IReadOnlyList<string> fields, string container)
+    private async ValueTask DieWhenStartedOnlyAsync(
+        TickItem item,
+        IReadOnlyList<string> fields,
+        string container,
+        CancellationToken cancellationToken
+    )
     {
         if (
             fields.Count != 2
@@ -80,12 +90,23 @@ public sealed partial class TickLoop
             return;
         }
 
-        this._parts.Steps.RemoveSecrets(command: this.Settings.OrchestratorCmd, container: container);
+        await this.RemoveSecretsAsync(container: container, cancellationToken: cancellationToken);
 
         throw new TickDiedException(
             $"{this.Settings.OrchestratorCmd} run session stopped after the agent container "
-                + $"for {item.Type} #{item.Id} in {item.Repo} started (exit 0) - not running it again"
+                + $"for {item.Type} #{item.Id} in {item.Repo} started - not running it again"
         );
+    }
+
+    // remove_podman_secrets: the container's three secrets removed, a warning when the tool gave no answer
+    private async ValueTask RemoveSecretsAsync(string container, CancellationToken cancellationToken)
+    {
+        int status = this._parts.Steps.RemoveSecrets(command: this.Settings.OrchestratorCmd, container: container);
+
+        if (SecretsRemoval.Warning(command: this.Settings.OrchestratorCmd, status: status) is { } warning)
+        {
+            await this.Log.WarnAsync(message: warning, cancellationToken: cancellationToken);
+        }
     }
 
     // An answer that is not one of run session's: the secrets removed, a warning, an error counted and a record
@@ -95,7 +116,7 @@ public sealed partial class TickLoop
         CancellationToken cancellationToken
     )
     {
-        this._parts.Steps.RemoveSecrets(command: this.Settings.OrchestratorCmd, container: container);
+        await this.RemoveSecretsAsync(container: container, cancellationToken: cancellationToken);
         await this.Log.WarnAsync(
             message: this.Settings.OrchestratorCmd
                 + " run session gave no usable answer for "
@@ -104,7 +125,7 @@ public sealed partial class TickLoop
                 + item.Id
                 + " in "
                 + item.Repo
-                + " (exit 0) - skipping this item for now",
+                + " - skipping this item for now",
             cancellationToken: cancellationToken
         );
         ++this.Counters.Error;

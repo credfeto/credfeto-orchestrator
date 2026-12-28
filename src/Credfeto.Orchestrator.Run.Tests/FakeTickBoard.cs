@@ -59,6 +59,8 @@ internal sealed class FakeTickBoard : ITickBoard
         CancellationToken cancellationToken
     )
     {
-        return ValueTask.FromResult(this.Substatuses.TryGetValue(key: itemId, value: out string? name) ? name : "");
+        return ValueTask.FromResult(
+            this.Substatuses.TryGetValue(key: itemId, value: out string? name) ? name : "Unknown"
+        );
     }
 }

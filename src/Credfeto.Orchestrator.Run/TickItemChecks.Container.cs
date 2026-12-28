@@ -24,6 +24,9 @@ public sealed partial class TickItemChecks
 
     private const int NOT_RUN = 125;
 
+    // The status of a die in bash's pre-check subshell
+    private const int DIED = 1;
+
     private async ValueTask RunPrecheckAsync(TickPrecheckRun run, string log, CancellationToken cancellationToken)
     {
         if (!this._tools.WriteText(path: log, content: string.Empty))
@@ -47,16 +50,9 @@ public sealed partial class TickItemChecks
                 files: files,
                 cancellationToken
             );
-            await this._tools.InfoAsync(
-                message: "Running pre-commit-check in container "
-                    + container
-                    + " (limit "
-                    + this._settings.PrecheckTimeoutMinutes
-                    + " minutes)...",
-                cancellationToken: cancellationToken
-            );
-            int exit = await this.RunContainerAsync(
+            int exit = await this.ValidatedRunAsync(
                 arguments: arguments,
+                container: container,
                 log: log,
                 cancellationToken: cancellationToken
             );
@@ -77,6 +73,40 @@ public sealed partial class TickItemChecks
             _ = this._tools.Delete(files.ClaudeMd);
             _ = this._tools.DeleteTree(files.Scratch);
         }
+    }
+
+    // validate_bind_mounts, then the run: a mount that fails the check is the die of bash's pre-check subshell, which
+    // ended only the check (status 1, nothing run), so the check is judged as a run that never started
+    private async ValueTask<int> ValidatedRunAsync(
+        List<string> arguments,
+        string container,
+        string log,
+        CancellationToken cancellationToken
+    )
+    {
+        string? problem = BindMounts.Problem(
+            arguments: arguments,
+            isSocket: this._tools.IsSocket,
+            exists: this._tools.Exists
+        );
+
+        if (problem is not null)
+        {
+            await this._tools.DieTextAsync(message: problem, cancellationToken: cancellationToken);
+
+            return DIED;
+        }
+
+        await this._tools.InfoAsync(
+            message: "Running pre-commit-check in container "
+                + container
+                + " (limit "
+                + this._settings.PrecheckTimeoutMinutes
+                + " minutes)...",
+            cancellationToken: cancellationToken
+        );
+
+        return await this.RunContainerAsync(arguments: arguments, log: log, cancellationToken: cancellationToken);
     }
 
     // timeout (124, or 137 once timeout killed it), error without the start marker, pass (0) or fail

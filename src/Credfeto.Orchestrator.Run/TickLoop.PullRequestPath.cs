@@ -327,7 +327,7 @@ public sealed partial class TickLoop
                 + item.Id
                 + " in "
                 + item.Repo
-                + " (exit 0) - skipping this item for now",
+                + " - skipping this item for now",
             cancellationToken: cancellationToken
         );
         ++this.Counters.Error;

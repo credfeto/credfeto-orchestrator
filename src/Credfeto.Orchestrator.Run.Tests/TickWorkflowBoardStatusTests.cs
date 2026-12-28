@@ -214,7 +214,44 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
         );
 
         Assert.False(condition: approved, userMessage: "there is no board");
-        Assert.DoesNotContain(tools.Calls, static call => call.Contains("items(first:100", StringComparison.Ordinal));
+        Assert.Empty(tools.Calls);
+    }
+
+    [Fact]
+    public async Task ABoardThatCannotBeFoundIsNotQueriedAgainForThePlanApprovalAsync()
+    {
+        FakeTickBoardTools tools = new();
+        TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
+        tools.OnGitHub("projectsV2", TickBoards.Failure("HTTP 502\n"));
+
+        await board.DiscoverAsync(repository: TickBoards.Repository(), cancellationToken: this.CancellationToken());
+        int discovered = tools.Calls.Count;
+        bool approved = await board.PlanApprovedAsync(
+            repository: TickBoards.Repository(),
+            itemRepo: TickBoards.RepoFull,
+            itemId: "7",
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.False(condition: approved, userMessage: "there is no board");
+        Assert.Equal(expected: discovered, actual: tools.Calls.Count);
+    }
+
+    [Fact]
+    public async Task WithoutABoardTheSubstatusIsUnknownAsync()
+    {
+        FakeTickBoardTools tools = new();
+        TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
+        tools.OnGitHub("projectsV2", TickBoards.Failure("HTTP 502\n"));
+
+        string substatus = await board.SubstatusAsync(
+            repository: TickBoards.Repository(),
+            itemType: "Issue",
+            itemId: "7",
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: "Unknown", actual: substatus);
     }
 
     [Fact]

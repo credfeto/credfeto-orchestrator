@@ -48,6 +48,48 @@ public sealed class TickRunnerTests : TestBase
         Assert.Empty(log.Lines);
     }
 
+    [Fact]
+    public async Task TheLaunchersSignalsAndLimitReachTheChildDefaultsBeforeTheStartUpAsync()
+    {
+        FakeStartUpTools tools = new() { RequiredTools = FakeStartUpTools.Answer(status: 3, output: "") };
+        FakeTickLoopLog log = new();
+        List<string> applied = [];
+
+        int status = await Runner(tools: tools, log: log, childDefaults: (ignored, openFiles) =>
+            {
+                applied.Add($"{ignored:x} {openFiles} {tools.Calls.Count}");
+
+                return null;
+            })
+            .RunAsync(
+                args: ["run", "tick", "--checkout-dir", "/c", "--ignored-signals", "1000", "--open-files", "2048"],
+                cancellationToken: this.CancellationToken()
+            );
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: ["1000 2048 0"], actual: applied);
+    }
+
+    [Fact]
+    public async Task ChildDefaultsThatCannotBeSetDieBeforeTheStartUpAsync()
+    {
+        FakeStartUpTools tools = new();
+        FakeTickLoopLog log = new();
+
+        int status = await Runner(tools: tools, log: log, childDefaults: static (_, _) => "the limit is too high")
+            .RunAsync(args: ["run", "tick", "--checkout-dir", "/c"], cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(
+            expected:
+            [
+                "die Cannot give the commands this tick runs the launcher's signals and limits: the limit is too high",
+            ],
+            actual: log.Lines
+        );
+        Assert.Equal(expected: ["stop " + SOCKET + " " + Environment.UserName], actual: tools.Calls);
+    }
+
     private static TickComponents Components()
     {
         return new(
@@ -61,7 +103,8 @@ public sealed class TickRunnerTests : TestBase
     private static TickRunner Runner(
         FakeStartUpTools tools,
         FakeTickLoopLog log,
-        Func<TickSettings, TickRunState, TickComponents>? components = null
+        Func<TickSettings, TickRunState, TickComponents>? components = null,
+        Func<ulong?, ulong?, string?>? childDefaults = null
     )
     {
         Dictionary<string, string> variables = new(StringComparer.Ordinal)
@@ -79,7 +122,10 @@ public sealed class TickRunnerTests : TestBase
                 IsExecutable: static _ => false,
                 Steps: static (_, _) => new FakeTickLoopSteps(),
                 UseEnvironment: static (_, _, _) => { }
-            ),
+            )
+            {
+                ChildDefaults = childDefaults,
+            },
             components: components ?? (static (_, _) => Components())
         );
     }

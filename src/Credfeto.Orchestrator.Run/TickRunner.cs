@@ -19,6 +19,7 @@ public sealed class TickRunner
 
     private const string CGROUP_PARENT = "PODMAN_CGROUP_PARENT";
 
+    private readonly Func<ulong?, ulong?, string?>? _childDefaults;
     private readonly Func<TickSettings, TickRunState, TickComponents> _components;
     private readonly Func<string, bool> _isExecutable;
     private readonly ITickLog _log;
@@ -38,6 +39,7 @@ public sealed class TickRunner
         this._steps = parts.Steps;
         this._useEnvironment = parts.UseEnvironment;
         this._components = components;
+        this._childDefaults = parts.ChildDefaults;
     }
 
     public async ValueTask<int> RunAsync(IReadOnlyList<string> args, CancellationToken cancellationToken)
@@ -51,6 +53,16 @@ public sealed class TickRunner
             if (command.Problem is not null)
             {
                 await this._log.DieAsync(message: command.Problem, cancellationToken: cancellationToken);
+
+                return DIE_STATUS;
+            }
+
+            if (this._childDefaults?.Invoke(arg1: command.IgnoredSignals, arg2: command.OpenFiles) is { } problem)
+            {
+                await this._log.DieAsync(
+                    message: "Cannot give the commands this tick runs the launcher's signals and limits: " + problem,
+                    cancellationToken: cancellationToken
+                );
 
                 return DIE_STATUS;
             }

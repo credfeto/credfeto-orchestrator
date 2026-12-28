@@ -73,6 +73,6 @@ internal sealed class FakeTickLoopBoard : ITickBoard
         CancellationToken cancellationToken
     )
     {
-        return ValueTask.FromResult("");
+        return ValueTask.FromResult("Unknown");
     }
 }

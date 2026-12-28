@@ -21,6 +21,12 @@ public interface ITickTools
 
     ValueTask WarnAsync(string message, CancellationToken cancellationToken);
 
+    // lib/core's die line (stderr) for a die that ends only part of the tick, as one in a subshell did
+    ValueTask DieTextAsync(string message, CancellationToken cancellationToken);
+
+    // sleep seconds
+    ValueTask PauseAsync(int seconds, CancellationToken cancellationToken);
+
     // The tool (ORCHESTRATOR_CMD) run with these arguments: what it printed on stdout and its exit status (127 when it
     // could not be started)
     ValueTask<TickToolOutput> ToolAsync(TickToolCall call, CancellationToken cancellationToken);
@@ -52,6 +58,9 @@ public interface ITickTools
 
     // [ -S path ]
     bool IsSocket(string path);
+
+    // [ -e path ]
+    bool Exists(string path);
 
     // Every regular file under root, relative to it, .git directories left out, as a find that prunes .git lists them:
     // null when the tree cannot be read

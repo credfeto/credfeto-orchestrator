@@ -14,6 +14,8 @@ internal sealed class FakeTickTools : ITickTools
 {
     private readonly List<(string Prefix, TickToolOutput Answer)> _answers = [];
 
+    private readonly List<(string Prefix, TickToolOutput Answer)> _onceAnswers = [];
+
     public long Clock { get; set; } = 1_766_000_000;
 
     public Dictionary<string, string> Variables { get; } = [with(StringComparer.Ordinal)];
@@ -23,6 +25,11 @@ internal sealed class FakeTickTools : ITickTools
     public HashSet<string> Directories { get; } = [with(StringComparer.Ordinal)];
 
     public HashSet<string> FailingUrls { get; } = [with(StringComparer.Ordinal)];
+
+    // Paths [ -e ] does not find (every other path exists) and paths that are sockets
+    public HashSet<string> MissingPaths { get; } = [with(StringComparer.Ordinal)];
+
+    public HashSet<string> Sockets { get; } = [with(StringComparer.Ordinal)];
 
     public List<string> Calls { get; } = [];
 
@@ -47,6 +54,12 @@ internal sealed class FakeTickTools : ITickTools
         this._answers.Add((prefix, new(Status: status, Output: output)));
     }
 
+    // An answer given once, to the first command it is a prefix of, before any answer Answer registered
+    public void AnswerOnce(string prefix, int status, string output = "")
+    {
+        this._onceAnswers.Add((prefix, new(Status: status, Output: output)));
+    }
+
     public long Now()
     {
         return this.Clock;
@@ -67,6 +80,20 @@ internal sealed class FakeTickTools : ITickTools
     public ValueTask WarnAsync(string message, CancellationToken cancellationToken)
     {
         this.Lines.Add("warn " + message);
+
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask DieTextAsync(string message, CancellationToken cancellationToken)
+    {
+        this.Lines.Add("die " + message);
+
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
+    {
+        this.Calls.Add("sleep " + seconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         return ValueTask.CompletedTask;
     }
@@ -130,7 +157,12 @@ internal sealed class FakeTickTools : ITickTools
 
     public bool IsSocket(string path)
     {
-        return false;
+        return this.Sockets.Contains(path);
+    }
+
+    public bool Exists(string path)
+    {
+        return !this.MissingPaths.Contains(path);
     }
 
     public IReadOnlyList<string>? Files(string root)
@@ -177,6 +209,18 @@ internal sealed class FakeTickTools : ITickTools
     private TickToolOutput Run(string line)
     {
         this.Calls.Add(line);
+
+        int once = this._onceAnswers.FindIndex(answer =>
+            line.StartsWith(value: answer.Prefix, comparisonType: StringComparison.Ordinal)
+        );
+
+        if (once >= 0)
+        {
+            TickToolOutput answer = this._onceAnswers[once].Answer;
+            this._onceAnswers.RemoveAt(once);
+
+            return answer;
+        }
 
         for (int i = this._answers.Count - 1; i >= 0; --i)
         {

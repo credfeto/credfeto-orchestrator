@@ -168,7 +168,7 @@ public sealed class TickLoopTests : TestBase
             expected: "warn "
                 + TickLoopRig.TOOL
                 + " run issue-path gave no usable answer for Issue #7 in acme/other"
-                + " (exit 0) - skipping this item for now",
+                + " - skipping this item for now",
             collection: rig.Log.Lines,
             comparer: StringComparer.Ordinal
         );
@@ -200,7 +200,7 @@ public sealed class TickLoopTests : TestBase
                 + noun
                 + " #5 in "
                 + REPO
-                + " (exit 0) - skipping this item for now",
+                + " - skipping this item for now",
             collection: rig.Log.Lines,
             comparer: StringComparer.Ordinal
         );
@@ -271,12 +271,59 @@ public sealed class TickLoopTests : TestBase
                 + TickLoopRig.TOOL
                 + " run work-prepare gave no usable answer for PullRequest #5 in "
                 + REPO
-                + " (exit 0) - skipping this item for now",
+                + " - skipping this item for now",
             collection: rig.Log.Lines,
             comparer: StringComparer.Ordinal
         );
         Assert.Equal(expected: ["pr-path direct 5", "work-prepare"], actual: rig.Steps.Calls);
         Assert.Equal(expected: 1, actual: rig.Loop.Counters.Error);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    [InlineData(125, true)]
+    public static async Task ASessionWithoutAUsableAnswerWarnsWhenItsSecretsWereNotRemovedAsync(int status, bool warned)
+    {
+        TickLoopRig rig = SessionRig();
+        rig.Steps.SecretsRemovalStatus = status;
+
+        await rig.RunAsync(("5", PR, REPO, "ok"));
+
+        Assert.Contains(
+            expected: "remove-secrets orchestrator-acme",
+            collection: rig.Steps.Calls,
+            comparer: StringComparer.Ordinal
+        );
+        string warning =
+            "warn "
+            + TickLoopRig.TOOL
+            + " podman remove-secrets failed (exit "
+            + status.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + "); the secrets' removal not done";
+        Assert.Equal(
+            expected: warned,
+            actual: rig.Log.Lines.Exists(line => StringComparer.Ordinal.Equals(x: line, y: warning))
+        );
+    }
+
+    [Fact]
+    public async Task ASessionThatOnlyStartedWarnsWhenItsSecretsWereNotRemovedThenEndsTheTickAsync()
+    {
+        TickLoopRig rig = SessionRig();
+        rig.Steps.SessionRun = static _ => ["session", "started"];
+        rig.Steps.SecretsRemovalStatus = 127;
+
+        _ = await Assert.ThrowsAsync<TickDiedException>(async () => await rig.RunAsync(("5", PR, REPO, "ok")));
+
+        Assert.Contains(
+            expected: "warn "
+                + TickLoopRig.TOOL
+                + " podman remove-secrets failed (exit 127); the secrets' removal not done",
+            collection: rig.Log.Lines,
+            comparer: StringComparer.Ordinal
+        );
     }
 
     [Fact]
@@ -317,7 +364,7 @@ public sealed class TickLoopTests : TestBase
                 + TickLoopRig.TOOL
                 + " run work-prepare gave no usable answer for PullRequest #7 in "
                 + REPO
-                + " (exit 0) - skipping this item for now",
+                + " - skipping this item for now",
             collection: rig.Log.Lines,
             comparer: StringComparer.Ordinal
         );
@@ -346,5 +393,16 @@ public sealed class TickLoopTests : TestBase
             actual: repository
         );
         Assert.Empty(rig.Run.TrustedLoginsJson);
+    }
+
+    // A pull request whose work steps all carry on, so the tick reaches its session
+    private static TickLoopRig SessionRig()
+    {
+        TickLoopRig rig = new();
+        rig.Steps.PullRequestPath = TickLoopRig.Answers(TickLoopRig.Work(type: PR, id: "5", openPr: "", state: "OPEN"));
+        rig.Steps.WorkStep = static (step, _) =>
+            [step, "continue", "0", "0", "0", "", "", .. Enumerable.Repeat(element: "", count: 9)];
+
+        return rig;
     }
 }

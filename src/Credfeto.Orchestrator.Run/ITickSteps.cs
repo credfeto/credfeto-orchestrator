@@ -41,8 +41,8 @@ public interface ITickSteps
     // load_token_for_owner: the token (empty for none) and why a token file was not read (empty when it was, or absent)
     TickOwnerToken OwnerToken(string configDirectory, string owner);
 
-    // remove_podman_secrets for the agent container's three secrets
-    void RemoveSecrets(string command, string container);
+    // remove_podman_secrets for the agent container's three secrets: the tool's exit status (0 or 1 when it answered)
+    int RemoveSecrets(string command, string container);
 
     // resolve_gh_me: the login, empty when it cannot be resolved (having warned)
     ValueTask<string> ResolveLoginAsync(CancellationToken cancellationToken);

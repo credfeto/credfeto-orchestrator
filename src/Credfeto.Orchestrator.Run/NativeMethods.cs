@@ -91,6 +91,10 @@ internal static partial class NativeMethods
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial int SpawnAttributesSignalMask(IntPtr attributes, ulong[] set);
 
+    [LibraryImport("libc", EntryPoint = "posix_spawnattr_setsigdefault")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    internal static partial int SpawnAttributesSignalDefaults(IntPtr attributes, ulong[] set);
+
     [LibraryImport("libc", EntryPoint = "posix_spawnattr_destroy")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial int SpawnAttributesDestroy(IntPtr attributes);
