@@ -110,7 +110,36 @@ public sealed partial class TickNotices
         );
     }
 
-    public ValueTask SessionDiedAsync(
+    public async ValueTask SessionDiedAsync(
+        TickRepository repository,
+        string itemType,
+        string itemId,
+        IReadOnlyList<string> fields,
+        CancellationToken cancellationToken
+    )
+    {
+        if (StringComparer.Ordinal.Equals(x: Field(fields: fields, index: UNPARSEABLE_RATE_LIMIT), y: "1"))
+        {
+            await this.ReportUnparseableRateLimitAsync(
+                repository: repository,
+                itemType: itemType,
+                itemId: itemId,
+                message: Field(fields: fields, index: NOTICE_TEXT),
+                cancellationToken: cancellationToken
+            );
+        }
+
+        await this.SessionDiedNoticeAsync(
+            repository: repository,
+            itemType: itemType,
+            itemId: itemId,
+            fields: fields,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // session_died_notice's notice for the kind of death the session met
+    private ValueTask SessionDiedNoticeAsync(
         TickRepository repository,
         string itemType,
         string itemId,
