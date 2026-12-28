@@ -14,14 +14,12 @@
 # Sets the per-repo globals used by all sub-functions.
 # Call once for each repository before invoking any function that reads these globals.
 set_repo_context() {
-    local repo_full="$1"
-    OWNER="${repo_full%%/*}"
-    REPO="${repo_full##*/}"
-    # shellcheck disable=SC2034  # read by the other libraries and oneshot after sourcing
-    REPO_FULL="${repo_full}"
-    # shellcheck disable=SC2034  # read by lib/work-item and lib/podman after sourcing
+    REPO_FULL="$1"
+    OWNER="${REPO_FULL%%/*}"
+    REPO="${REPO_FULL##*/}"
     RULES_DIR="${WORK}/${OWNER}/${REPO}/rules"
-    REPO_WORK_DIR="${WORK}/${OWNER}/${REPO}/repo"
+    # The checkout sits beside the rules checkout, in the repository's own directory under WORK
+    REPO_WORK_DIR="${RULES_DIR%/rules}/repo"
     SESSION_BASE_DIR="${ORCHESTRATOR_STATE_DIR}/${OWNER}/${REPO}"
     # Host-side persistent store for the parts of the container's ~/.claude that
     # must survive across invocations (sessions, session-env, plans, cache,

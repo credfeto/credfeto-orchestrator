@@ -495,7 +495,10 @@ main() {
         # (never charged to the invocation budget, #1133) or, after a real session, the infra streak cleared, the PR's
         # idle accounting (#1474, #1735, #1962), the outcome recorded, the counters saved, the success line, the
         # post-run fingerprints (#1091) and the last-agent-comment-seen marker. A death the session met ends main.
-        session_for_item
+        session_for_item "${item_type}" "${item_id}" "${item_repo}" "${original_issue_id}" "${trusted_logins}" \
+            "${prompt}" "${claude_md_content}" "${item_head_sha}" "${item_branch}" "${pr_idle_advance}" "${pr_json}" \
+            "${pr_review_comments}" "${pr_issue_comments}" "${pr_required_checks}" "${pr_base_requires_checks}" \
+            "${issue_idle_advance}"
         case "$?" in
             0) exit 0 ;;
             1) continue ;;
