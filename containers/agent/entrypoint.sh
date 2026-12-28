@@ -1,7 +1,7 @@
 #!/bin/bash
 # Agent entrypoint: validates required environment variables, configures
 # git identity from env vars, then delegates to claude with all arguments verbatim.
-# The prompt is expected on stdin (piped in by the caller via oneshot).
+# The prompt is expected on stdin (piped in by the orchestrator tool's session run).
 
 set -euo pipefail
 
@@ -9,7 +9,7 @@ die()  { printf '\n\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
 warn() { printf '\n\033[33m!\033[0m %s\n' "$*" >&2; }
 info() { printf '\n\033[32m→\033[0m %s\n' "$*" >&2; }
 
-# The container starts as root (lib/podman passes --user 0:0) only for this stage. The GitHub
+# The container starts as root (the tool passes --user 0:0) only for this stage. The GitHub
 # and kb tokens are root-only files under /run/secrets, so the root-owned token broker is
 # started here to hold them, then this script runs itself again as developer with setpriv,
 # which keeps the same PID: claude ends up as this PID, which the broker uses to recognise
@@ -44,14 +44,14 @@ info "  development-python:  ${IMAGE_SHA_DEVELOPMENT_PYTHON:-unknown}"
 info "  development-full:    ${IMAGE_SHA_DEVELOPMENT_FULL:-unknown}"
 info "  development-agent:   ${IMAGE_SHA_DEVELOPMENT_AGENT:-unknown}"
 
-# WORK_ITEM_URL is set by oneshot when it knows which Issue/PR this invocation
-# is working on. It's optional so this entrypoint stays compatible with older
-# oneshot invocations and with manual/local runs that don't set it - omit the
+# WORK_ITEM_URL is set by the orchestrator tool's session run when it knows which
+# Issue/PR this invocation is working on. It's optional so this entrypoint stays
+# compatible with older invocations and with manual/local runs that don't set it - omit the
 # line entirely rather than printing a confusing "unknown".
 [ -n "${WORK_ITEM_URL:-}" ] && info "Working on: ${WORK_ITEM_URL}"
 
 # The pre-commit pre-check (ORCHESTRATOR_PRECHECK=1, below) runs no model and makes no commit,
-# so oneshot gives it no Claude token, signing key or GPG agent, and nothing here may need them.
+# so the tool gives it no Claude token, signing key or GPG agent, and nothing here may need them.
 is_precheck() { [ "${ORCHESTRATOR_PRECHECK:-}" = "1" ]; }
 
 is_precheck || [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || die "CLAUDE_CODE_OAUTH_TOKEN is required but not set"
@@ -203,7 +203,7 @@ ensure_github_known_hosts() {
 }
 
 # Fail fast if the workspace repo has any remote URL that is not SSH (git@github.com:).
-# oneshot resets the URL to SSH before every container launch, so a non-SSH URL
+# The orchestrator tool resets the URL to SSH before every container launch, so a non-SSH URL
 # here means something has gone wrong upstream.
 # WORKSPACE_REPO_DIR overrides the repo path (used by tests).
 verify_repo_ssh_remotes() {
@@ -302,7 +302,7 @@ verify_no_repo_claude_config() {
 # pre-commit's buildtest step, after a full Claude session had already spent minutes of
 # runtime and real API spend on unrelated work (#1371). Catching it here, before `exec claude`
 # runs, means the wasted session never happens: dying here is an infra/pre-flight failure
-# (see the tool's session run, run session, #1133), which oneshot retries later without burning the
+# (see the tool's session run, run session, #1133), which the tick retries later without burning the
 # item's invocation budget, rather than a Claude-level one.
 # WORKSPACE_REPO_DIR overrides the repo path (used by tests).
 verify_dotnet_sdk_compatible() {
@@ -331,10 +331,10 @@ verify_dotnet_sdk_compatible() {
 # cache-gh-lookups, #1380) to answer the agent's own `gh api user --jq '.login'` Bash calls
 # from a cached file instead of falling through to permission denial (see that hook's own
 # header comment for why this doesn't reopen #1344, which rejected a blanket live-API allow
-# for the same command). Only "global" is backed by a persistent --volume mount (lib/podman);
+# for the same command). Only "global" is backed by a persistent --volume mount (the tool's session);
 # "local" is created here purely for future use and stays container-ephemeral.
 # Deliberately non-fatal on a gh failure (warns and continues): this is optional cache infra,
-# not something worth aborting the whole session over, matching lib/github's resolve_gh_me
+# not something worth aborting the whole session over, matching the tool's resolve_gh_me port
 # precedent (#1086) for the same underlying command.
 seed_orchestrator_cache() {
     local cache_root="${XDG_CACHE_HOME:-${HOME}/.cache}/orchestrator"
@@ -350,7 +350,7 @@ seed_orchestrator_cache() {
     # hook's `cat`) never observes a partially-written file. This does not fully rule out two
     # concurrent writers both starting a fresh `gh api user` call before either finishes (the
     # last rename simply wins) - only the same best-effort guarantee the rest of this codebase
-    # gives non-mutex-protected shared state elsewhere (e.g. lib/discord's webhook posts).
+    # gives non-mutex-protected shared state elsewhere (e.g. the tool's Discord webhook posts).
     local user_cache_tmp="${user_cache}.tmp.$$"
     if gh api user --jq '.login' > "${user_cache_tmp}" 2>/dev/null; then
         mv "${user_cache_tmp}" "${user_cache}"
@@ -369,9 +369,9 @@ seed_orchestrator_cache() {
 # one, is not a usable index, and `init` rebuilds it. `--yes` is required: without it `init` can
 # wait on a stdin select prompt even with no TTY. Non-fatal on failure: a missing index only
 # makes code lookups slower. Its output goes to stderr like every other step here, because
-# oneshot parses the container's stdout as Claude's JSON result. There is no `-v`: it only adds
+# the tool parses the container's stdout as Claude's JSON result. There is no `-v`: it only adds
 # progress and worker lines that flood the journal, and errors and the summary print without it.
-# The build is bounded by CODEGRAPH_INIT_TIMEOUT_SECS (oneshot passes lib/globals' value; the
+# The build is bounded by CODEGRAPH_INIT_TIMEOUT_SECS (the tool passes its setting's value; the
 # same default and fallback apply here for manual runs), because it runs inside the session's
 # AGENT_TIMEOUT and a hung build would otherwise end the session as an agent timeout. A build
 # that ignores SIGTERM is killed 10 seconds later; timeout then exits 137. Exit 124 is logged as
@@ -421,8 +421,8 @@ build_missing_codegraph_index() {
 # 2 when git ls-files fails, with git's own error on stderr (exclude_codegraph_from_git shows it;
 # build_missing_codegraph_index, which runs later, discards it). Checked here rather than passed
 # in by the host, so it always matches the checkout this container sees. Callers treat 2 as tracked
-# (fail closed), as the tool's session run (run session) does with the host's copy in
-# lib/state before the mount. The checkout always exists here, so a git failure (a safe.directory
+# (fail closed), as the tool's session run (run session) does with the host's copy of this check
+# before the mount. The checkout always exists here, so a git failure (a safe.directory
 # refusal, an unreadable index) is unexpected, and counting it as not tracked when the host saw
 # tracked files and skipped the mount would add the exclude entry and run init among those files,
 # and a failed init's clean-up would then delete them.
@@ -443,7 +443,7 @@ remove_incomplete_codegraph_index() {
 
 # Adds .codegraph/ to the checkout's .git/info/exclude, so a repository whose .gitignore does not
 # yet ignore it can never have the .codegraph/.gitignore that `codegraph init` writes committed by
-# a `git add -A`, and so oneshot's git clean -fdX removes the .codegraph mountpoint afterwards.
+# a `git add -A`, and so the tool's git clean -fdX removes the .codegraph mountpoint afterwards.
 # The repository's tracked .gitignore is never touched. It runs in both the agent and pre-check
 # containers, which share the checkout, and writes as the host user that owns .git (keep-id).
 # Idempotent: appends only when no line already names the directory as .codegraph, .codegraph/,
@@ -510,12 +510,13 @@ fi
 # Pre-seeding it silences that noise.  Claude will overwrite it with full config on
 # first run; the only required key is firstStartTime.
 #
-# Also pre-accept the workspace-trust dialog for the repo checkout (CONTAINER_REPO_PATH
-# in oneshot, and this image's WORKDIR - verify_no_repo_claude_config above has already
+# Also pre-accept the workspace-trust dialog for the repo checkout (CONTAINER_REPO_PATH in the
+# orchestrator tool, and this image's WORKDIR - verify_no_repo_claude_config above has already
 # confirmed it carries no .claude/.mcp config of its own, or one byte-identical to the
-# reviewed origin/main version): every invocation is a fresh container with no memory of
-# prior runs (by design, see oneshot's PHASE DISCIPLINE), so there is never a prior run to
-# have accepted the interactive trust prompt, and --print mode has no way to show it.
+# reviewed origin/main version): every invocation is a fresh container with no memory of prior
+# runs (by design, see PHASE DISCIPLINE in the tool's CLAUDE.md templates), so there is never
+# a prior run to have accepted the interactive trust prompt, and --print mode has no way to
+# show it.
 # Without this, a repo checkout that legitimately commits its own project-level
 # .claude/settings.json would have it silently ignored instead of honoured. This is
 # unrelated to the image's own baked-in /etc/claude-code/managed-settings.json
@@ -531,7 +532,7 @@ if [ ! -f "${HOME}/.claude.json" ]; then
 fi
 
 # #1351 experiment: point every standard scratch-dir env var at the registered
-# CONTAINER_SCRATCH_PATH --add-dir (lib/globals; matches the WORKSPACE_TMP_DIR default here)
+# CONTAINER_SCRATCH_PATH --add-dir (the tool's; matches the WORKSPACE_TMP_DIR default here)
 # so redirect/temp-file targets land somewhere Claude Code's own file-write trust boundary
 # (independent of permissions.allow) has actually been told about, instead of the
 # unregistered /tmp default. XDG_RUNTIME_DIR reuses the same directory rather than needing
@@ -552,11 +553,11 @@ export CLAUDE_CODE_TMPDIR="${WORKSPACE_TMP_DIR:-/workspace/tmp}"
 
 exclude_codegraph_from_git
 
-# Pre-check mode (#1785): oneshot's run_precommit_precheck (lib/podman) launches this image
+# Pre-check mode (#1785): the tool's pre-check container run (run tick) launches this image
 # with ORCHESTRATOR_PRECHECK=1 to run pre-commit-check on the checked-out head before an agent
 # session, with the agent's repository mounts and pre-flight checks but no model, Claude token,
-# commit signing or orchestrator cache (#1858). The marker line tells oneshot the check really
-# started: an older image without this mode runs the claude --version oneshot passes as its
+# commit signing or orchestrator cache (#1858). The marker line tells the tool the check really
+# started: an older image without this mode runs the claude --version the tool passes as its
 # arguments instead, and prints no marker.
 if is_precheck; then
     cd "${WORKSPACE_REPO_DIR:-/workspace/repo}" || die "Cannot enter ${WORKSPACE_REPO_DIR:-/workspace/repo} to run pre-commit-check"

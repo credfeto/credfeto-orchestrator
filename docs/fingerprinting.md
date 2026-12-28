@@ -44,7 +44,7 @@ parts of an Issue or PR that actually matter for deciding whether to act:
 
 The code that does this is the orchestrator's .NET tool: since slice 127 of 128
 of #252 its `run issue-path` and `run pr-path` compute the fingerprints
-(`lib/fingerprints` now only names the per-PR state files). See
+(the bash `lib/fingerprints` is gone since slice 128 of 128). See
 [fingerprinting.instructions.md](../ai/local/fingerprinting.instructions.md)
 for the exact, currently-maintained list of what's included.
 
@@ -136,8 +136,7 @@ An unchanged fingerprint means the Issue's own GitHub-visible state hasn't moved
 not quite the same as "nothing needs to happen." Four situations bypass the skip even when the
 fingerprint matches, all checked immediately after the fingerprint comparison, before oneshot
 gives up on the Issue for this tick. Since slice 126 of 128 of #252 the tool makes all four
-decisions and their writes (`credfeto-orchestrator run issue-path`, called by `issue_path_for_item`
-in `lib/github`):
+decisions and their writes (`credfeto-orchestrator run issue-path`, part of `run tick`):
 
 - **An orphaned local checkout.** If the orchestrator's own local clone was left checked out on
   a branch that no longer exists on origin (the tool's orphaned-branch recovery) - most often

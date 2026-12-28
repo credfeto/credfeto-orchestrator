@@ -192,6 +192,7 @@ run exec --work
 run issue-path
 run pr-path
 run session
+run tick
 run work-prepare
 run work-prompts
 run work-ready

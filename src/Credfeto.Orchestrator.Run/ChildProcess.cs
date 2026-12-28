@@ -11,7 +11,8 @@ namespace Credfeto.Orchestrator.Run;
 // arguments and environment as bytes, the signal mask bash's children got and the descriptors this process has, but
 // with bash's redirections: ">/dev/null 2>&1" (both thrown away), "2>/dev/null" (only stderr) or "$(... 2>/dev/null)"
 // (stdout read through a pipe, stderr thrown away). The signal dispositions are this process's, which run exec has put
-// back as bash had them (ProcessImage.Restore): a signal ignored stays ignored and one caught goes back to the default.
+// back as bash had them (ProcessImage.Restore): a signal ignored stays ignored and one caught goes back to the
+// default, and under run tick a signal only the runtime ignores (SIGPIPE) goes back to the default too (ChildDefaults).
 // The status is the one bash gave: the exit status, 128 and the number of a signal that ended it, 127 when the file
 // was not found and 126 when it could not be run. No System.Diagnostics.Process: the runtime then has no SIGCHLD
 // handling or pipe reads at work on other threads when run exec replaces itself with oneshot.
@@ -30,8 +31,10 @@ internal static class ChildProcess
 
     private const uint SHELL_MODE = 438;
 
-    // POSIX_SPAWN_SETSIGMASK
+    // POSIX_SPAWN_SETSIGMASK and POSIX_SPAWN_SETSIGDEF
     private const short SET_SIGNAL_MASK = 0x08;
+
+    private const short SET_SIGNAL_DEFAULTS = 0x04;
 
     private const int INPUT = 0;
 
@@ -1026,13 +1029,29 @@ internal static class ChildProcess
             ) == 0;
     }
 
+    // The child's signal mask, and the signals ChildDefaults names set back to their default action in it
     private static bool Mask(IntPtr attributes, ulong blockedSignals)
     {
         ulong[] set = new ulong[SIGSET_WORDS];
         set[0] = blockedSignals;
+        ulong defaults = ChildDefaults.DefaultSignals;
 
-        return NativeMethods.SpawnAttributesSignalMask(attributes: attributes, set: set) == 0
-            && NativeMethods.SpawnAttributesFlags(attributes: attributes, flags: SET_SIGNAL_MASK) == 0;
+        if (NativeMethods.SpawnAttributesSignalMask(attributes: attributes, set: set) != 0)
+        {
+            return false;
+        }
+
+        if (defaults == 0)
+        {
+            return NativeMethods.SpawnAttributesFlags(attributes: attributes, flags: SET_SIGNAL_MASK) == 0;
+        }
+
+        ulong[] defaultSet = new ulong[SIGSET_WORDS];
+        defaultSet[0] = defaults;
+
+        return NativeMethods.SpawnAttributesSignalDefaults(attributes: attributes, set: defaultSet) == 0
+            && NativeMethods.SpawnAttributesFlags(attributes: attributes, flags: SET_SIGNAL_MASK | SET_SIGNAL_DEFAULTS)
+                == 0;
     }
 
     // Everything the pipe (or file, slice 119 of ~126) gives until its end, a read interrupted by a signal tried again

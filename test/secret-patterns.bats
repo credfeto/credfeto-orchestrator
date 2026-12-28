@@ -1,10 +1,9 @@
 #!/usr/bin/env bats
 # shellcheck disable=SC2030,SC2031  # bats test bodies run in subshells; variable modifications are intentionally scoped
 
-# Covers lib/secret-patterns and the copy of it that cannot source it. notify-unit-failure runs
-# when the orchestrator itself is broken, so it carries its own version of the secret forms. These
-# tests are what stops the copy drifting apart: a form added to one list and not the other would
-# leave one outbound channel still leaking it.
+# Covers the secret redaction expressions notify-unit-failure carries inline. It runs when the
+# orchestrator itself is broken, so it cannot source anything: these tests check that every form it
+# lists is redacted and that a sample exercises each expression.
 
 bats_require_minimum_version 1.5.0
 
@@ -12,7 +11,7 @@ load test_helper
 
 NOTIFY_SCRIPT="${REPO_ROOT}/notify-unit-failure"
 
-# One sample of every form the shared list redacts. Each is long enough to pass every copy's
+# One sample of every form the list redacts. Each is long enough to pass every copy's
 # minimum length, so a test failure means a missing form rather than a too-short sample.
 SECRET_SAMPLES=(
     'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -28,18 +27,21 @@ SECRET_SAMPLES=(
 
 setup() {
     setup_isolated_env
-    # shellcheck source=../lib/secret-patterns disable=SC1091
-    source "${REPO_ROOT}/lib/secret-patterns"
+    mapfile -t SECRET_REDACTION_SED_EXPRESSIONS < <(sed -n -E "s/^    -e '(.*)'( \\\\|\))$/\1/p" "${NOTIFY_SCRIPT}")
 }
 
-@test "secret-patterns: notify-unit-failure carries the shared expressions verbatim and in order" {
-    local inline
-    inline=$(sed -n -E "s/^    -e '(.*)'( \\\\|\))$/\1/p" "${NOTIFY_SCRIPT}")
-    local shared
-    shared=$(printf '%s\n' "${SECRET_REDACTION_SED_EXPRESSIONS[@]}")
+# Runs stdin through every expression, as notify-unit-failure's sed does
+redact_secrets() {
+    local -a args=()
+    local expression
+    for expression in "${SECRET_REDACTION_SED_EXPRESSIONS[@]}"; do
+        args+=(-e "${expression}")
+    done
+    sed -E "${args[@]}"
+}
 
-    [ -n "${inline}" ]
-    [ "${inline}" = "${shared}" ]
+@test "secret-patterns: notify-unit-failure carries the eight secret forms" {
+    [ "${#SECRET_REDACTION_SED_EXPRESSIONS[@]}" -eq 8 ]
 }
 
 @test "secret-patterns: redact_secrets removes every sample and keeps the surrounding text" {
@@ -55,7 +57,7 @@ setup() {
     done
 }
 
-@test "secret-patterns: every sample is a form the shared list redacts" {
+@test "secret-patterns: a sample exercises every expression" {
     [ "${#SECRET_SAMPLES[@]}" -ge "${#SECRET_REDACTION_SED_EXPRESSIONS[@]}" ]
     local expression
     local sample

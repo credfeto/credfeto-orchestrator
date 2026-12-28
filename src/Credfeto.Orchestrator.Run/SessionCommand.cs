@@ -113,7 +113,7 @@ public static class SessionCommand
     [SupportedOSPlatform("linux")]
     private static void RemoveSecrets(SessionTools tools, SessionRequest request, string container)
     {
-        _ = tools.ToolRun(
+        int removed = tools.ToolRun(
             request: request,
             arguments:
             [
@@ -128,5 +128,10 @@ public static class SessionCommand
             ],
             toErrors: true
         );
+
+        if (SecretsRemoval.Warning(command: request.Command, status: removed) is { } warning)
+        {
+            tools.Warn(warning);
+        }
     }
 }

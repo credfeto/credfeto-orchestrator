@@ -81,7 +81,7 @@ refuses any PR assigned to someone else, so an agent that tried to claim an adop
 dependency PR would only be stopped.
 
 The prompt itself is chosen by branch prefix only (`depends/` or `dependabot/`, see
-`pr_should_use_dependency_prompt` in lib/github), never by the `dependencies` label, because
+the tool's dependency prompt check, `TickDependencyPrompt`), never by the `dependencies` label, because
 issue-label sync copies that label onto any bot PR. A dependency-prefixed PR still gets the full
 phase flow when a reviewer has requested changes, a trusted comment is unaddressed (the
 verify-only prompt cannot act on it), or the branch still carries the `.deleteme.now`

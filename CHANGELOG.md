@@ -13,6 +13,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Agents use the cfwf MCP tools; the cfwf CLI is refused bar task wait and 3 interim gaps (#2174)
 - Agent containers deny raw git; require-git-mcp names the mcp__git__ tool that answers it (#2111)
 ### Added
+- .NET rewrite (#252): run tick runs the whole tick in the tool; oneshot is a launcher
 - .NET rewrite (#252): PR paths, the Issue entry, the Work block and the session run in the tool
 - .NET rewrite (#252): run issue-path takes an Issue's unchanged path, Blocked writes and stand-off
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_RUN: the tool takes an Issue's fingerprint and plan gate
@@ -106,7 +107,10 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - oneshot: shellcheck no longer follows lib/pinned-exec, so its lint fits the 6 GiB memory cap
 - PR rebases route ordinary conflicts to Code Fixer and re-run the review loop instead of stopping
 - Required and running check reads ask pr_checks; the server dropped the old tools (#2178)
+- .NET rewrite (#252): run tick's commands get the launcher's ignored signals and open-files limit
+- .NET rewrite (#252): run tick checks the pre-check's bind-mount sources; Unknown board substatus
 ### Changed
+- .NET rewrite (#252): oneshot is a launcher that self-installs the tool and runs its run tick
 - .NET rewrite (#252): the test bed runs the tick through the tool (ORCHESTRATOR_DOTNET_RUN=1)
 - .NET rewrite (#252): the tool works out the resume time of a Claude 429 rate limit
 - .NET rewrite (#252): the tool decides oneshot's runaway backstop and a PR's first touch
@@ -155,6 +159,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Remove em and en dashes from the repository so the no-em-dashes lint passes
 ### Deprecated
 ### Removed
+- .NET rewrite (#252): the bash tick, pinned exec and the .NET test-bed switch are deleted
 - .NET rewrite (#252): the bash-vs-tool parity bats tests; the C# tests keep their fixtures
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
 - .NET rewrite (#252): board and GitHub response reads lose their jq fallback; failed reads skip

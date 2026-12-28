@@ -181,7 +181,7 @@ session runs. This step is non-fatal: if `codegraph init` fails, the entrypoint 
 and still starts `claude`, because a missing index only makes code lookups slower. The build is
 also time-limited, because it runs inside the session's `AGENT_TIMEOUT_MINUTES` and a hung build
 would otherwise end the session as an agent timeout: after `CODEGRAPH_INIT_TIMEOUT_SECS` (default
-900, set in `lib/globals`, which clamps a value above half of the session's limit to half of it,
+900, set in the tool's settings, which clamps a value above half of the session's limit to half of it,
 so the build and the 10-second kill grace below always end well inside that limit, and passed in
 by `oneshot`) the entrypoint stops it, killing it 10 seconds later if it ignores the stop (exit
 137, reported as killed rather than timed out, because the kernel OOM killer's SIGKILL gives the
@@ -241,7 +241,7 @@ created mode `0700`: transcripts contain verbatim command text and output, and n
 them.
 
 When an Issue pivots to its PR, `oneshot` makes `PullRequest_<m>` a relative symlink to
-`Issue_<n>` (`link_pivot_pr_transcripts` in `lib/state`), so the PR's sessions are written into
+`Issue_<n>` (the tool's `state link-pivot-dir`), so the PR's sessions are written into
 the Issue's directory and the two share one history. `Issue_<n>` is the Issue in the
 repository that the PR closes (its `closingIssuesReferences`, read from the PR state `oneshot`
 has already fetched), not the Issue it was processing when it pivoted: the pivot takes the
@@ -250,7 +250,7 @@ Issue there is linked to the lowest-numbered of them; one that closes no Issue t
 linked (an info message says so), and its sessions get a directory of their own.
 
 The pivot counts as activity. It creates `Issue_<n>/` if needed and touches
-`Issue_<n>/.orchestrator-last-pivot` (`TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME` in `lib/globals`), so
+`Issue_<n>/.orchestrator-last-pivot` (`TRANSCRIPT_PIVOT_ACTIVITY_FILE_NAME` in the tool's settings), so
 the prune that runs before the launch cannot purge an Issue that has been idle for 14 days and
 leave the PR's sessions to start a directory of their own. The file is touched on every tick the
 Issue pivots, whether or not a container launches, so an Issue whose PR is still open in the
@@ -268,14 +268,14 @@ one. Then, for an existing `PullRequest_<m>` entry:
 Every failure is a warning and never fails the run; the PR's sessions then get a directory of
 their own.
 
-Retention is by age, enforced before every container launch by `prune_transcripts`
-(`lib/podman`), through `prune_idle_item_dirs`, the logic it shares with the
+Retention is by age, enforced before every container launch by the tool's agent session, through the idle-directory
+prune it shares with the
 [CodeGraph index](#the-codegraph-index) purge. It does not depend on an item closing: a merged
 PR and the Issue it closes drop out of the priorities feed, so `oneshot` almost never sees an
 item closed.
 
 - An item's whole transcript directory is deleted once no file in it has been modified for
-  14 days (`TRANSCRIPT_ITEM_RETENTION_DAYS` in `lib/globals`, which also sets the CodeGraph
+  14 days (`TRANSCRIPT_ITEM_RETENTION_DAYS` in the tool's settings, which also sets the CodeGraph
   index retention). Its age is the newest file modification time under it, found without
   following links; the directory's own modification time is not used, because appending to a
   transcript does not change it. A directory that contains no files is aged by its own
@@ -316,7 +316,7 @@ follows the same lifecycle as the [session transcripts](#session-transcripts):
 - A session for a different item mounts that item's directory, which starts empty, so the
   entrypoint runs a fresh `codegraph init`. The other item's index is not touched.
 - On the Issue-to-PR pivot, `codegraph/PullRequest_<m>` becomes a link to `Issue_<n>`, by the
-  same rules as the transcript link (`link_pivot_pr_codegraph_index` in `lib/state`), so the PR's
+  same rules as the transcript link (the tool's `state link-pivot-dir`), so the PR's
   sessions reuse the index the Issue's sessions built, which the MCP server catches up on connect.
   The pivot counts as activity here too, but it touches `Issue_<n>/` itself rather than writing
   `.orchestrator-last-pivot` into it, because the directory is CodeGraph's own `.codegraph` in
@@ -324,7 +324,7 @@ follows the same lifecycle as the [session transcripts](#session-transcripts):
   when the checkout tracks files under `.codegraph/` (see below): it runs before the item's
   branch is checked out, so it cannot tell, and the mount's own check keeps any session from
   using that index; the directory it creates then goes unused and is purged once idle.
-- Before every launch, `prune_codegraph_indexes` (`lib/podman`) applies the transcript purge
+- Before every launch, the tool's agent session applies the transcript purge
   (`prune_idle_item_dirs`, with the same `TRANSCRIPT_ITEM_RETENTION_DAYS`) to this tree, with
   one difference: the directory's own modification time also counts as use. A session that
   only queries the index writes no file in it, so the tool's `run session` touches
@@ -340,7 +340,7 @@ entrypoint then builds an index in the checkout, which the `git clean` afterward
 host skips the mount, with a warning, when the checkout tracks any file under `.codegraph/`: the
 mount would hide those files, `git` in the container would see them as deleted, and the agent's
 `git add -A` could commit the deletion. The mount then neither creates nor touches the index
-directory (`checkout_tracks_codegraph` in `lib/state` makes the check on the item's own branch).
+directory (the tool makes the check on the item's own branch).
 If `git ls-files` fails there (a corrupt or unreadable index), the host skips the mount the same
 way, with a warning naming the failure, because the checkout has already been cloned and
 checked out by then, so the failure is unexpected and the files it cannot list may be tracked.

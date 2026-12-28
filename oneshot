@@ -1,120 +1,43 @@
 #!/bin/bash
-# shellcheck disable=SC2153
-# SC2153 ("possible misspelling") false-positives once repo-context globals (OWNER, REPO,
-# REPO_FULL, RULES_DIR, REPO_WORK_DIR, ...) are assigned only in the unfollowed lib/git
-# source below: shellcheck can no longer see the assignment and flags every use against a
-# same-named local parameter (e.g. `local repo_full="$1"`) elsewhere in this file as a typo.
-
-# Orchestrator oneshot script.
-# Fetches all open work items from the priorities API and drives a Claude Code session
-# to work on the first actionable item across any repository.  Every invocation runs a
-# FRESH Claude session (no --resume): all durable state lives in GitHub (branch, commits,
-# PR comments, labels, Workflow board), so each run re-derives its context and does exactly
-# ONE workflow phase before stopping.  This bounds a single session's context growth and
-# is what keeps runs from hitting the model context window ("Prompt is too long").
-# The orchestrator re-invokes the item on the next tick to advance to the next phase.
-
-# Resolve this script's own directory via BASH_SOURCE (not $0), so it works both when run
-# directly and when a test harness `source`s it ($0 would then be the test runner, not
-# oneshot). lib/globals must be sourced first: it declares every associative array and
-# config default the other libraries and main() read or write.
+# The orchestrator's entry point, as the service unit runs it (lib/systemd-units: ExecStart=<checkout>/oneshot
+# [--owner <owner>]) and loop runs it: a launcher for the .NET tool, which runs the whole tick (`run tick`, #252 slice
+# 128 of 128). It checks the arguments, moves a legacy state directory, self-installs the tool (lib/self-install: the
+# newest -main package, its SHA-512, --version and --self-test checked before it is used; how a missing or broken
+# tool gets replaced) and then replaces itself with the tool's run tick. Nothing of the tick is left in bash.
 #
-# Each source is followed by a dependency-free `|| exit 1` fallback (not `die`, which is
-# itself only defined once lib/core sources successfully): a failed source must stop the
-# script immediately rather than leaving its functions silently undefined, which previously
-# degraded every call site to a "command not found" no-op instead of the loud failure it
-# depends on (confirmed incident: a stripped-down test fixture missing lib/ let a `loop`
-# session fall through into its main loop instead of dying at the oneshot-not-executable
-# check, repeatedly running real git commands against the enclosing repo, #1185 review).
+# The unit's text is unchanged by the move to the tool, so a host needs no change: its ExecStartPre fast-forwards this
+# checkout to origin/main and this launcher hands the tick to the installed tool. While the installed tool is older
+# than run tick (between a merge and its package reaching the host), the feed is asked again without the version cache
+# and, if the tool is still too old, the tick is skipped with a warning and exit 0, so the unit's OnFailure= alert does
+# not fire for a package that is on its way.
 ONESHOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# The directory the whole tree lives in. lib/globals builds paths from it, so it is set here,
-# before that is sourced, and a lib file never works out its own location.
-export BASEDIR="${ONESHOT_DIR}"
+# Each source is followed by a dependency-free `|| exit 1`: die is only defined once lib/core is sourced
 # shellcheck source=lib/globals disable=SC1091
 source "${ONESHOT_DIR}/lib/globals" \
     || { printf 'oneshot: FATAL: failed to source %s/lib/globals\n' "${ONESHOT_DIR}" >&2; exit 1; }
 # shellcheck source=lib/core disable=SC1091
 source "${ONESHOT_DIR}/lib/core" \
     || { printf 'oneshot: FATAL: failed to source %s/lib/core\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# shellcheck source=lib/git disable=SC1091
-source "${ONESHOT_DIR}/lib/git" \
-    || { printf 'oneshot: FATAL: failed to source %s/lib/git\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# shellcheck source=lib/github disable=SC1091
-source "${ONESHOT_DIR}/lib/github" \
-    || { printf 'oneshot: FATAL: failed to source %s/lib/github\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# shellcheck source=lib/github-status disable=SC1091
-source "${ONESHOT_DIR}/lib/github-status" \
-    || { printf 'oneshot: FATAL: failed to source %s/lib/github-status\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# shellcheck source=lib/github-health disable=SC1091
-source "${ONESHOT_DIR}/lib/github-health" \
-    || { printf 'oneshot: FATAL: failed to source %s/lib/github-health\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# shellcheck source=lib/fingerprints disable=SC1091
-source "${ONESHOT_DIR}/lib/fingerprints" \
-    || { printf 'oneshot: FATAL: failed to source %s/lib/fingerprints\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# shellcheck source=lib/state disable=SC1091
-source "${ONESHOT_DIR}/lib/state" \
-    || { printf 'oneshot: FATAL: failed to source %s/lib/state\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# shellcheck source=lib/prompts disable=SC1091
-source "${ONESHOT_DIR}/lib/prompts" \
-    || { printf 'oneshot: FATAL: failed to source %s/lib/prompts\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# shellcheck source=lib/project-status disable=SC1091
-source "${ONESHOT_DIR}/lib/project-status" \
-    || { printf 'oneshot: FATAL: failed to source %s/lib/project-status\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# shellcheck source=lib/workflow-board disable=SC1091
-source "${ONESHOT_DIR}/lib/workflow-board" \
-    || { printf 'oneshot: FATAL: failed to source %s/lib/workflow-board\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# shellcheck source=lib/secret-patterns disable=SC1091
-source "${ONESHOT_DIR}/lib/secret-patterns" \
-    || { printf 'oneshot: FATAL: failed to source %s/lib/secret-patterns\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# shellcheck source=lib/discord disable=SC1091
-source "${ONESHOT_DIR}/lib/discord" \
-    || { printf 'oneshot: FATAL: failed to source %s/lib/discord\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# shellcheck source=lib/podman disable=SC1091
-source "${ONESHOT_DIR}/lib/podman" \
-    || { printf 'oneshot: FATAL: failed to source %s/lib/podman\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# shellcheck source=lib/work-item disable=SC1091
-source "${ONESHOT_DIR}/lib/work-item" \
-    || { printf 'oneshot: FATAL: failed to source %s/lib/work-item\n' "${ONESHOT_DIR}" >&2; exit 1; }
 # shellcheck source=lib/self-install disable=SC1091
 source "${ONESHOT_DIR}/lib/self-install" \
     || { printf 'oneshot: FATAL: failed to source %s/lib/self-install\n' "${ONESHOT_DIR}" >&2; exit 1; }
-# lib/pinned-exec is not followed (source=/dev/null): following every library from here
-# takes `shellcheck -x` past the shellcheck lint's 6 GiB address-space cap (it needs about
-# 6.25 GiB; without this one, 4.75 GiB). It is the least coupled library: oneshot calls five
-# of its functions and reads none of its globals. It is still linted on its own as a
-# ShellCheck library, as every lib/ file is (#2320).
-# shellcheck source=/dev/null disable=SC1091
-source "${ONESHOT_DIR}/lib/pinned-exec" \
-    || { printf 'oneshot: FATAL: failed to source %s/lib/pinned-exec\n' "${ONESHOT_DIR}" >&2; exit 1; }
 
-# What main() calls and where it is declared (#252 slice 127 of 128): lib/core (die, info, warn, success,
-# migrate_legacy_orchestrator_state, check_required_tools, load_env_config, validate_config, check_disk_space),
-# lib/pinned-exec (exec_pinned_oneshot, take_run_exec_mark, exec_oneshot_through_tool, take_run_start_up_mark,
-# run_loop_next_item), lib/self-install (apply_dotnet_test_bed_defaults, self_install_orchestrator_cmd,
-# check_orchestrator_cmd_capabilities), lib/git (git_commits_behind, set_repo_context), lib/github-health
-# (github_health_gate), lib/github (accept_owner_repo_invitations, resolve_gh_me, read_work_queue, item_gate, and the
-# tool's paths pr_path_for_item and issue_path_for_item), lib/workflow-board (discover_or_create_workflow_project,
-# report_missing_workflow_project, issue_plan_approved), lib/work-item (work_block_for_item, the tool's Work block),
-# lib/podman (stop_ssh_agent, preload_ssh_keys, setup_cgroup_leaf, session_for_item, the tool's session and what
-# follows it), lib/state (run_daily_digest_rollover) and lib/discord (record_item_status, serialize_item_status_log
-# and the notify_discord_* notices).
+# Stops the ssh-agent the service unit's ExecStartPre started for this run (its socket is SSH_AUTH_SOCK), when the
+# launcher ends before the tool takes over (#1103: a leaked agent makes systemd log "Found left-over process" on the
+# next firing). Once the tool runs, it stops the agent itself. Never fails.
+stop_ssh_agent() {
+    [ -n "${SSH_AUTH_SOCK:-}" ] || return 0
+    "${ORCHESTRATOR_CMD}" agent stop-ssh-agent --socket "${SSH_AUTH_SOCK}" --user "$(id -un)" \
+        < /dev/null > /dev/null 2>&1 \
+        || warn "${ORCHESTRATOR_CMD} agent stop-ssh-agent failed; leaving the agent running"
+    return 0
+}
 
 main() {
-    local owner_filter=""
-    # Kept for exec_pinned_oneshot, which re-runs oneshot with them
-    local -a main_args=("$@")
-
-    # Registered first, before any die-capable step below, so an early failure
-    # (bad argument, missing tool, invalid config, missing signing key) still
-    # cleans up the ssh-agent the service unit's ExecStartPre already started
-    # before oneshot ran - otherwise it leaks and systemd logs "Found
-    # left-over process ... in control group" on the next timer firing (#1103).
+    local owner=""
     trap stop_ssh_agent EXIT
 
-    # Runs before anything else can touch ORCHESTRATOR_STATE_DIR (e.g. the lock-directory
-    # mkdir below, or a Discord dedup-state write) - once something else creates it as an
-    # empty directory, the migration's "target does not exist yet" check would wrongly treat
-    # migration as already done.
+    # Before anything else can create ORCHESTRATOR_STATE_DIR (the self-install's directory included)
     migrate_legacy_orchestrator_state
 
     while [ $# -gt 0 ]; do
@@ -122,406 +45,38 @@ main() {
             --owner)
                 shift
                 [ -n "${1:-}" ] || die "--owner requires a value"
-                [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] \
-                    || die "--owner value contains invalid characters: $1"
-                owner_filter="$1"
+                [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || die "--owner value contains invalid characters: $1"
+                owner="$1"
                 shift
                 ;;
-            *)
-                die "Unknown argument: $1"
-                ;;
+            *) die "Unknown argument: $1" ;;
         esac
     done
 
-    # Pinned execution (#2253, lib/pinned-exec): in a run the service unit started, when this checkout is ahead of the
-    # commit the self-installed tool was built from, re-run oneshot from a worktree of that commit, so the code that
-    # runs matches the tool. Right after the arguments are checked, before anything uses the tool or sets anything the
-    # re-run would inherit (the test-bed switch defaults below, the .env's exported token). It does not return when it
-    # re-runs; otherwise it logs why this checkout's code runs.
-    # Whether the tool's run started this oneshot (slice 109 of ~117 of #252, lib/pinned-exec): its re-run skips pinned
-    # execution, the self-install and the hand-over below, which the first pass already did.
-    take_run_exec_mark
-    exec_pinned_oneshot "${main_args[@]}"
-
-    # The .NET test bed's switch defaults (#2164, lib/self-install), as soon as the owner is known and before the
-    # self-install and the first tool call.
-    apply_dotnet_test_bed_defaults "${owner_filter}"
-
-    # The .NET tool's self-install (#252, lib/self-install), before anything runs ORCHESTRATOR_CMD: check_required_tools
-    # and load_env_config below ask the tool, so on a host with no tool yet this is what installs it. It never stops the
-    # tick: a failure warns and keeps the installed binary.
     self_install_orchestrator_cmd
-    # Once a run, before the first tool call: which commands the installed binary has (#2095, lib/self-install)
     check_orchestrator_cmd_capabilities
-    # The tick through the tool (slice 109 of ~117 of #252, lib/pinned-exec): with ORCHESTRATOR_DOTNET_RUN=1 the
-    # self-installed tool runs this oneshot again and this does not return; switched off, or with no usable run, the
-    # tick carries on here in bash. Before anything the re-run would repeat: the tool checks, the .env, the stale check.
-    [ "${ONESHOT_RUN_REEXEC}" = 1 ] || exec_oneshot_through_tool "${owner_filter}" "${main_args[@]}"
-    # In the tool's re-run, whether its run already ran the start-up checks below (slices 110-111 of ~119 of #252,
-    # lib/pinned-exec): the required tools, the .env warnings, the version line and the stale check are not repeated
-    take_run_start_up_mark "${owner_filter}"
-    # The tools oneshot needs, through the tool (lib/core, since slice 98 of ~109), so it runs after the self-install
-    [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] || check_required_tools
-    load_env_config
-
-    # head_sha is the code that runs; checkout_sha is the checkout the service unit updates. They differ only in a
-    # pinned re-run (ORCHESTRATOR_CHECKOUT_DIR, lib/globals, #2253).
-    local head_sha checkout_sha behind_count
-    head_sha=$(git -C "${ONESHOT_DIR}" rev-parse --short HEAD 2>/dev/null || printf 'unknown')
-    if [ "${ORCHESTRATOR_CHECKOUT_DIR}" != "${ONESHOT_DIR}" ]; then
-        checkout_sha=$(git -C "${ORCHESTRATOR_CHECKOUT_DIR}" rev-parse --short HEAD 2>/dev/null || printf 'unknown')
-        [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] \
-            || info "oneshot version: ${head_sha} (pinned to the installed tool's commit; the checkout ${ORCHESTRATOR_CHECKOUT_DIR} is at ${checkout_sha})"
-    else
-        checkout_sha="${head_sha}"
-        [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] || info "oneshot version: ${head_sha}"
-    fi
-
-    # The service unit's (lib/systemd-units) self-update ExecStartPre steps are '-'-prefixed (tolerate failure, #1098) so
-    # a bad network day never blocks a run - but that also means a permanently wedged merge (e.g.
-    # a stale git lock left by a killed process) is swallowed silently forever, with nothing ever
-    # surfacing it short of manually reading journalctl (#1298). A confirmed positive count here
-    # means this checkout is definitely stale; refuse to run this tick on stale code rather than
-    # silently continuing. An inconclusive result (git_commits_behind returns 1 - e.g. origin/main
-    # doesn't exist yet because a fetch has never succeeded, or the .NET tool gave no answer, #252)
-    # must never block a run. Checked here,
-    # right after load_env_config (notify_discord_self_update_stale needs DISCORD_WEBHOOK_URL; that in
-    # turn needs the tool, so the self-install runs first), rather than later: a stale checkout should
-    # refuse before paying for the gpg keyring probe, ssh-agent preload, cgroup setup, and disk-space
-    # check below, only to throw all of that away on this exit anyway.
-    #
-    # Scoped to the systemd path only, via ORCHESTRATOR_SELF_UPDATE_MANAGED (a variable the service unit
-    # lib/systemd-units generates declares explicitly, alongside its other Environment= lines) - NOT systemd's
-    # generic INVOCATION_ID, which is set for ANY unit's main process and would also wrongly catch a manual shell
-    # descended from an unrelated systemd --user session. loop has its own, deliberately looser recovery policy for
-    # the same underlying condition: a failed/stale git pull there just warns and keeps going, since loop's own
-    # retry cadence recovers it on a later iteration (loop:19-23, #1104) rather than being wedged forever the way a
-    # stale ExecStartPre lock is - this check must not override that decision. A manual/interactive invocation may
-    # also legitimately be on a different commit for reasons unrelated to a wedged self-update.
-    #
-    # It checks the checkout the unit updates (ORCHESTRATOR_CHECKOUT_DIR), not the code that runs: a pinned re-run's
-    # worktree is behind origin/main on purpose (#2253), and is healthy as long as the checkout is at origin/main.
-    # In the tool's re-run after its start-up checks (ONESHOT_RUN_START_UP_DONE, slice 111 of ~119 of #252) the tool
-    # ran this check itself (the warning, the notice and the stop), so it is not repeated here.
-    if [ "${ONESHOT_RUN_START_UP_DONE}" != 1 ] && [ -n "${ORCHESTRATOR_SELF_UPDATE_MANAGED:-}" ] \
-        && behind_count=$(git_commits_behind "${ORCHESTRATOR_CHECKOUT_DIR}" HEAD origin/main) && [ "${behind_count}" -gt 0 ]; then
-        warn "This checkout is ${behind_count} commit(s) behind origin/main - the self-update step did not converge (see ai/local/debugging.instructions.md State Inventory #1)"
-        notify_discord_self_update_stale "${owner_filter}" "${checkout_sha}" "${behind_count}"
-        exit 1
-    fi
-    # In the tool's re-run its run ran the next checks (slices 112-113 of ~120 of #252), so they are not repeated here
-    [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] || validate_config "${owner_filter}"
-    if [ "${ONESHOT_RUN_START_UP_DONE}" != 1 ] && [ -n "${GIT_SIGNING_KEY}" ]; then
-        gpg --batch --no-tty --list-secret-keys "${GIT_SIGNING_KEY}" >/dev/null 2>&1 \
-            || die "Signing key ${GIT_SIGNING_KEY} is set in .env but not found in the GPG keyring - import it with 'gpg --import <key-file>'"
-    fi
-    [ "${ONESHOT_RUN_START_UP_DONE}" = 1 ] || preload_ssh_keys
-    [ "${ONESHOT_RUN_CGROUP_DONE}" = 1 ] || setup_cgroup_leaf
-
-    if [ "${ONESHOT_RUN_CGROUP_DONE}" != 1 ] && ! check_disk_space; then
-        notify_discord_low_disk_space "${owner_filter}"
-        warn "Insufficient disk space - skipping all work this cycle"
-        exit 0
-    fi
-
-    # An exclusive per-owner lock so concurrent invocations (two timer firings) do not race on the same git working
-    # directories. In the tool's re-run its run took it, and the daily digest below (ONESHOT_RUN_LOCK_DONE, slice 114).
-    local lock_dir="${ORCHESTRATOR_STATE_DIR}/locks"
-    [ "${ONESHOT_RUN_LOCK_DONE}" = 1 ] || mkdir -p "${lock_dir}" || die "Failed to create lock directory at ${lock_dir}"
-    # fd 9 stays open (and lock held) until the process exits; in the tool's re-run it is the descriptor the tool opened.
-    [ "${ONESHOT_RUN_LOCK_DONE}" = 1 ] || exec 9>"${lock_dir}/${owner_filter:-_global}.lock"
-    if [ "${ONESHOT_RUN_LOCK_DONE}" != 1 ] && ! flock --exclusive --nonblock 9; then
-        info "Another oneshot instance is already running for '${owner_filter:-global}' - exiting cleanly"
-        exit 0
-    fi
-
-    # Before the priorities fetch, so a tick that finds no work (or cannot reach the feed) still
-    # rolls over. The lock above is keyed by --owner (or "_global" without one), so it does not
-    # stop an --owner run and a no-owner run overlapping on the same owner; send_daily_digest_if_
-    # due takes its own per-owner digest lock for that.
-    [ "${ONESHOT_RUN_LOCK_DONE}" = 1 ] || run_daily_digest_rollover "${owner_filter}"
-
-    # The GitHub health gate (#1846, #1964), before the priorities fetch and the first gh call.
-    # While githubstatus.com has a serious unresolved incident on a component a session needs (Git
-    # Operations, Pull Requests, Issues, API Requests or Webhooks: major or critical impact, or the
-    # component in partial or major outage), a session can neither push, comment nor write the
-    # board: it fails pre-flight or is charged idle budget for making no progress, and a healthy PR
-    # can be parked as idle-exhausted. Exiting 0 here, as the low-disk-space skip does, runs no
-    # session at all this tick, so nothing is charged and the unit does not record a failure. A minor
-    # incident (the component only degraded) logs a warning and the tick carries on, and so does a
-    # status that cannot be read (unreachable, timed out or not the expected JSON): the gate fails
-    # open, so a githubstatus.com problem never stops the fleet on its own. The tool decides and
-    # words it (lib/github-health, since slice 100 of ~110); a tool that gives no answer stops the run. (Slice 115.)
-    [ "${ONESHOT_RUN_GITHUB_DONE}" = 1 ] || github_health_gate || exit 0
-
-    # Accept the owner's pending repository invitations first (#2185), so a repository the account was
-    # invited to is workable on this tick's scan; a failure only warns. The tool's re-run ran the gate, these and the login.
-    [ "${ONESHOT_RUN_GITHUB_DONE}" = 1 ] || accept_owner_repo_invitations "${owner_filter}"
-
-    local items_json item_count queue_rc=0
-    # Resolve the login here, before the tool is asked, so _GH_ME stays cached for the rest of the run. A failure is
-    # not fatal: the feed is then fetched without the user parameter, and later per-item lookups retry the resolution.
-    [ "${ONESHOT_RUN_GITHUB_DONE}" = 1 ] || resolve_gh_me || warn "Fetching priorities without the user parameter"
-    [ "${ONESHOT_RUN_QUEUE_DONE}" = 1 ] || info "Fetching priorities from ${PRIORITIES_URL}..."
-    # The owner's items, how many there are, every item's id, itemType, repository and priority (four array entries
-    # an item) and every item's gate (ok, or why the loop skips it), read in one call of the tool (slice 101 of ~110 of
-    # #252); in the tool's re-run its run read them (slice 116). A list it cannot read ends the tick: no guessing.
-    [ "${ONESHOT_RUN_QUEUE_DONE}" = 1 ] || read_work_queue "${owner_filter}" || queue_rc=$?
-    case "${queue_rc}" in
-        0) ;;
-        1|2)
-            # rc 1 = genuinely unreachable after retries; rc 2 = API answered but the body failed
-            # to parse - only the former is a connectivity outage worth a Discord alert.
-            [ "${queue_rc}" -eq 1 ] && notify_discord_priorities_unreachable "${owner_filter}"
-            die "Failed to fetch priorities from ${PRIORITIES_URL}"
-            ;;
-        *) die "Failed to read the work list from priorities" ;;
-    esac
-    items_json="${_WORK_LIST_JSON}"
-    item_count="${_WORK_LIST_COUNT}"
-    if [ "${item_count}" -eq 0 ]; then
-        success "No open work items found in priorities"
-        # No items were ever examined on this path, so the breakdown is trivially empty - pass
-        # the literal "[]" rather than referencing item_status_log, which is declared further
-        # down (after the loop-body locals block below) and is not yet in scope here.
-        notify_discord_no_work "${owner_filter}" "" "" "" "" "" "" "[]"
-        exit 0
-    fi
-
-    info "Found ${item_count} open work item(s) - scanning for actionable work..."
-
-    local -a skip_repos=()
-    declare -gA reported_rate_limited=()
-    local count_blocked=0
-    local count_unchanged=0
-    local count_active_repo=0
-    local count_not_open=0
-    local count_error=0
-    # Counts items whose agent container failed BEFORE Claude started (the tool's session run returning 2)
-    # - a host-scoped, pre-flight fault rather than a per-item one. Tracked separately from
-    # count_error so main can exit non-zero for it: without that this whole run still ends in
-    # `success`, the systemd unit reports success, and the unit's OnFailure= handler - the only
-    # alerting path that survives oneshot being too broken to report on itself - never fires. That
-    # is precisely how #1361 stayed silent for 19.5 hours, and returning 2 here instead of dying
-    # would otherwise have re-created the same silence by a different route.
-    local count_infra_failure=0
-    local count_human_driven=0
-    # Per-item {type,id,repo,reason} breakdown for the no-actionable-work Discord notification
-    # (#1291): record_item_status (lib/discord) builds one entry right after each count_*
-    # increment below, appended here; serialize_item_status_log (also lib/discord) turns the
-    # whole array into JSON for notify_discord_no_work's final argument.
-    local -a item_status_log=()
-    local item_index=0
-    # Declare all loop-body variables here so they are function-scoped.
-    # 'local' inside a while loop is a no-op after the first iteration in bash,
-    # so initialising them here (and resetting where needed at the top of each
-    # iteration) avoids stale-value bugs.
-    local item_repo item_id item_type item_priority
-    local skip_repo is_skipped original_issue_id pr_idle_advance issue_idle_advance
-    local open_pr pr_json pr_review_comments pr_issue_comments
-    local plan_approved plan_approved_or_later
-    local prompt claude_md_content
-    local pr_has_unaddressed_comment
-    local pr_required_checks pr_base_requires_checks pr_next_phase
-    local trusted_logins item_branch item_head_sha
-    local -a work_block=()
-
-    while run_loop_next_item "${item_index}" "${item_count}"; do
-        item_id="${_WORK_ITEM_FIELDS[item_index * 4]}"
-        item_type="${_WORK_ITEM_FIELDS[item_index * 4 + 1]}"
-        item_repo="${_WORK_ITEM_FIELDS[item_index * 4 + 2]}"
-        item_priority="${_WORK_ITEM_FIELDS[item_index * 4 + 3]}"
-        item_index=$((item_index + 1))
-        # The previous item's pull request and Issue fields must never answer for this item's (#252).
-        _PR_FIELDS=()
-        _PR_FIELDS_MERGE=()
-        _PR_FIELDS_ROUTING=()
-        _ISSUE_FIELDS=()
-
-        # A single malformed entry from the priorities API must not brick every future cycle by
-        # dying on the same bad item every tick (#1090) - warn and skip just this one instead.
-        # A repository the operator set aside (ORCHESTRATOR_SKIP_REPOS, #2137): nothing is done for
-        # its items, not even a skip_repos mark, so the rest of the queue runs as if it were absent.
-        # Reset first, so a gate that cannot be decided never inherits the previous item's (#252)
-        _ITEM_GATE=""
-        item_gate "$((item_index - 1))"
-        case "${_ITEM_GATE}" in
-            ok) ;;
-            bad-id)
-                warn "Non-numeric id from priorities API: ${item_id} - skipping this item"
-                count_error=$((count_error + 1))
-                continue
-                ;;
-            bad-type)
-                warn "Unexpected itemType from priorities API: ${item_type} - skipping this item"
-                count_error=$((count_error + 1))
-                continue
-                ;;
-            bad-repo)
-                warn "Malformed repository from priorities API: ${item_repo} - skipping this item"
-                count_error=$((count_error + 1))
-                continue
-                ;;
-            skip-setting)
-                info "Skipping ${item_type} #${item_id} in ${item_repo} - repository listed in ORCHESTRATOR_SKIP_REPOS"
-                item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "repository listed in ORCHESTRATOR_SKIP_REPOS")")
-                continue
-                ;;
-            *)
-                warn "Could not check ${item_type} #${item_id} in ${item_repo} from the priorities API - skipping this item"
-                count_error=$((count_error + 1))
-                continue
-                ;;
-        esac
-
-        # Skip Issue items in repos that already have an active (non-blocked) PR.
-        # PullRequests are always evaluated regardless of skip_repos - the guard
-        # only prevents starting brand-new work from an Issue in an active repo.
-        # Explicit reset - the 'local' initialiser above only fires once.
-        is_skipped=false
-        # Whether the repo was already serialized before this item (#2051): an item that marks
-        # its repo active and is then skipped only because the checkout holds another queued
-        # item's uncommitted work must not leave the mark behind, or that owning item is skipped
-        # as "repo already has active work" and the repo deadlocks.
-        repo_active_before_item=false
-        for skip_repo in "${skip_repos[@]+"${skip_repos[@]}"}"; do
-            if [ "${skip_repo}" = "${item_repo}" ]; then
-                repo_active_before_item=true
-                break
-            fi
-        done
-        original_issue_id=""
-        # Set when an unchanged non-terminal PR is re-invoked only to advance its next phase
-        # (no external change); consumed when persisting the PR idle counter before invocation.
-        pr_idle_advance=0
-        # The phase the tool (run pr-path) names for an unchanged PR, and the PR's
-        # required check names and whether its base branch requires any check
-        # (read by run pr-path), reused for the post-session re-read of the same PR.
-        pr_next_phase=""
-        pr_required_checks=""
-        pr_base_requires_checks=""
-        # Same idea as pr_idle_advance, for an Issue (plan-approved, or never planned at all)
-        # re-invoked only because its idle budget allows another try, not because anything
-        # actually changed (#1264).
-        issue_idle_advance=0
-        if [ "${item_type}" = "Issue" ]; then
-            for skip_repo in "${skip_repos[@]+"${skip_repos[@]}"}"; do
-                if [ "${skip_repo}" = "${item_repo}" ]; then
-                    is_skipped=true
-                    break
-                fi
-            done
+    if ! orchestrator_cmd_supports run tick; then
+        # The installed tool predates run tick: ask the feed again now rather than after the version cache expires
+        ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES=0 self_install_orchestrator_cmd
+        check_orchestrator_cmd_capabilities
+        if ! orchestrator_cmd_supports run tick; then
+            warn "${ORCHESTRATOR_CMD} does not list run tick yet - skipping this tick until the self-install has a newer tool"
+            exit 0
         fi
-        if [ "${is_skipped}" = true ]; then
-            info "Skipping Issue #${item_id} in ${item_repo} - repo already has active work"
-            count_active_repo=$((count_active_repo + 1))
-            item_status_log+=("$(record_item_status "Issue" "${item_id}" "${item_repo}" "repo already has active work")")
-            continue
-        fi
-
-        info "Checking ${item_type} #${item_id} in ${item_repo} (priority ${item_priority})..."
-
-        # Configure per-repo globals for all sub-functions.
-        set_repo_context "${item_repo}"
-
-        # A repository whose Workflow board could not be converted to the built-in Status field is
-        # skipped outright, before anything on it is touched (#1519). Discovery has already alerted
-        # on Discord and remembers the failure for PROJECT_CACHE_TTL, and a converted board is served
-        # from the disk cache, so this costs no API call on most ticks.
-        discover_or_create_workflow_project
-        if [ -n "${_WF_CONVERSION_FAILED}" ]; then
-            info "Skipping ${item_type} #${item_id} in ${item_repo} - its Workflow board could not be converted"
-            count_error=$((count_error + 1))
-            item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "Workflow board conversion failed - skipping the repository")")
-            continue
-        fi
-
-        if [ "${item_type}" = "Issue" ]; then
-            # Does this repo already have an open PR that the bot owns (assigned to us, or opened by us and assigned to
-            # nobody, #1745; a Blocked one included, so the Issue stands off for it, #1463)? The
-            # tool takes the lookup and, for such a PR, the Issue's checks (its state, the closed-Issue tagging, its
-            # Blocked step and re-arm), then the PR's path as for a PR from the work queue less the stand-off check, its
-            # unchanged branch also comparing the Issue's fingerprint, which must hash plan_approved exactly as the
-            # Issue's own path does (#1204 review); lib/github pr_path_for_item, #252 slice 127 of 128
-            discover_or_create_workflow_project
-            [ -n "${_WF_CREATION_FAILED}" ] && report_missing_workflow_project
-            plan_approved=$(issue_plan_approved "${item_repo}" "${item_id}")
-            pr_path_for_item pivot "${item_id}" "${item_repo}" "${item_priority}" "${plan_approved}" || continue
-
-            if [ -n "${open_pr}" ]; then
-                # PR has changed (or issue changed) - work on it.
-                original_issue_id="${item_id}"
-                item_id="${open_pr}"
-                item_type="PullRequest"
-            else
-                # No PR of ours to pivot into. The one-active-branch-or-PR-at-a-time rule is per
-                # user, so a PR someone else owns (a person, a dependency bot) does not occupy this
-                # issue's slot: only the orchestrator's own PRs do, and the pivot above has already
-                # handled those. An issue whose own linked PR someone else owns stands off on the
-                # tool's path below (#1517, #1745).
-
-                # The tool takes the Issue from here (#252 slices 125 to 127 of 128): its fetch and fields, a closed
-                # Issue's takeover tagging, the Blocked re-plan, the Blocked skip and the capped reset, the markers
-                # re-armed, the assignee stand-off, the trusted logins, the board's plan-approval reads, the fingerprint,
-                # the unchanged-fingerprint tree with the plan gate and its Blocked writes, and the stand-off from a pull
-                # request someone else owns (lib/github issue_path_for_item)
-                issue_path_for_item "${item_id}" "${item_repo}" || continue
-                # Fall through to work block (item_type remains "Issue").
-            fi
-
-        else
-            # PullRequest appearing directly in the priorities list: the tool takes its path from the read to the Work
-            # block (lib/github pr_path_for_item, #252 slice 127 of 128). Fall through to the work block (item_type
-            # remains "PullRequest").
-            pr_path_for_item direct "${item_id}" "${item_repo}" "${item_priority}" || continue
-        fi
-
-        # ---- Work block: item_type and item_id are resolved ----
-
-        # From the GitHub Packages registry gate to the board sync the tool takes the Work block in four steps, each
-        # a direct call (#252 slice 127 of 128), with the pre-flight park, the board discovery, the Discord notices,
-        # the Blocked writes, the trusted logins, the pre-commit pre-check and the board sync between them in bash
-        # (lib/work-item work_block_for_item), which hands back the values the session reads in work_block
-        work_block_for_item work_block "${item_type}" "${item_id}" "${item_repo}" "${item_priority}" \
-            "${repo_active_before_item}" "${items_json}" "${plan_approved_or_later:-}" "${pr_json:-}" \
-            "${pr_has_unaddressed_comment:-}" "${pr_review_comments:-}" "${pr_issue_comments:-}" "${pr_next_phase}" \
-            || continue
-        item_branch="${work_block[0]}" item_head_sha="${work_block[1]}" trusted_logins="${work_block[2]}"
-        prompt="${work_block[3]}" claude_md_content="${work_block[4]}"
-
-        # The session and everything after it, run by the tool (session_for_item, lib/podman): the pre-session
-        # captures (the newest trusted comment the agent is given, and for an idle-advance PR the board status and head
-        # commit), the agent container's run, the ignored files cleaned, then the pre-flight/infra failure accounting
-        # (never charged to the invocation budget, #1133) or, after a real session, the infra streak cleared, the PR's
-        # idle accounting (#1474, #1735, #1962), the outcome recorded, the counters saved, the success line, the
-        # post-run fingerprints (#1091) and the last-agent-comment-seen marker. A death the session met ends main.
-        session_for_item "${item_type}" "${item_id}" "${item_repo}" "${original_issue_id}" "${trusted_logins}" \
-            "${prompt}" "${claude_md_content}" "${item_head_sha}" "${item_branch}" "${pr_idle_advance}" "${pr_json}" \
-            "${pr_review_comments}" "${pr_issue_comments}" "${pr_required_checks}" "${pr_base_requires_checks}" \
-            "${issue_idle_advance}"
-        case "$?" in
-            0) exit 0 ;;
-            1) continue ;;
-            *) return 1 ;;
-        esac
-    done
-
-    notify_discord_no_work "${owner_filter}" "${count_blocked}" "${count_unchanged}" "${count_active_repo}" "${count_not_open}" "${count_error}" "${count_human_driven}" \
-        "$(serialize_item_status_log "${item_status_log[@]+"${item_status_log[@]}"}")"
-    success "No actionable work items found across all priorities (blocked: ${count_blocked}, unchanged: ${count_unchanged}, repo-active: ${count_active_repo}, not-open: ${count_not_open}, errors: ${count_error}, human-driven: ${count_human_driven})"
-
-    # Exit non-zero when the agent container failed before Claude could start, so systemd marks
-    # the unit failed and its OnFailure= handler alerts (#1361). Everything above this point
-    # reports through GitHub or oneshot's own Discord calls, both of which assume oneshot is
-    # healthy enough to reach them; a container that cannot start breaks exactly that assumption,
-    # which is why it needs a signal systemd itself can see. Scoped deliberately narrowly to
-    # pre-flight container failures - NOT to count_error, which also covers transient per-item
-    # GitHub API failures that already degrade gracefully and self-recover, and would otherwise
-    # alert on every upstream blip.
-    if [ "${count_infra_failure}" -gt 0 ]; then
-        warn "${count_infra_failure} item(s) had an agent container fail before Claude started - exiting non-zero so the unit's OnFailure= handler reports it"
-        return 1
     fi
+
+    local -a args=(run tick --checkout-dir "${ONESHOT_DIR}")
+    [ -z "${owner}" ] || args+=(--owner "${owner}")
+    # The runtime ignores SIGPIPE and raises the open-files limit for itself, so the tool is told what this shell's
+    # commands get (SigIgn as a command run here sees it, ulimit -Sn) and gives the commands it runs the same; a value
+    # that cannot be read is left out and the tool uses the defaults
+    local ignored open_files
+    ignored=$(sed -n 's/^SigIgn:[[:space:]]*//p' /proc/self/status 2> /dev/null) || ignored=""
+    [[ "${ignored}" =~ ^[0-9a-f]{16}$ ]] && args+=(--ignored-signals "${ignored}")
+    open_files=$(ulimit -Sn 2> /dev/null) || open_files=""
+    [[ "${open_files}" =~ ^([0-9]+|unlimited)$ ]] && args+=(--open-files "${open_files}")
+    trap - EXIT
+    exec "${ORCHESTRATOR_CMD}" "${args[@]}"
 }
 
 if [ "${BASH_SOURCE[0]}" = "${0}" ]; then

@@ -116,7 +116,24 @@ public sealed class StartUpChecks
 
     // Passed, with the cgroup parent, when every check passed and the version line was printed; Stopped when one
     // stopped the run, having said why
-    public async ValueTask<StartUpOutcome> RunAsync(StartUpValues values, CancellationToken cancellationToken)
+    public ValueTask<StartUpOutcome> RunAsync(StartUpValues values, CancellationToken cancellationToken)
+    {
+        return this.RunAsync(values: values, tick: false, cancellationToken: cancellationToken);
+    }
+
+    // The same checks for the tool's run tick (slice 128 of 128 of #252), which nothing follows: the run lock and the
+    // daily digest are always the tool's (a lock file that cannot be opened dies), and the outcome carries the .env's
+    // settings and the work queue's answer
+    public ValueTask<StartUpOutcome> RunTickAsync(StartUpValues values, CancellationToken cancellationToken)
+    {
+        return this.RunAsync(values: values, tick: true, cancellationToken: cancellationToken);
+    }
+
+    private async ValueTask<StartUpOutcome> RunAsync(
+        StartUpValues values,
+        bool tick,
+        CancellationToken cancellationToken
+    )
     {
         if (!await this.RequiredToolsAsync(values: values, cancellationToken: cancellationToken))
         {
@@ -160,14 +177,23 @@ public sealed class StartUpChecks
             cancellationToken: cancellationToken
         );
 
-        return stopped is null
-            ? await this.LockAndDigestAsync(
-                values: values,
-                settings: settings,
-                cgroupParent: cgroupParent,
-                cancellationToken: cancellationToken
-            )
-            : StartUpOutcome.Stopped(stopped.Value);
+        if (stopped is not null)
+        {
+            return StartUpOutcome.Stopped(stopped.Value);
+        }
+
+        StartUpOutcome outcome = await this.LockAndDigestAsync(
+            values: values,
+            settings: settings,
+            cgroupParent: cgroupParent,
+            tick: tick,
+            cancellationToken: cancellationToken
+        );
+
+        return outcome with
+        {
+            Settings = settings,
+        };
     }
 
     // main's run lock and daily digest (slice 114 of ~122), unless they must be left to bash, then the GitHub steps
@@ -176,10 +202,11 @@ public sealed class StartUpChecks
         StartUpValues values,
         EnvSettings settings,
         ReadOnlyMemory<byte> cgroupParent,
+        bool tick,
         CancellationToken cancellationToken
     )
     {
-        if (this._runLock.Refusal(values) is not null)
+        if (!tick && this._runLock.Refusal(values) is not null)
         {
             return StartUpOutcome.Passed(cgroupParent: cgroupParent, locked: false);
         }
@@ -188,7 +215,9 @@ public sealed class StartUpChecks
 
         if (held == RunLock.LeftToBash)
         {
-            return StartUpOutcome.Passed(cgroupParent: cgroupParent, locked: false);
+            return tick
+                ? await this.LockFileDiesAsync(values: values, cancellationToken: cancellationToken)
+                : StartUpOutcome.Passed(cgroupParent: cgroupParent, locked: false);
         }
 
         if (held is not null)
@@ -223,7 +252,22 @@ public sealed class StartUpChecks
                 Login = queue.Login,
                 WorkQueue = queue.Descriptor,
                 ItemCount = queue.ItemCount,
+                WorkQueueAnswer = queue.Answer,
             };
+    }
+
+    // The tick's run lock file could not be opened: there is no bash to leave it to
+    private async ValueTask<StartUpOutcome> LockFileDiesAsync(StartUpValues values, CancellationToken cancellationToken)
+    {
+        string owner = values.Owner.Length == 0 ? "_global" : values.Owner;
+        await this._log.DieAsync(
+            message: Encoding.UTF8.GetBytes(
+                "Failed to open the run lock file " + values.StateDirectory + "/locks/" + owner + ".lock"
+            ),
+            cancellationToken: cancellationToken
+        );
+
+        return StartUpOutcome.Stopped(DIE_STATUS);
     }
 
     // stop_ssh_agent, the EXIT trap: nothing without a socket; a stop that fails is warned about, never fatal

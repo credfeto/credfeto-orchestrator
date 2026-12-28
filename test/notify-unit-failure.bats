@@ -43,7 +43,7 @@ teardown() {
 }
 
 @test "notify-unit-failure complains on stderr rather than exiting silently when unconfigured" {
-    # No .env at all. lib/discord can afford to be silent because oneshot has other signals;
+    # No .env at all. The orchestrator's own notifiers can afford to be silent because oneshot has other signals;
     # this script has none, so silence here is indistinguishable from a working alerting path.
     run "${SCRIPT}" my-unit.service
     [ "${status}" -eq 0 ]

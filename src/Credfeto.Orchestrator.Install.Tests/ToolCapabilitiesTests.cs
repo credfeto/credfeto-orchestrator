@@ -142,6 +142,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     [InlineData("podman review-result-marker")]
     [InlineData("podman run-container")]
     [InlineData("podman tool-denied-quit")]
+    [InlineData("run tick")]
     public static void ACommandFromEachOfAVerbsParsersIsListed(string line)
     {
         Assert.Contains(expected: line, collection: ToolCapabilities.Lines, comparer: StringComparer.Ordinal);
@@ -301,7 +302,8 @@ public sealed partial class ToolCapabilitiesTests : TestBase
                 when IssuePathCommand.Matches(args)
                     || PullRequestPathCommand.Matches(args)
                     || WorkCommand.Matches(args)
-                    || SessionCommand.Matches(args):
+                    || SessionCommand.Matches(args)
+                    || TickCommand.Matches(args):
                 return string.Empty;
             case RunCommandParser.Verb:
                 _ = RunCommandParser.Parse(args: args, error: out error);

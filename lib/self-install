@@ -15,6 +15,11 @@
 # Versions are directory names here: the flat container's lower-case form, digits, letters, dots and hyphens only
 _SELF_INSTALL_VERSION_PATTERN='^[0-9a-z][0-9a-z.-]{0,63}$'
 
+# Whether check_orchestrator_cmd_capabilities asked the binary this run, and what it listed: nothing is trusted from
+# the environment before it has
+ORCHESTRATOR_CMD_CHECKED=0
+ORCHESTRATOR_CMD_CAPABILITIES=""
+
 # Prints the extraction tool to use, unzip or else bsdtar, or fails when neither is installed
 _self_install_zip_tool() {
     if command -v unzip > /dev/null 2>&1; then
@@ -318,35 +323,8 @@ _self_install_locked() {
 
 # Installs the tool's wanted version, then points ORCHESTRATOR_CMD at the
 # installed binary unless the environment set ORCHESTRATOR_CMD. Never fails: see the top of this file.
-# apply_dotnet_test_bed_defaults OWNER (#2164): when OWNER is in ORCHESTRATOR_DOTNET_TESTBED_OWNERS (lib/globals),
-# sets each NAME=value of ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS, except a NAME the environment set before lib/globals
-# was sourced (ORCHESTRATOR_DOTNET_SET_IN_ENV), which keeps its value either way. Any other owner, or none, keeps the
-# lib/globals defaults. Called once --owner is parsed, before the self-install and any tool call. Logs the switches
-# it set in one line.
-apply_dotnet_test_bed_defaults() {
-    local owner="$1" test_bed_owner entry name value applied=""
-    [ -n "${owner}" ] || return 0
-    local found=0
-    for test_bed_owner in ${ORCHESTRATOR_DOTNET_TESTBED_OWNERS}; do
-        [ "${test_bed_owner}" = "${owner}" ] && found=1
-    done
-    [ "${found}" -eq 1 ] || return 0
-    for entry in "${ORCHESTRATOR_DOTNET_TESTBED_DEFAULTS[@]}"; do
-        name="${entry%%=*}"
-        value="${entry#*=}"
-        [[ "${name}" =~ ^ORCHESTRATOR_DOTNET_[A-Z_]+$ ]] || continue
-        [[ "${ORCHESTRATOR_DOTNET_SET_IN_ENV}" == *" ${name} "* ]] && continue
-        printf -v "${name}" '%s' "${value}"
-        applied+=" ${name#ORCHESTRATOR_DOTNET_}=${value}"
-    done
-    [ -n "${applied}" ] && info "Owner ${owner} is a .NET test bed (#2164):${applied}"
-    return 0
-}
-
 self_install_orchestrator_cmd() {
     local dir="${ORCHESTRATOR_CMD_INSTALL_DIR}"
-    # The tool's run started this oneshot (ONESHOT_RUN_REEXEC, lib/pinned-exec): the first pass already installed it
-    [ "${ONESHOT_RUN_REEXEC}" != 1 ] || return 0
 
     if ! mkdir -p "${dir}" 2> /dev/null; then
         warn "Self-install: could not create ${dir} - keeping the installed tool"
@@ -364,7 +342,6 @@ self_install_orchestrator_cmd() {
     ) 8> "${dir}/install.lock" || true
 
     if [ "${ORCHESTRATOR_CMD_FROM_ENVIRONMENT}" != 1 ] && [ -n "$(_self_install_current_version "${dir}")" ]; then
-        # shellcheck disable=SC2034  # read by lib/fingerprints and the other lib files after sourcing
         ORCHESTRATOR_CMD="${dir}/current/${ORCHESTRATOR_CMD_BINARY}"
     fi
     return 0
@@ -373,29 +350,18 @@ self_install_orchestrator_cmd() {
 # The line --capabilities prints first; a binary that prints anything else lists nothing
 _ORCHESTRATOR_CMD_CAPABILITIES_HEADER='credfeto-orchestrator capabilities 1'
 
-# Checks, once a run, which commands the self-installed binary has (#2095). The bash checkout updates itself within
-# minutes of a merge, but the binary only once a newer package is on the feed and the version cache has expired, so
-# for a while this checkout can ask for a command, or a payload kind, the binary does not have yet. When
-# ORCHESTRATOR_CMD is the self-installed binary (not one the environment set), this asks it for --capabilities, its one
-# line per command, and keeps them in ORCHESTRATOR_CMD_CAPABILITIES for orchestrator_cmd_supports. A line naming
-# options after the command ("state rate-limit --ctype --collate", #252) says the command takes options that came after
-# it: each such line this checkout's own build lists (ORCHESTRATOR_CMD_CAPABILITIES_FILE) and the binary does not goes
-# into ORCHESTRATOR_CMD_UNLISTED_OPTIONS, one "<verb> <command> --<option>" a line, and
-# orchestrator_cmd_listed_options leaves those options out of the command's calls, since a binary built before them
-# would refuse the whole call as a usage error. No area runs in bash any more (slice 96 of ~109 deleted the
-# PREDICATES switch, the last), so a command the binary lacks is still asked, and fails as its
-# caller's "no answer", warning each time; this logs nothing. Its stderr is thrown away, so an older binary's usage
+# Checks which commands the self-installed binary has (#2095): when ORCHESTRATOR_CMD is the self-installed binary (not
+# one the environment set), this asks it for --capabilities, its one line per command, and keeps them in
+# ORCHESTRATOR_CMD_CAPABILITIES for orchestrator_cmd_supports. Its stderr is thrown away, so an older binary's usage
 # text never reaches the journal. Always returns 0.
 check_orchestrator_cmd_capabilities() {
     ORCHESTRATOR_CMD_CHECKED=0
     ORCHESTRATOR_CMD_CAPABILITIES=""
-    ORCHESTRATOR_CMD_UNLISTED_OPTIONS=""
     if [ "${ORCHESTRATOR_CMD_FROM_ENVIRONMENT}" = 1 ] \
         || [ "${ORCHESTRATOR_CMD}" != "${ORCHESTRATOR_CMD_INSTALL_DIR}/current/${ORCHESTRATOR_CMD_BINARY}" ]; then
         return 0
     fi
-    local text status=0 line option
-    local -a options=()
+    local text status=0
 
     ORCHESTRATOR_CMD_CHECKED=1
     text=$("${ORCHESTRATOR_CMD}" --capabilities < /dev/null 2> /dev/null) || status=$?
@@ -404,47 +370,13 @@ check_orchestrator_cmd_capabilities() {
             *$'\n'*) ORCHESTRATOR_CMD_CAPABILITIES=$'\n'"${text#*$'\n'}"$'\n' ;;
         esac
     fi
-
-    if [ -f "${ORCHESTRATOR_CMD_CAPABILITIES_FILE}" ]; then
-        while IFS= read -r line || [ -n "${line}" ]; do
-            case "${line}" in
-                *" --"*) ;;
-                *) continue ;;
-            esac
-            orchestrator_cmd_supports "${line}" && continue
-            read -r -a options <<< "${line#"${line%%" --"*}"}"
-            for option in "${options[@]}"; do
-                ORCHESTRATOR_CMD_UNLISTED_OPTIONS+="${line%%" --"*} ${option}"$'\n'
-            done
-        done < "${ORCHESTRATOR_CMD_CAPABILITIES_FILE}"
-    fi
     return 0
 }
 
-# Returns 0 when ORCHESTRATOR_CMD may be asked the command its arguments name ("discord payload work-item",
-# "git head-sha"), 1 when it lacks it, printing nothing either way. Every command may be asked unless
-# check_orchestrator_cmd_capabilities checked the binary this run; then only the commands it listed may be. Since slice
-# 96 of ~109 no caller has a bash version to run instead: check_orchestrator_cmd_capabilities asks it about option
-# lines, and the self-install's feed reads check the binary's own list (_self_install_feed_read).
+# Returns 0 when ORCHESTRATOR_CMD may be asked the command its arguments name ("run tick", "discovery
+# feed-response-field"), 1 when it lacks it, printing nothing either way. Every command may be asked unless
+# check_orchestrator_cmd_capabilities checked the binary this run; then only the commands it listed may be.
 orchestrator_cmd_supports() {
     [ "${ORCHESTRATOR_CMD_CHECKED:-0}" = 1 ] || return 0
     [[ "${ORCHESTRATOR_CMD_CAPABILITIES}" == *$'\n'"$*"$'\n'* ]]
-}
-
-# Sets the caller's orchestrator_cmd_args array to the "--<option> <value>" pairs after "<verb> <command>" ($1 and $2),
-# less each pair whose option check_orchestrator_cmd_capabilities found the checked binary does not list for that
-# command (ORCHESTRATOR_CMD_UNLISTED_OPTIONS, #252), in the order given. Every pair is kept until a binary was checked.
-# The command is then asked the way a binary built before the option took it, which that binary answers as it did
-# then, rather than refusing the whole call as a usage error (exit 2). Only for commands whose options all take a
-# value, as every state command's do. Prints nothing and returns 0.
-orchestrator_cmd_listed_options() {
-    local command="$1 $2"
-    shift 2
-    orchestrator_cmd_args=()
-    while [ "$#" -gt 1 ]; do
-        [[ $'\n'"${ORCHESTRATOR_CMD_UNLISTED_OPTIONS}" == *$'\n'"${command} $1"$'\n'* ]] \
-            || orchestrator_cmd_args+=("$1" "$2")
-        shift 2
-    done
-    [ "$#" -eq 0 ] || orchestrator_cmd_args+=("$1")
 }

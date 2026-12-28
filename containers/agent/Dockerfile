@@ -27,12 +27,12 @@
 #   /etc/claude-code/hooks/                    - Claude Code hooks (enforce-git-policy, etc.) (baked into development-full image, read-only, not mounted)
 #   /home/developer/.claude/skills/            - Claude Code skills (symlinked from /opt/*)   (baked into development-full image, read-only, not mounted)
 #   /home/developer/.claude/agents/            - Claude Code agents (symlinked from /opt/credfeto-ai-skills)   (baked into development-full image, read-only, not mounted)
-#   /home/developer/.orchestrator         - oneshot state                (read/write, persists sessions)
+#   /home/developer/.orchestrator         - orchestrator state           (read/write, persists sessions)
 #
 # Required runtime environment variables (no default - must be set):
 #   CLAUDE_CODE_OAUTH_TOKEN - Anthropic OAuth token for claude
 #
-# Git identity environment variables (set by oneshot from ~/.config/orchestrator/.env):
+# Git identity environment variables (set by the orchestrator tool from ~/.config/orchestrator/.env):
 #   GIT_USER_NAME   - git user.name for commits (must be set together with GIT_USER_EMAIL)
 #   GIT_USER_EMAIL  - git user.email for commits (must be set together with GIT_USER_NAME)
 #   GIT_SIGNING_KEY - GPG key ID for commit signing; also enables commit.gpgsign=true
@@ -40,7 +40,7 @@
 # Inherited environment variables (have defaults from base images; can be overridden):
 #   GH_HOST             - GitHub API proxy hostname; override with "github.com" for
 #                         direct access bypassing the proxy (set by development-tools)
-#   GH_ENTERPRISE_TOKEN - placeholder token (set by development-tools); oneshot never
+#   GH_ENTERPRISE_TOKEN - placeholder token (set by development-tools); the tool never
 #                         passes the real token as a variable: see the token files below
 #
 # Root-only token files (podman secrets, mode 0400, read only by the token broker):
@@ -48,7 +48,7 @@
 #                               GH_HOST and as GH_TOKEN for github.com
 #   /run/secrets/kb-mcp-token - the kb MCP server token (optional)
 #
-# The container starts as root (oneshot passes --user 0:0): the entrypoint starts the
+# The container starts as root (the tool passes --user 0:0): the entrypoint starts the
 # root-owned token broker, unsets the token variables, then re-runs itself as developer
 # with setpriv. gh and the MCP header helpers get the tokens' use only through the
 # broker's socket, /run/token-broker/socket. Started as developer instead, the
@@ -122,7 +122,7 @@ RUN mkdir -p /workspace/repo /workspace/rules \
 # rather than left for a bind mount to auto-vivify: podman creates any missing parent
 # directory needed to establish a --volume mount point before the container's entrypoint ever
 # runs, and that auto-created parent is not guaranteed to be developer-owned. Without this,
-# lib/podman's --volume mount onto .../orchestrator/global could silently leave the sibling
+# the tool's --volume mount onto .../orchestrator/global could silently leave the sibling
 # .../orchestrator/local (created at runtime by entrypoint.sh's own `mkdir -p`, running as the
 # unprivileged developer user) unwritable, since it shares the same auto-vivified
 # .../.cache/orchestrator parent.

@@ -691,9 +691,10 @@ readonly SIGNS_OFF_DEF='def signs_off: any(split("\n")[]; (test("^ {0,3}>") | no
 # shellcheck disable=SC2016
 readonly HOLD_LABELS_DEF='def has_label_named($name): any(.labels[]; .name | ascii_downcase == $name); def is_blocked: has_label_named("blocked"); def is_on_hold: has_label_named("on hold") or has_label_named("on-hold");'
 # The plan-approval rule (#1772), the single source of truth for "has a human approved this plan"
-# in a repository with no Workflow board: issue plan-status --approval applies it, and lib/prompts
-# runs that rather than a check of its own. lib/github-status applies the same rule host-side with
-# the same four patterns (lib/globals; test/oneshot-approval.bats checks the copies are identical).
+# in a repository with no Workflow board: issue plan-status --approval applies it, and the
+# orchestrator tool's prompts run that rather than a check of their own. The tool applies the same
+# rule host-side with the same four patterns (PlanApprovalRule; test/status-mapping-parity.bats
+# checks them against the parity fixture).
 # It is the stricter of the two rules it replaced on every dimension, so it can only ever refuse
 # what either accepted, never accept what either refused:
 # - LOOSE_PLAN_HEADING_PATTERN: a comment matching it, in any case and anywhere in its body, is a

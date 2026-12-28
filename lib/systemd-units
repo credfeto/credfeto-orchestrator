@@ -14,9 +14,10 @@ ORCHESTRATOR_TIMER_INTERVAL="${ORCHESTRATOR_TIMER_INTERVAL:-30sec}"
 # so a single network hang anywhere in the unit - e.g. the self-update git fetch below - would
 # otherwise leave the service permanently "activating" and the timer would never fire again,
 # silently stopping the orchestrator until a human notices and manually intervenes (#1098). Set
-# comfortably above oneshot's own AGENT_TIMEOUT_MINUTES (default 90) plus the pre-check that can
-# run before the agent (PRECHECK_TIMEOUT_MINUTES, default 20, #1785), to leave margin for the
-# self-update and agent-startup steps. Override with ORCHESTRATOR_TIMEOUT_START_SEC.
+# comfortably above the tick's own AGENT_TIMEOUT_MINUTES (default 90, the tool's run tick) plus
+# the pre-check that can run before the agent (PRECHECK_TIMEOUT_MINUTES, default 20, #1785), to
+# leave margin for the self-update and agent-startup steps. Override with
+# ORCHESTRATOR_TIMEOUT_START_SEC.
 ORCHESTRATOR_TIMEOUT_START_SEC="${ORCHESTRATOR_TIMEOUT_START_SEC:-7800}"
 
 # Grace period for ExecStop (removing the agent container) before systemd SIGKILLs the unit on
@@ -39,8 +40,8 @@ ORCHESTRATOR_NOTIFY_TIMEOUT_START_SEC="${ORCHESTRATOR_NOTIFY_TIMEOUT_START_SEC:-
 # generous 10-per-15-minutes ceiling would have cut normal throughput roughly threefold); and a
 # rate-limited unit self-clears once the interval passes, so it never delivers the "stop until a
 # human looks at it" behaviour it appears to promise. Detection for #1361 is handled instead by
-# OnFailure= below (alerting) and by oneshot's own MAX_CONSECUTIVE_INFRA_FAILURES escalation
-# (per-item blocking), neither of which can slow the healthy path.
+# OnFailure= below (alerting) and by the tick's own MAX_CONSECUTIVE_INFRA_FAILURES escalation
+# (per-item blocking, in the tool's run tick), neither of which can slow the healthy path.
 
 # Mirrors setup-owner's helper of the same name: resolves a user's home directory via
 # getent passwd rather than assuming ~/.local always means the unit user's own $HOME (a service
@@ -129,10 +130,11 @@ Description=Credfeto Orchestrator for ${user}
 After=network-online.target
 Wants=network-online.target
 # Fire the failure-notifier unit whenever this one enters the failed state. This is the ONLY
-# alerting path that survives oneshot being too broken to report on itself: it runs as a
-# separate unit, so it works when oneshot dies before (or instead of) reaching its own
-# notify_discord_* calls. A stale podman name reservation after a host reboot made every
-# invocation fail at \`podman run\` for 19.5 hours with no alert whatsoever (#1361).
+# alerting path that survives the tick being too broken to report on itself: it runs as a
+# separate unit, so it works when the oneshot launcher or the tool's run tick dies before (or
+# instead of) reaching the tool's own Discord notices. A stale podman name reservation after a
+# host reboot made every invocation fail at \`podman run\` for 19.5 hours with no alert
+# whatsoever (#1361).
 OnFailure=${service_name}-failure.service
 
 [Service]
@@ -146,8 +148,9 @@ RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=yes
 # Delegate=cpu memory pids io grants this service ownership of its cgroup
 # subtree so the process can manage subtree_control and child cgroups.  For
-# Type=oneshot, systemd does NOT write subtree_control automatically; oneshot
-# moves itself to a leaf sub-cgroup then writes the controllers itself so
+# Type=oneshot, systemd does NOT write subtree_control automatically; the tool's
+# run tick (its start-up's cgroup leaf step) moves itself to a leaf sub-cgroup
+# then writes the controllers itself so
 # container sub-cgroups get pids.max, memory.max etc.  plain Delegate=yes
 # grants no specific controllers so the write would be rejected.
 Delegate=cpu memory pids io
@@ -160,9 +163,9 @@ Delegate=cpu memory pids io
 Environment=XDG_RUNTIME_DIR=/run/user/${owner_uid}
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${owner_uid}/bus
 Environment=SSH_AUTH_SOCK=${ssh_socket}
-# Declared explicitly, rather than relying on systemd's generic INVOCATION_ID, so oneshot's
-# self-update staleness check (#1298) has an unambiguous, unit-specific signal that the
-# ExecStartPre self-update below actually ran immediately before it - INVOCATION_ID is set for
+# Declared explicitly, rather than relying on systemd's generic INVOCATION_ID, so the tool's
+# stale-checkout check (run tick's start-up, #1298) has an unambiguous, unit-specific signal that
+# the ExecStartPre self-update below actually ran immediately before it - INVOCATION_ID is set for
 # ANY systemd unit's main process, including a manual shell that happens to be a descendant of an
 # unrelated systemd --user session, which would otherwise wrongly gate a manual/interactive run.
 Environment=ORCHESTRATOR_SELF_UPDATE_MANAGED=1
@@ -173,7 +176,7 @@ WorkingDirectory=${repo_dir}
 # root cause unconfirmed (ai/local/debugging.instructions.md). Placed as the very first
 # ExecStartPre, ahead of every other step below (including the REPO_DIR ownership-heal and
 # self-update steps), so a recurrence self-heals before anything else in the unit - including
-# oneshot's own podman invocation - can fail because of it. Same '+'/'-' prefix rationale,
+# the tick's own podman invocations - can fail because of it. Same '+'/'-' prefix rationale,
 # detect-before-write '\`find\`' idiom, repeated '-print -quit' (instead of \\( -o \\)) to dodge
 # systemd's own Exec-line escape handling, and avoidance of the Exec-line \`%U\` specifier as the
 # REPO_DIR heal below - see that heal's comment for why. Two differences from it: mkdir -p runs
@@ -209,7 +212,7 @@ ExecStartPre=+-/bin/sh -c '[ -z \"\$(/usr/bin/find \"${repo_dir}\" -not -user ${
 # Both self-update steps are '-'-prefixed (tolerate failure) and timeout-wrapped: a stalled or
 # unreachable git remote must not block the run, and a diverged/dirty checkout must not stop the
 # orchestrator from running with whatever was last successfully pulled (#1098). Genuine repo
-# corruption still surfaces via oneshot's own git error handling once it starts. The merge step
+# corruption still surfaces via the tick's own git error handling once it starts. The merge step
 # retries once, clearing any stale *.lock file anywhere under .git first, if the first attempt
 # fails - a lock left by a previous merge killed mid-write (e.g. by this same timeout) otherwise
 # wedges every subsequent merge identically, forever, since git never clears a stale lock on its
@@ -220,8 +223,9 @@ ExecStartPre=+-/bin/sh -c '[ -z \"\$(/usr/bin/find \"${repo_dir}\" -not -user ${
 # user, so an unconditional delete could remove a lock a DIFFERENT concurrently-running unit's
 # merge is still legitimately holding, not just one left by a killed process - the age gate is
 # what tells a genuinely stale lock (older than any merge this step could still be running) apart
-# from a sibling unit's merge being in flight right now (#1298 review). oneshot's own
-# git_commits_behind check (lib/git) is the backstop if even the retry does not converge.
+# from a sibling unit's merge being in flight right now (#1298 review). The tool's
+# stale-checkout check (git commits-behind, run tick's start-up) is the backstop if even the
+# retry does not converge.
 ExecStartPre=-/usr/bin/timeout 60 /usr/bin/git -C \"${repo_dir}\" fetch origin
 ExecStartPre=-/usr/bin/timeout 30 /bin/sh -c 'git -C \"${repo_dir}\" merge --ff-only origin/main || { find \"${repo_dir}\"/.git -name \"*.lock\" -mmin +1 -delete; git -C \"${repo_dir}\" merge --ff-only origin/main; }'
 # -f scopes this to the ssh-agent bound to THIS instance's own socket, not every ssh-agent
@@ -235,8 +239,9 @@ ExecStartPre=/usr/bin/ssh-agent -a ${ssh_socket}
 # the user that launched systemd (root), not the service User= home directory.
 ExecStartPre=-/usr/bin/pkill -u ${user} gpg-agent
 ExecStartPre=/usr/bin/gpgconf --launch gpg-agent
-# 0660 = owner + group only. The container gains the owner's primary GID via
-# --group-add in oneshot so the developer user can connect without world access.
+# 0660 = owner + group only. The agent container maps the owner's uid and gid onto
+# its developer user (--userns=keep-id:uid=1000,gid=1000 in the tool's container
+# arguments), so the developer user can connect without world access.
 # Use gpgconf to find the socket path dynamically: with loginctl enable-linger
 # the socket lives under XDG_RUNTIME_DIR, not ~/.gnupg.
 ExecStartPre=/bin/sh -c '/usr/bin/chmod 0660 \$(/usr/bin/gpgconf --list-dirs agent-extra-socket)'
@@ -246,14 +251,15 @@ ExecStart=${exec_start}
 # SIGKILLed mid---rm-teardown, which desynced podman's two layers and left the container NAME
 # reserved in containers/storage with no libpod record, wedging every subsequent run.
 #
-# The name MUST match lib/podman's own derivation, which is \"orchestrator-\${OWNER}\" where OWNER
-# is the GitHub owner of the repo being worked (lib/git's set_repo_context), NOT the host UNIX
-# user. Those two coincide only because setup-owner conventionally creates a Linux account named
-# after the owner and installs with a matching --owner; an install where they differ would remove
-# the wrong name and silently fail to prevent the very orphan this exists for. With --owner the
-# name is known exactly; without it OWNER varies per repo within a single run, so no single
-# literal is correct and the sweep below matches the prefix instead (safe here because rootless
-# podman storage is per-user and an unfiltered install is the only unit for that account).
+# The name MUST match the tool's own derivation (run tick's session and pre-check container runs),
+# which is \"orchestrator-\${OWNER}\" where OWNER is the GitHub owner of the repo being worked,
+# NOT the host UNIX user. Those two coincide only because setup-owner conventionally creates a
+# Linux account named after the owner and installs with a matching --owner; an install where they
+# differ would remove the wrong name and silently fail to prevent the very orphan this exists for.
+# With --owner the name is known exactly; without it OWNER varies per repo within a single run, so
+# no single literal is correct and the sweep below matches the prefix instead (safe here because
+# rootless podman storage is per-user and an unfiltered install is the only unit for that
+# account).
 #
 # NOTE this runs at the end of EVERY timer tick, not just at shutdown: a Type=oneshot unit
 # without RemainAfterExit transitions straight to deactivating, so ExecStop fires each cycle. It
@@ -264,7 +270,8 @@ ExecStart=${exec_start}
 # KillMode is deliberately left at the default (control-group): that SIGTERMs every process in
 # the cgroup, so podman/conmon receive it and can tear the container down cleanly. KillMode=mixed
 # would be actively worse here despite sounding gentler - it SIGTERMs only the main process and
-# SIGKILLs the rest, and oneshot installs no SIGTERM handler (its traps are EXIT-only), so podman
+# SIGKILLs the rest, and the tool's session handles SIGTERM only by removing the session's files and
+# the container's secrets (it does not pass the signal on to podman), so podman
 # would sit unsignalled until the stop timeout expired and then be SIGKILLed: precisely the
 # mid-teardown kill that created the #1361 orphan.
 #
