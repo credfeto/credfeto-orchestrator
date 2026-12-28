@@ -1,7 +1,7 @@
 namespace Credfeto.Orchestrator.Run;
 
 // An Issue that is no longer open (slice 127 of 128 of #252), as oneshot's Issue block took it: once per closed Issue
-// (the closed-takeover-checked marker), a pull request a human is still developing for it is tagged for investigation,
+// (the closed-takeover-checked marker), a pull request for it that someone else owns is tagged for investigation,
 // and the marker is written unless the check could not be told or the tagging landed nothing, so it is tried again
 // next tick. The Issue itself is always skipped as not open
 public sealed partial class IssuePath
@@ -24,25 +24,25 @@ public sealed partial class IssuePath
     {
         // find_human_taken_over_pr_for_issue: no login or no trusted logins is a check that could not be told
         string? trusted = request.Me.Length == 0 ? null : this.TrustedLoginsFor(entry);
-        string? human = null;
+        string? other = null;
         bool known =
             trusted is not null
-            && this.HumanPullRequest(request: request with { TrustedLogins = trusted }, number: out human);
+            && this.OthersPullRequest(request: request with { TrustedLogins = trusted }, number: out other);
 
-        if (known && human is not null)
+        if (known && other is not null)
         {
             string tagging =
                 Prefix(request)
-                + " is closed but human-driven PR #"
-                + human
-                + " is still open - tagging for investigation";
+                + " is closed but PR #"
+                + other
+                + ", which another user owns, is still open - tagging for investigation";
             this._tools.Info(tagging);
 
-            if (!this._tools.TagClosedIssuePullRequest(request: request, number: human))
+            if (!this._tools.TagClosedIssuePullRequest(request: request, number: other))
             {
                 string failed =
                     "Failed to tag PR #"
-                    + human
+                    + other
                     + " in "
                     + request.Repository
                     + " for closed Issue #"

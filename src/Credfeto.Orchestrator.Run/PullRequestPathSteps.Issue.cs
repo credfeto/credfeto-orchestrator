@@ -43,7 +43,7 @@ public sealed partial class PullRequestPathSteps
         return null;
     }
 
-    public IReadOnlyList<string>? OwnOpenPullRequests(PullRequestPathRequest request, ReadOnlyMemory<byte> login)
+    public string? OwnOpenPullRequest(PullRequestPathRequest request, ReadOnlyMemory<byte> login)
     {
         ChildOutput output = this.Tool(
             request: request,
@@ -63,20 +63,8 @@ public sealed partial class PullRequestPathSteps
         );
 
         return output is { Started: true, Status: 0 }
-            ? Encoding
-                .UTF8.GetString(CommandSubstitution.Text(output.Output.Span))
-                .Split('\n')
-                .Where(static line => line.Length > 0)
-                .ToArray()
+            ? Encoding.UTF8.GetString(CommandSubstitution.Text(output.Output.Span))
             : null;
-    }
-
-    public bool? HasBotAuthoredCommit(PullRequestPathRequest request, ReadOnlyMemory<byte> login, string number)
-    {
-        return this._issueTools.HasBotAuthoredCommit(
-            request: IssueRequest(request: request, login: login),
-            number: number
-        );
     }
 
     public byte[]? FetchIssue(PullRequestPathRequest request)
@@ -280,7 +268,6 @@ public sealed partial class PullRequestPathSteps
             TrustedUsers: string.Empty,
             McpEndpoint: Text(request.McpUrl),
             Creator: Text(request.Creator),
-            GitEmail: Text(request.Email),
             FetchAttempts: Number(request.FetchAttempts),
             FetchDelaySeconds: Number(request.FetchDelay),
             IssueJson: string.Empty

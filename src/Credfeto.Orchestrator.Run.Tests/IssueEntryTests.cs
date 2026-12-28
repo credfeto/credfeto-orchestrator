@@ -58,14 +58,14 @@ public sealed class IssueEntryTests : TestBase
                 "closed-takeover-checked?",
                 "trusted-logins",
                 "standoff-candidates",
-                "commits 12",
+                "owner 12",
                 "tag 12",
                 "touch closed-takeover-checked",
             ],
             actual: this._tools.Calls
         );
         Assert.Equal(
-            expected: "info: Issue #7 in acme/r1 is closed but human-driven PR #12 is still open - tagging for investigation",
+            expected: "info: Issue #7 in acme/r1 is closed but PR #12, which another user owns, is still open - tagging for investigation",
             actual: this._tools.Lines[0]
         );
     }
@@ -78,7 +78,7 @@ public sealed class IssueEntryTests : TestBase
             new() { Candidates = null },
             new() { Logins = null },
             new() { Candidates = "12", Tags = false },
-            new() { Candidates = "12", BotPullRequests = null },
+            new() { Candidates = "12", BotOwned = null },
         ];
 
         foreach (FakeIssuePathTools tools in cases)

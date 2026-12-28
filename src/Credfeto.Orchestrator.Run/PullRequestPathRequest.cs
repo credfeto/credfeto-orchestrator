@@ -7,7 +7,7 @@ namespace Credfeto.Orchestrator.Run;
 
 // What oneshot sends for a pull request's path (slice 127 of 128 of #252, PullRequestPath), every value as bash had it,
 // each NUL-ended, in this order: the mode (direct for a pull request from the work queue, pivot for an Issue whose
-// repository has an open pull request the bot is driving), the item's number (the pull request's, or the Issue's on
+// repository has an open pull request the bot owns), the item's number (the pull request's, or the Issue's on
 // the pivot), main's item_repo, REPO_FULL, OWNER, SESSION_BASE_DIR, ORCHESTRATOR_STATE_DIR, ORCHESTRATOR_CMD,
 // ORCHESTRATOR_CFWF_MCP_URL, _GH_ME (empty for none), main's item_priority, GH_ITEM_FETCH_RETRY_ATTEMPTS and
 // GH_ITEM_FETCH_RETRY_DELAY_SECS, GH_USER_RETRY_ATTEMPTS and GH_USER_RETRY_DELAY_SECS, FINGERPRINT_SCHEMA_VERSION,
@@ -20,14 +20,14 @@ namespace Credfeto.Orchestrator.Run;
 // count and its name and id pairs the same way), the repository's cached auto-merge setting, MAX_SIMPLIFY_ITERATIONS,
 // MAX_CODE_REVIEW_ITERATIONS, MAX_SECURITY_REVIEW_ITERATIONS, MAX_COVERAGE_ITERATIONS, REPO_WORK_DIR,
 // WHITELISTED_USERS, TRUSTED_APPS, PR_CREATOR_LOGIN, GH_COLLABORATORS_RETRY_ATTEMPTS and
-// GH_COLLABORATORS_RETRY_DELAY_SECS, GIT_USER_EMAIL, the trusted logins cached for the repository
+// GH_COLLABORATORS_RETRY_DELAY_SECS, the trusted logins cached for the repository
 // (_TRUSTED_LOGINS_JSON, empty for none) and, for the pivot, whether the Issue's plan is approved on the board (true or
 // false, as issue_plan_approved prints it)
 [DebuggerDisplay("Number={NumberText} Pivot={Pivot}")]
 public sealed class PullRequestPathRequest
 {
     // How many NUL-ended values oneshot sends
-    public const int FieldCount = 49;
+    public const int FieldCount = 48;
 
     private const string DIRECT = "direct";
 
@@ -135,11 +135,9 @@ public sealed class PullRequestPathRequest
 
     public ReadOnlyMemory<byte> CollaboratorDelay => this._values[45];
 
-    public ReadOnlyMemory<byte> Email => this._values[46];
+    public ReadOnlyMemory<byte> CachedTrustedLogins => this._values[46];
 
-    public ReadOnlyMemory<byte> CachedTrustedLogins => this._values[47];
-
-    public bool PlanApproved => this._values[48].AsSpan().SequenceEqual("true"u8);
+    public bool PlanApproved => this._values[47].AsSpan().SequenceEqual("true"u8);
 
     // The request in the values oneshot sent, or null when there are not exactly FieldCount, the mode is not one, the
     // number is not one or the plan answer is neither true nor false
@@ -153,7 +151,7 @@ public sealed class PullRequestPathRequest
         string mode = Encoding.ASCII.GetString(fields[0]);
         bool pivot = StringComparer.Ordinal.Equals(x: mode, y: PIVOT);
         bool known = pivot || StringComparer.Ordinal.Equals(x: mode, y: DIRECT);
-        bool planAnswer = fields[48].AsSpan().SequenceEqual("true"u8) || fields[48].AsSpan().SequenceEqual("false"u8);
+        bool planAnswer = fields[47].AsSpan().SequenceEqual("true"u8) || fields[47].AsSpan().SequenceEqual("false"u8);
 
         return known && planAnswer ? new(values: fields, pivot: pivot) : null;
     }

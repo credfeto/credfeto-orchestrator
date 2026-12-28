@@ -41,9 +41,8 @@ internal sealed class FakePullRequestPathSteps : IPullRequestPathSteps
 
     public bool? IssueChangedAnswer { get; private set; }
 
-    public IReadOnlyList<string>? Candidates { get; set; } = ["7"];
-
-    public Dictionary<string, bool?> Authored { get; } = new(StringComparer.Ordinal) { ["7"] = true };
+    // What github own-open-prs printed: the newest open pull request the bot owns, empty for none, null for a failure
+    public string? OwnPullRequest { get; set; } = "7";
 
     public byte[]? IssueJson { get; set; } = "{\"state\":\"OPEN\"}"u8.ToArray();
 
@@ -168,18 +167,11 @@ internal sealed class FakePullRequestPathSteps : IPullRequestPathSteps
         );
     }
 
-    public IReadOnlyList<string>? OwnOpenPullRequests(PullRequestPathRequest request, ReadOnlyMemory<byte> login)
+    public string? OwnOpenPullRequest(PullRequestPathRequest request, ReadOnlyMemory<byte> login)
     {
         this.Taken.Add("own-open-prs as " + Encoding.UTF8.GetString(login.Span));
 
-        return this.Candidates;
-    }
-
-    public bool? HasBotAuthoredCommit(PullRequestPathRequest request, ReadOnlyMemory<byte> login, string number)
-    {
-        this.Taken.Add("commits " + number);
-
-        return this.Authored.TryGetValue(key: number, value: out bool? authored) ? authored : false;
+        return this.OwnPullRequest;
     }
 
     public byte[]? FetchIssue(PullRequestPathRequest request)

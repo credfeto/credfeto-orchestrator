@@ -5,7 +5,7 @@ namespace Credfeto.Orchestrator.Run;
 
 // A pull request's path through oneshot's main (slice 127 of 128 of #252), as main's lines took it before the Work
 // block, on one code path for both ways in: a pull request from the work queue (direct) from its read to the Work
-// block, and an Issue whose repository has an open pull request the bot is driving (pivot, PullRequestPath.Pivot): the
+// block, and an Issue whose repository has an open pull request the bot owns (pivot, PullRequestPath.Pivot): the
 // Issue's checks, then the same pull-request path less the stand-off check, its unchanged branch also asking whether
 // the Issue changed. The read, the Blocked step and side with the Discord notice, the stand-off check (or the trusted
 // logins alone) and the rest of the path; each step's lines are printed as main printed them, and its verdict becomes
@@ -201,8 +201,8 @@ public sealed partial class PullRequestPath
             : this.Unusable(request: request, item: item, step: "Discord blocked notice");
     }
 
-    // The stand-off check of the direct path: a pull request a human drives or another user is assigned stands off,
-    // one whose authorship cannot be told is skipped and its repository serialised, any other goes on to the rest
+    // The stand-off check of the direct path: a pull request assigned to another user and not to the bot stands off
+    // (#1745), one whose owner cannot be told is skipped and its repository serialised, any other goes on to the rest
     private PullRequestPathDecision StandOff(
         PullRequestPathRequest request,
         PullRequestOpenRead read,
@@ -219,8 +219,6 @@ public sealed partial class PullRequestPath
                 return this.Rest(request: request, read: read, login: login, item: item, issueChanged: null);
             case PullRequestStandOff.NoTrustedLogins:
                 return item with { Counter = ErrorCounter, Serialise = true };
-            case PullRequestStandOff.HumanDriven:
-                return this.StoodOff(request: request, item: item, why: "being developed by a human");
             case PullRequestStandOff.Assigned:
                 return this.StoodOff(request: request, item: item, why: "assigned to another user");
             case PullRequestStandOff.AuthorshipUnknown:
@@ -244,9 +242,9 @@ public sealed partial class PullRequestPath
 
     private PullRequestPathDecision AuthorshipUnknown(PullRequestPathRequest request, PullRequestPathDecision item)
     {
-        this._steps.Warn("Failed to determine commit authorship for " + Prefix(request) + SKIPPING);
+        this._steps.Warn("Failed to determine who owns " + Prefix(request) + SKIPPING);
 
-        return Error(item: item, status: "failed to determine commit authorship" + SKIPPING) with
+        return Error(item: item, status: "failed to determine who owns the PR" + SKIPPING) with
         {
             Serialise = true,
         };

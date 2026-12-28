@@ -3,8 +3,8 @@ using System.Collections.Generic;
 
 namespace Credfeto.Orchestrator.Run;
 
-// oneshot's pivot (slice 127 of 128 of #252): for an Issue, the open pull request the bot is driving in its repository
-// (created by the bot and holding a commit it authored; a Blocked one counts, so the Issue stands off for it), the
+// oneshot's pivot (slice 127 of 128 of #252): for an Issue, the open pull request the bot owns in its repository (the
+// newest the bot owns by its assignees, #1745; a Blocked one counts, so the Issue stands off for it), the
 // Issue's fetch, fields and state (a closed Issue tags the pull request for investigation once), its Blocked step and
 // re-arm, then the pull request's path less the stand-off check, whose unchanged branch also compares the Issue's
 // fingerprint: a changed Issue goes on to the Work block
@@ -46,49 +46,18 @@ public sealed partial class PullRequestPath
         return this.PivotIssue(request: request, login: login, pullRequest: pullRequest, item: item);
     }
 
-    // find_open_nonblocked_pr_for_repo with Blocked candidates included: the first the bot authored a commit on, null
-    // for none, and whether the lookup failed (the list, or a candidate's commits when none was found)
+    // find_open_nonblocked_pr_for_repo with Blocked candidates included: the newest open pull request the bot owns by
+    // its assignees (#1745), null for none, and whether the lookup failed
     private (string? PullRequest, bool Failed) BotPullRequest(PullRequestPathRequest request, byte[] login)
     {
-        IReadOnlyList<string>? candidates = this._steps.OwnOpenPullRequests(request: request, login: login);
+        string? pullRequest = this._steps.OwnOpenPullRequest(request: request, login: login);
 
-        if (candidates is null)
+        if (pullRequest is null)
         {
             return (null, true);
         }
 
-        bool scanError = false;
-        string repository = Text(request.Repository);
-
-        foreach (string candidate in candidates)
-        {
-            bool? authored = this._steps.HasBotAuthoredCommit(request: request, login: login, number: candidate);
-
-            if (authored == true)
-            {
-                return (candidate, false);
-            }
-
-            if (authored is null)
-            {
-                this._steps.Warn(
-                    "Failed to fetch commits for PR #" + candidate + " in " + repository + " - continuing scan"
-                );
-                scanError = true;
-
-                continue;
-            }
-
-            this._steps.Warn(
-                "PR #"
-                    + candidate
-                    + " in "
-                    + repository
-                    + ": created by the bot but has no bot-authored commits - treating as human-driven"
-            );
-        }
-
-        return (null, scanError);
+        return (pullRequest.Length == 0 ? null : pullRequest, false);
     }
 
     private PullRequestPathDecision OpenPullRequestsFailed(PullRequestPathRequest request, PullRequestPathDecision item)

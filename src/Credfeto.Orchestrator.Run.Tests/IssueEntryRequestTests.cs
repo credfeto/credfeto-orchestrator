@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// What oneshot sends run issue-path (slice 127 of 128 of #252): 28 NUL-ended values, numbers plain digits and the
+// What oneshot sends run issue-path (slice 127 of 128 of #252): 27 NUL-ended values, numbers plain digits and the
 // listing flag 1 or 0, then as many option names and ids as the last of them counts
 public sealed class IssueEntryRequestTests : TestBase
 {
@@ -25,7 +25,6 @@ public sealed class IssueEntryRequestTests : TestBase
         "bot",
         "https://mcp.example/mcp",
         "creator-bot",
-        "bot@example.com",
         "5",
         "2",
         "acme",
@@ -80,7 +79,7 @@ public sealed class IssueEntryRequestTests : TestBase
     public void NoProjectIdIsNoBoard()
     {
         string[] values = [.. Values];
-        values[23] = string.Empty;
+        values[22] = string.Empty;
 
         IssueEntryRequest? request = IssueEntryRequest.Read(Fields(values));
 
@@ -91,7 +90,7 @@ public sealed class IssueEntryRequestTests : TestBase
     [Fact]
     public void AFlagOrNumberThatIsNotOneOrOptionsNotMatchingTheirCountIsNoRequest()
     {
-        (int Index, string Value)[] bad = [(7, "-1"), (8, "x"), (9, ""), (14, "1234567890"), (24, "true"), (27, "3")];
+        (int Index, string Value)[] bad = [(7, "-1"), (8, "x"), (9, ""), (13, "1234567890"), (23, "true"), (26, "3")];
 
         foreach ((int index, string value) in bad)
         {

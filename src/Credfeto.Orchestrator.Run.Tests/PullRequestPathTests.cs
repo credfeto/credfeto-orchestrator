@@ -132,12 +132,11 @@ public sealed class PullRequestPathTests : TestBase
     }
 
     [Theory]
-    [InlineData(PullRequestStandOff.HumanDriven, "human-driven", "being developed by a human - standing off", false)]
     [InlineData(PullRequestStandOff.Assigned, "human-driven", "assigned to another user - standing off", false)]
     [InlineData(
         PullRequestStandOff.AuthorshipUnknown,
         "error",
-        "failed to determine commit authorship - skipping this item for now",
+        "failed to determine who owns the PR - skipping this item for now",
         true
     )]
     [InlineData(PullRequestStandOff.NoTrustedLogins, "error", "", true)]
@@ -172,17 +171,17 @@ public sealed class PullRequestPathTests : TestBase
     }
 
     [Fact]
-    public static void ALoginThatCannotBeResolvedIsAuthorshipUnknown()
+    public static void ALoginThatCannotBeResolvedIsAnUnknownOwner()
     {
         FakePullRequestPathSteps steps = new() { Login = null };
 
         PullRequestPathDecision decision = new PullRequestPath(steps).Decide(PullRequestPaths.Request(login: ""));
 
         Assert.Equal(
-            expected: "failed to determine commit authorship - skipping this item for now",
+            expected: "failed to determine who owns the PR - skipping this item for now",
             actual: decision.Status
         );
-        Assert.True(condition: decision.Serialise, userMessage: "authorship unknown serialises the repository");
+        Assert.True(condition: decision.Serialise, userMessage: "an unknown owner serialises the repository");
         Assert.Equal(expected: "read 5 as |blocked 5|login", actual: Taken(steps));
     }
 

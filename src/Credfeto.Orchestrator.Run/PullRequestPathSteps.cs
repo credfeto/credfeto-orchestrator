@@ -177,7 +177,6 @@ public sealed partial class PullRequestPathSteps : IPullRequestPathSteps
             Attempts: request.CollaboratorAttempts,
             Delay: request.CollaboratorDelay,
             Login: login,
-            Email: request.Email,
             Path: this.Variable("PATH"),
             Home: this.Variable("HOME"),
             Environment: this._environment

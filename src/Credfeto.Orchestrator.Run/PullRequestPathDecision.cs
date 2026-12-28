@@ -7,7 +7,7 @@ namespace Credfeto.Orchestrator.Run;
 // PullRequestPath's verdict for an item (slice 127 of 128 of #252): work (on to oneshot's Work block), skip (with the
 // counter oneshot adds one to, empty for none, and the status-log entry it records for that item type and number, none
 // when the status is empty), died (with the reason oneshot's die message names) or no-pr (the pivot found no pull
-// request the bot is driving: oneshot goes on with the Issue). Serialise says the repository is marked as having active
+// request the bot owns: oneshot goes on with the Issue). Serialise says the repository is marked as having active
 // work; Notice is the item type of a Discord blocked notice oneshot sends after the answer (an Issue's), empty for
 // none; Login is the GitHub login the path resolved and TrustedLogins the trusted logins it read, empty for none;
 // OpenPullRequest and IssueJson are the pivot's pull request and Issue; PullRequestJson and Fields the pull request's

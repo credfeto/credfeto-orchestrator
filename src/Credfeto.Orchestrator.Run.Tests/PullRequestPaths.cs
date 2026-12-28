@@ -54,7 +54,6 @@ internal static class PullRequestPaths
         "prpixie",
         "3",
         "0",
-        "bot@example.com",
         "",
         "false",
     ];

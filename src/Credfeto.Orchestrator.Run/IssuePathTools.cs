@@ -359,6 +359,20 @@ public sealed partial class IssuePathTools : IIssuePathTools
         return null;
     }
 
+    // sleep <seconds>, as fetch_issue_json slept between tries: the command, not a delay of the tool's own
+    private static void Pause(int seconds)
+    {
+        byte[]? sleep = seconds > 0 ? FindOnPath("sleep") : null;
+
+        if (sleep is not null)
+        {
+            string delay = seconds.ToString(CultureInfo.InvariantCulture);
+            IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words("sleep", delay);
+            IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
+            _ = ChildProcess.RunAsIs(path: sleep, arguments: arguments, environment: environment, blockedSignals: 0);
+        }
+    }
+
     private static int? Count(string text)
     {
         return int.TryParse(

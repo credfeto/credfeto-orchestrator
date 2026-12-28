@@ -21,7 +21,7 @@ public sealed class PullRequestPathPivotTests : TestBase
         Assert.Equal(expected: "PullRequest", actual: decision.LogType);
         Assert.True(condition: decision.Serialise, userMessage: "the pivot's pull request is active work");
         Assert.Equal(
-            expected: "own-open-prs as bot|commits 7|issue 42|issue-fields|issue-blocked false|read 7 as bot|blocked 7"
+            expected: "own-open-prs as bot|issue 42|issue-fields|issue-blocked false|read 7 as bot|blocked 7"
                 + "|logins|rest 7 as bot",
             actual: Taken(steps)
         );
@@ -34,9 +34,9 @@ public sealed class PullRequestPathPivotTests : TestBase
     }
 
     [Fact]
-    public static void NoPullRequestTheBotDrivesIsNoPivot()
+    public static void NoPullRequestTheBotOwnsIsNoPivot()
     {
-        FakePullRequestPathSteps steps = new() { Candidates = [] };
+        FakePullRequestPathSteps steps = new() { OwnPullRequest = string.Empty };
 
         PullRequestPathDecision decision = Decide(steps);
 
@@ -44,30 +44,48 @@ public sealed class PullRequestPathPivotTests : TestBase
         Assert.Equal(expected: "own-open-prs as bot", actual: Taken(steps));
     }
 
+    // Who owns the pull request is the tool's own-open-prs answer alone (#1745): it is pivoted to whoever opened it or
+    // committed to it, with no commit read and no warning
     [Fact]
-    public static void ACandidateWithoutABotCommitIsPassedWithAWarning()
+    public static void ThePullRequestTheToolSaysTheBotOwnsIsPivotedToWithNoFurtherRead()
     {
-        FakePullRequestPathSteps steps = new() { Candidates = ["6", "7"] };
-        steps.Authored["6"] = false;
+        FakePullRequestPathSteps steps = new() { OwnPullRequest = "6" };
 
         PullRequestPathDecision decision = Decide(steps);
 
-        Assert.Equal(expected: "7", actual: decision.OpenPullRequest);
+        Assert.Equal(expected: "6", actual: decision.OpenPullRequest);
+        Assert.StartsWith(
+            expectedStartString: "own-open-prs as bot|issue 42|",
+            actualString: Taken(steps),
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(steps.Lines, static line => line.StartsWith(value: "! ", StringComparison.Ordinal));
+    }
+
+    // The tool prints one number; anything else, two lines included, is skipped as oneshot's number check skips it
+    [Theory]
+    [InlineData("6\n7")]
+    [InlineData("x")]
+    public static void AnAnswerThatIsNotOneNumberIsSkipped(string answer)
+    {
+        FakePullRequestPathSteps steps = new() { OwnPullRequest = answer };
+
+        PullRequestPathDecision decision = Decide(steps);
+
+        Assert.Equal(expected: "error", actual: decision.Counter);
+        Assert.Equal(expected: "non-numeric open PR number from GitHub - skipping this item", actual: decision.Status);
         Assert.Contains(
-            expected: "! PR #6 in acme/r1: created by the bot but has no bot-authored commits"
-                + " - treating as human-driven",
+            expected: "! Non-numeric open PR number from GitHub: " + answer + " - skipping this item",
             collection: steps.Lines,
             comparer: StringComparer.Ordinal
         );
+        Assert.Equal(expected: "own-open-prs as bot", actual: Taken(steps));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public static void ALookupThatCannotTellSkipsTheIssueUnserialised(bool listFails)
+    [Fact]
+    public static void ALookupThatCannotTellSkipsTheIssueUnserialised()
     {
-        FakePullRequestPathSteps steps = new() { Candidates = listFails ? null : ["6"] };
-        steps.Authored["6"] = null;
+        FakePullRequestPathSteps steps = new() { OwnPullRequest = null };
 
         PullRequestPathDecision decision = Decide(steps);
 
@@ -147,8 +165,7 @@ public sealed class PullRequestPathPivotTests : TestBase
 
         Assert.Equal(expected: "not-open", actual: decision.Counter);
         Assert.Equal(expected: "no longer open - tagging linked PR #7 for investigation", actual: decision.Status);
-        string expected =
-            "own-open-prs as bot|commits 7|issue 42|issue-fields" + (writes.Length > 0 ? "|" + writes : "");
+        string expected = "own-open-prs as bot|issue 42|issue-fields" + (writes.Length > 0 ? "|" + writes : "");
         Assert.Equal(expected: expected, actual: Taken(steps));
     }
 

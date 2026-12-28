@@ -48,11 +48,9 @@ public interface IPullRequestPathSteps
         Func<bool>? issueChanged
     );
 
-    // The pivot's lookup (list_bot_created_open_prs): the open pull requests the bot created, null when the read failed
-    IReadOnlyList<string>? OwnOpenPullRequests(PullRequestPathRequest request, ReadOnlyMemory<byte> login);
-
-    // pr_has_bot_authored_commit: true, false, or null when the commits could not be read
-    bool? HasBotAuthoredCommit(PullRequestPathRequest request, ReadOnlyMemory<byte> login, string number);
+    // The pivot's lookup (find_open_nonblocked_pr_for_repo, github own-open-prs): the newest open pull request the bot
+    // owns by its assignees (#1745), as $(...) gives what the tool printed (empty for none), null when the read failed
+    string? OwnOpenPullRequest(PullRequestPathRequest request, ReadOnlyMemory<byte> login);
 
     // fetch_issue_json: the Issue's JSON, null when every attempt failed
     byte[]? FetchIssue(PullRequestPathRequest request);

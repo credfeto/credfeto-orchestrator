@@ -22,7 +22,6 @@ public sealed class PullRequestPathRequestTests : TestBase
         Assert.Equal(expected: "5", actual: request.NumberText);
         Assert.Equal(expected: "acme", actual: Text(request.Owner));
         Assert.Equal(expected: "bot", actual: Text(request.Login));
-        Assert.Equal(expected: "bot@example.com", actual: Text(request.Email));
         Assert.Equal(expected: "prpixie", actual: Text(request.Creator));
         Assert.False(condition: request.PlanApproved, userMessage: "false");
         Assert.True(condition: PullRequestPaths.Request(mode: "pivot").Pivot, userMessage: "pivot");
@@ -33,7 +32,7 @@ public sealed class PullRequestPathRequestTests : TestBase
     [InlineData(1, "")]
     [InlineData(1, "5x")]
     [InlineData(1, "1234567890")]
-    [InlineData(48, "maybe")]
+    [InlineData(47, "maybe")]
     public static void AValueThatIsNotOneRefusesTheRequest(int at, string value)
     {
         List<byte[]> values = PullRequestPaths.Values();
@@ -43,8 +42,8 @@ public sealed class PullRequestPathRequestTests : TestBase
     }
 
     [Theory]
-    [InlineData(48)]
-    [InlineData(50)]
+    [InlineData(47)]
+    [InlineData(49)]
     public static void TheWrongCountRefusesTheRequest(int count)
     {
         List<byte[]> values = PullRequestPaths.Values();
@@ -120,7 +119,7 @@ public sealed class PullRequestPathRequestTests : TestBase
         Assert.Equal(expected: RunCommandRunner.Usage, actual: status);
         Assert.False(condition: File.Exists(answer), userMessage: "no answer is written");
         Assert.Equal(
-            expected: "run: pr-path: expected 49 NUL-ended values on stdin" + Environment.NewLine,
+            expected: "run: pr-path: expected 48 NUL-ended values on stdin" + Environment.NewLine,
             actual: error.ToString()
         );
     }

@@ -31,7 +31,7 @@ public sealed record IssueEntryRequest(
 )
 {
     // How many NUL-ended values oneshot sends before the options: then the option count and a name and an id each
-    public const int FieldCount = 28;
+    public const int FieldCount = 27;
 
     // The request in the values oneshot sent, or null when a number or a flag is not one, or the options do not match
     // their count
@@ -47,35 +47,35 @@ public sealed record IssueEntryRequest(
             ReadNumber(fields[7]),
             ReadNumber(fields[8]),
             ReadNumber(fields[9]),
+            ReadNumber(fields[13]),
             ReadNumber(fields[14]),
-            ReadNumber(fields[15]),
+            ReadNumber(fields[18]),
             ReadNumber(fields[19]),
-            ReadNumber(fields[20]),
-            ReadNumber(fields[27]),
+            ReadNumber(fields[26]),
         ];
 
         return
             numbers is [{ } schema, { } maxIdle, { } maxTotal, { } attempts, { } delay, { } tries, { } wait, { } count]
             && fields.Count == FieldCount + 2 * count
-            && ReadFlag(fields[24]) is { } fetched
+            && ReadFlag(fields[23]) is { } fetched
             ? new(
                 Path: ReadPath(
                     fields: fields,
                     limits: (schema, maxIdle, maxTotal),
                     fetch: (attempts, delay),
-                    board: Text(fields[23]).Length > 0
+                    board: Text(fields[22]).Length > 0
                 ),
-                Owner: Text(fields[16]),
-                Whitelist: Text(fields[17]),
-                TrustedApps: Text(fields[18]),
+                Owner: Text(fields[15]),
+                Whitelist: Text(fields[16]),
+                TrustedApps: Text(fields[17]),
                 CollaboratorAttempts: tries,
                 CollaboratorDelaySeconds: wait,
-                CachedTrustedLogins: Text(fields[21]),
-                TrustedAppsJson: Text(fields[22]),
-                ProjectId: Text(fields[23]),
+                CachedTrustedLogins: Text(fields[20]),
+                TrustedAppsJson: Text(fields[21]),
+                ProjectId: Text(fields[22]),
                 ListingFetched: fetched,
-                CachedOptionId: Text(fields[25]),
-                CachedPresence: Text(fields[26]),
+                CachedOptionId: Text(fields[24]),
+                CachedPresence: Text(fields[25]),
                 Options: ReadOptions(fields: fields, count: count)
             )
             : null;
@@ -107,7 +107,6 @@ public sealed record IssueEntryRequest(
             TrustedUsers: string.Empty,
             McpEndpoint: Text(fields[11]),
             Creator: Text(fields[12]),
-            GitEmail: Text(fields[13]),
             FetchAttempts: fetch.Attempts,
             FetchDelaySeconds: fetch.Delay,
             IssueJson: string.Empty
