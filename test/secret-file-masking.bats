@@ -145,14 +145,6 @@ has_mask() {
     [[ "${output}" == *"lists no pattern"* ]]
 }
 
-@test "invoke_claude masks a secret file in the repository when it starts the container" {
-    local args_log="${TEST_TMP}/podman_args"
-    stub_podman_run_logging_args "${args_log}"
-    printf 'TOKEN=x\n' > "${REPO_WORK_DIR}/.env"
-    invoke_claude "test prompt" "Issue" "42" "# mock CLAUDE.md" 2>/dev/null
-    grep -qx "/dev/null:${CONTAINER_REPO_PATH}/.env:ro" "${args_log}"
-}
-
 # Turns REPO_WORK_DIR into a real git repository with a placeholder .database
 # and cfg/.env tracked, an untracked .env and app.env, an ignored .env.local,
 # and a tracked and an untracked .env.example; points SECRET_FILES_DIR at a

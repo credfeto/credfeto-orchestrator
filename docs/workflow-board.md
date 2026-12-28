@@ -87,10 +87,11 @@ visible decision a human has to make - everything downstream of it is automatic.
   decides to do - see [fingerprinting.md](fingerprinting.md) for the bug that happened when this
   fact was invisible to the fingerprint that gates re-checking an Issue at all.
   A related but distinct read is "is the card currently at or past Approved, regardless of which
-  later column it has since moved on to" (`issue_plan_approved_or_later` - ordinal, not
-  exact-match; a present-moment snapshot, not a history check, so a card dragged backward again
-  reads false; see its header comment in `lib/workflow-board` for the full rationale and its call
-  sites). Only
+  later column it has since moved on to" (ordinal, not exact-match; a present-moment snapshot,
+  not a history check, so a card dragged backward again reads false), which the tool's
+  `run issue-path` reads for an Issue with no bot-driven pull request (`IssueBoardRead`). Either
+  read that cannot be told skips the Issue for the tick rather than taking it as not approved.
+  Only
   `issue_plan_approved`'s exact-match result feeds the fingerprint (#1321).
 - **Writes**: the card's status, at specific well-defined points - e.g. "Not Started" the first
   time an Issue is ever touched, a PR's card mirrored forward from its linked issue on every
@@ -109,7 +110,7 @@ over driving the board through a fixed sequence of phases (see `PullRequestClaud
 
 1. **Setup / rebase** - check out the branch and rebase if the PR has fallen behind `main`.
    Labels from the linked issue are synced by the orchestrator itself before every PR session
-   (`sync_pr_labels_from_linked_issues` in `lib/github`), never by the agent.
+   (the .NET tool's `run work-prepare`, since slice 127 of 128 of #252), never by the agent.
 2. **Wait for CI** - if a required check is still running, do nothing this tick; just wait.
 3. **Fix outstanding work** - a failed check, an unaddressed review comment, or linked-issue
    feedback. Fix it, commit, push, stop; CI reruns and the next tick continues.
@@ -172,8 +173,8 @@ so an already-stuck PR self-heals without a human having to intervene:
   if the issue-phase session that created the PR died before writing "Development" onto the
   issue's own card too.
 - **No linked issue**: PRs with no closing-issue reference at all (dependency-update PRs) keep
-  the old first-touch-only "Not Started" initialisation, since `build_pr_claude_md`'s
-  dependency-PR branch never reads board status in the first place.
+  the old first-touch-only "Not Started" initialisation, since the dependency-PR prompt (built
+  by the .NET tool) never reads board status in the first place.
 
 ## What happens if the "Workflow" project doesn't exist yet for a repo
 

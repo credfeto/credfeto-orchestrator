@@ -105,10 +105,47 @@ public sealed class PullRequestStandOff
     // The check for the pull request whose JSON the run's read held as main's pr_json
     public byte[] Take(PullRequestStandOffRequest request, ReadOnlyMemory<byte> json, int child)
     {
+        return this.Take(request: request, json: json, child: child, cached: default);
+    }
+
+    // As Take, with the trusted logins get_trusted_logins cached for the repository this tick (_TRUSTED_LOGINS_JSON,
+    // slice 127 of 128 of #252), which it then prints instead of reading them again; empty for none
+    public byte[] Take(
+        PullRequestStandOffRequest request,
+        ReadOnlyMemory<byte> json,
+        int child,
+        ReadOnlyMemory<byte> cached
+    )
+    {
         this.LeftNone = null;
         Plan? plan = this.Prepare(request: request, child: child);
 
-        return plan is null ? RefusedAnswer : this.Run(request: request, plan: plan, json: json);
+        return plan is null ? RefusedAnswer : this.Run(request: request, plan: plan, json: json, cached: cached);
+    }
+
+    // require_trusted_logins alone, as oneshot's pivot runs it (slice 127 of 128 of #252): the logins (the cached ones
+    // when there are any), null after its warning when they could not be read, and whether the run refused
+    public (byte[]? Logins, bool Refused) TrustedLoginsOnly(
+        PullRequestStandOffRequest request,
+        int child,
+        ReadOnlyMemory<byte> cached
+    )
+    {
+        Plan? plan = this.Prepare(request: request, child: child);
+
+        if (plan is null)
+        {
+            return (null, true);
+        }
+
+        (byte[]? logins, bool refused) = this.Logins(request: request, plan: plan, cached: cached);
+
+        if (logins is null && !refused)
+        {
+            this.WarnNoLogins(request);
+        }
+
+        return (logins, refused);
     }
 
     // The commands the check runs, found as bash finds them, or null when bash's check could differ
@@ -152,9 +189,14 @@ public sealed class PullRequestStandOff
         return command is null || jq is null ? null : new(Command: command, Jq: jq);
     }
 
-    private byte[] Run(PullRequestStandOffRequest request, Plan plan, ReadOnlyMemory<byte> json)
+    private byte[] Run(
+        PullRequestStandOffRequest request,
+        Plan plan,
+        ReadOnlyMemory<byte> json,
+        ReadOnlyMemory<byte> cached
+    )
     {
-        (byte[]? logins, bool refuseLogins) = this.TrustedLogins(request: request, plan: plan);
+        (byte[]? logins, bool refuseLogins) = this.Logins(request: request, plan: plan, cached: cached);
 
         if (refuseLogins)
         {
@@ -163,11 +205,7 @@ public sealed class PullRequestStandOff
 
         if (logins is null)
         {
-            this._tools.Warn([
-                .. "Failed to fetch trusted collaborators for "u8,
-                .. request.Repository.Span,
-                .. " - skipping this item for now"u8,
-            ]);
+            this.WarnNoLogins(request);
 
             return Answer(verdict: NoTrustedLogins, logins: []);
         }
@@ -187,6 +225,26 @@ public sealed class PullRequestStandOff
         }
 
         return verdict is null ? RefusedAnswer : Answer(verdict: verdict, logins: logins);
+    }
+
+    // require_trusted_logins' warning
+    private void WarnNoLogins(PullRequestStandOffRequest request)
+    {
+        this._tools.Warn([
+            .. "Failed to fetch trusted collaborators for "u8,
+            .. request.Repository.Span,
+            .. " - skipping this item for now"u8,
+        ]);
+    }
+
+    // get_trusted_logins: its cache when it holds any, else the read
+    private (byte[]? Logins, bool Refuse) Logins(
+        PullRequestStandOffRequest request,
+        Plan plan,
+        ReadOnlyMemory<byte> cached
+    )
+    {
+        return cached.IsEmpty ? this.TrustedLogins(request: request, plan: plan) : (cached.ToArray(), false);
     }
 
     // get_trusted_logins inside $(...): the logins as main's trusted_logins holds them, or null when the tool failed or

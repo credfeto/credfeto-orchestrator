@@ -18,17 +18,17 @@ fake_meminfo() {
     printf 'MemTotal:       %s kB\nMemFree:         1024000 kB\nMemAvailable:    2048000 kB\n' "$1" > "${HOST_MEMINFO_PATH}"
 }
 
-# A podman stub that accepts every call, for prepare_claude_container_args' secret calls.
+# A podman stub that accepts every call, for prepare_claude_container_args' secret removals.
 stub_accepting_podman() {
     printf '#!/usr/bin/env bash\nexit 0\n' > "${STUB_BIN}/podman"
     chmod +x "${STUB_BIN}/podman"
 }
 
-# Prints the PODMAN_RUN_ARGS prepare_claude_container_args builds, one per line, in a subshell
-# so its EXIT trap cleans up there. An optional argument is passed on as the mode (precheck).
+# Prints the PODMAN_RUN_ARGS prepare_claude_container_args builds for the pre-check's container, one per line, in a
+# subshell so its EXIT trap cleans up there.
 container_args() {
     (
-        prepare_claude_container_args "# mock CLAUDE.md" "" "orchestrator-${OWNER}" "Issue" "42" "$@" 2> /dev/null
+        prepare_claude_container_args "# mock CLAUDE.md" "orchestrator-${OWNER}" "Issue" "42" 2> /dev/null
         printf '%s\n' "${PODMAN_RUN_ARGS[@]}"
     )
 }
@@ -131,22 +131,11 @@ container_args() {
     [ "${AGENT_CONTAINER_MEMORY}" = "6246m" ]
 }
 
-@test "the agent container gets the host-sized limit for both --memory and --memory-swap (#2089)" {
-    mkdir -p "${REPO_WORK_DIR}" "${RULES_DIR}"
-    stub_accepting_podman
-    fake_meminfo 7969178
-    run container_args
-    [ "${status}" -eq 0 ]
-    [ "$(grep -cx -- '--memory=6246m' <<< "${output}")" -eq 1 ]
-    [ "$(grep -cx -- '--memory-swap=6246m' <<< "${output}")" -eq 1 ]
-    [ "$(grep -c -- '12g' <<< "${output}")" -eq 0 ]
-}
-
 @test "the pre-check container gets the same limit for both --memory and --memory-swap (#2089)" {
     mkdir -p "${REPO_WORK_DIR}" "${RULES_DIR}"
     stub_accepting_podman
     fake_meminfo 7969178
-    run container_args precheck
+    run container_args
     [ "${status}" -eq 0 ]
     [ "$(grep -cx -- '--memory=6246m' <<< "${output}")" -eq 1 ]
     [ "$(grep -cx -- '--memory-swap=6246m' <<< "${output}")" -eq 1 ]

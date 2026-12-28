@@ -31,17 +31,11 @@ load oneshot_helper
 }
 
 # --- pre-flight failure record (#1914) ------------------------------------------
-# record_preflight_failure always asks the tool (slice 87 of ~108): the tests below make records with the tool stub's
-# stand-in (test/tool_stub.bash); how the tool counts failures in a row is tested in C#
-# (test/fixtures/state-writes-parity.json and its companions), and the call itself in
-# test/oneshot-dotnet-state-writes.bats.
-
-@test "record_preflight_failure records nothing when the image SHA cannot be read (#1914)" {
-    current_agent_image_sha() { return 1; }
-    run record_preflight_failure Issue 10 head1
-    [ "${status}" -ne 0 ]
-    [ ! -f "$(preflight_failure_file_path Issue 10)" ]
-    [ "$(tool_stub_call_count state record-preflight-failure)" -eq 0 ]
+# A pre-flight failure record "<image> <head> <failures>" for item <type> <id>, as the tool writes it (state
+# record-preflight-failure, tested in C#)
+_write_preflight_record() {
+    mkdir -p "${SESSION_BASE_DIR}"
+    printf '%s %s %s\n' "$3" "$4" "$5" > "$(preflight_failure_file_path "$1" "$2")"
 }
 
 @test "preflight_failure_still_applies is false, and pulls nothing, for an item with no record (#1914)" {
@@ -57,8 +51,7 @@ load oneshot_helper
     local pull_log="${TEST_TMP}/pulls"
     pull_agent_image_once() { printf 'pull %s %s\n' "$1" "$2" >> "${pull_log}"; }
     current_agent_image_sha() { printf 'img1'; }
-    record_preflight_failure Issue 10 head1 > /dev/null
-    record_preflight_failure Issue 10 head1 > /dev/null
+    _write_preflight_record Issue 10 img1 head1 2
 
     run preflight_failure_still_applies Issue 10 head1
     [ "${status}" -eq 0 ]
@@ -71,7 +64,7 @@ load oneshot_helper
 @test "preflight_failure_still_applies retries, keeping the record, until the failure has repeated (#1914)" {
     pull_agent_image_once() { return 0; }
     current_agent_image_sha() { printf 'img1'; }
-    record_preflight_failure Issue 10 head1 > /dev/null
+    _write_preflight_record Issue 10 img1 head1 1
 
     run preflight_failure_still_applies Issue 10 head1
     [ "${status}" -eq 1 ]
@@ -82,7 +75,7 @@ load oneshot_helper
 @test "preflight_failure_still_applies retries the item once the agent image changes (#1914)" {
     pull_agent_image_once() { return 0; }
     current_agent_image_sha() { printf 'img1'; }
-    record_preflight_failure Issue 10 head1 > /dev/null
+    _write_preflight_record Issue 10 img1 head1 1
     current_agent_image_sha() { printf 'img2'; }
 
     run preflight_failure_still_applies Issue 10 head1
@@ -94,7 +87,7 @@ load oneshot_helper
 @test "preflight_failure_still_applies retries the item once its branch head changes (#1914)" {
     pull_agent_image_once() { return 0; }
     current_agent_image_sha() { printf 'img1'; }
-    record_preflight_failure PullRequest 5 head1 > /dev/null
+    _write_preflight_record PullRequest 5 img1 head1 1
 
     run preflight_failure_still_applies PullRequest 5 head2
     [ "${status}" -eq 1 ]
@@ -105,76 +98,11 @@ load oneshot_helper
 @test "preflight_failure_still_applies retries the item when the image SHA cannot be read (#1914)" {
     pull_agent_image_once() { return 0; }
     current_agent_image_sha() { printf 'img1'; }
-    record_preflight_failure Issue 10 head1 > /dev/null
+    _write_preflight_record Issue 10 img1 head1 1
     current_agent_image_sha() { return 1; }
 
     run preflight_failure_still_applies Issue 10 head1
     [ "${status}" -eq 1 ]
-}
-
-@test "try_auto_unblock_env_diagnosed_pr does nothing when the PR has no environment-block marker" {
-    export GH_CALL_LOG="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "${GH_CALL_LOG}"; exit 0'
-    run try_auto_unblock_env_diagnosed_pr 5 org/repo '{"comments":[{"body":"a design question, not an environment issue"}]}'
-    [ "${status}" -ne 0 ]
-    [ ! -f "${GH_CALL_LOG}" ]
-}
-
-@test "try_auto_unblock_env_diagnosed_pr does nothing when the image sha has not changed" {
-    tool_stub_answer 0 abc1234 predicate pr-env-block-image-sha
-    make_stub podman 'printf "IMAGE_SHA_DEVELOPMENT_AGENT=abc1234\n"'
-    export GH_CALL_LOG="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "${GH_CALL_LOG}"; exit 0'
-    run try_auto_unblock_env_diagnosed_pr 5 org/repo '{"comments":[{"body":"diagnosis\n<!-- orchestrator:env-block image-sha=abc1234 -->"}]}'
-    [ "${status}" -ne 0 ]
-    [ ! -f "${GH_CALL_LOG}" ]
-}
-
-@test "try_auto_unblock_env_diagnosed_pr clears Blocked and comments when a newer image has been built" {
-    tool_stub_answer 0 abc1234 predicate pr-env-block-image-sha
-    make_stub podman 'printf "IMAGE_SHA_DEVELOPMENT_AGENT=def5678\n"'
-    export GH_CALL_LOG="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "${GH_CALL_LOG}"; exit 0'
-    run try_auto_unblock_env_diagnosed_pr 5 org/repo '{"comments":[{"body":"diagnosis\n<!-- orchestrator:env-block image-sha=abc1234 -->"}]}'
-    [ "${status}" -eq 0 ]
-    grep -q 'pr edit 5 --repo org/repo --remove-label Blocked' "${GH_CALL_LOG}"
-    grep -q 'pr comment 5' "${GH_CALL_LOG}"
-    [ "$(cat "${SESSION_BASE_DIR}/PullRequest_5.env-unblocks")" = "1" ]
-}
-
-@test "try_auto_unblock_env_diagnosed_pr stops auto-clearing once MAX_PR_ENV_AUTO_UNBLOCKS is reached and notifies once" {
-    tool_stub_answer 0 abc1234 predicate pr-env-block-image-sha
-    save_env_unblock_attempts 5 "${MAX_PR_ENV_AUTO_UNBLOCKS}"
-    make_stub podman 'printf "IMAGE_SHA_DEVELOPMENT_AGENT=def5678\n"'
-    export GH_CALL_LOG="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "${GH_CALL_LOG}"; exit 0'
-
-    run try_auto_unblock_env_diagnosed_pr 5 org/repo '{"comments":[{"body":"diagnosis\n<!-- orchestrator:env-block image-sha=abc1234 -->"}]}'
-    [ "${status}" -ne 0 ]
-    grep -q 'pr comment 5' "${GH_CALL_LOG}"
-    [[ "$(cat "${GH_CALL_LOG}")" != *"remove-label Blocked"* ]]
-    [ -f "${SESSION_BASE_DIR}/PullRequest_5.env-unblock-cap-notified" ]
-
-    # A second tick while still capped must not post the notice again (no new gh calls).
-    : > "${GH_CALL_LOG}"
-    run try_auto_unblock_env_diagnosed_pr 5 org/repo '{"comments":[{"body":"diagnosis\n<!-- orchestrator:env-block image-sha=abc1234 -->"}]}'
-    [ "${status}" -ne 0 ]
-    [ ! -s "${GH_CALL_LOG}" ]
-}
-
-@test "reset_env_unblock_attempts clears both the attempts counter and the cap-notice marker" {
-    save_env_unblock_attempts 5 2
-    mkdir -p "${SESSION_BASE_DIR}"
-    touch "${SESSION_BASE_DIR}/PullRequest_5.env-unblock-cap-notified"
-    reset_env_unblock_attempts 5
-    [ ! -f "${SESSION_BASE_DIR}/PullRequest_5.env-unblocks" ]
-    [ ! -f "${SESSION_BASE_DIR}/PullRequest_5.env-unblock-cap-notified" ]
-    load_env_unblock_attempts 5
-    [ "${ENV_UNBLOCK_ATTEMPTS}" -eq 0 ]
 }
 
 # --- apply_blocked_label (#1092) ----------------------------------------------
@@ -213,314 +141,6 @@ load oneshot_helper
     run apply_blocked_label "Issue" 5 "org/repo"
     [ "${status}" -eq 0 ]
     grep -qx 'issue edit 5 --repo org/repo --add-label Blocked' "${call_log}"
-}
-
-@test "block_pr_for_idle_exhausted_failure does not post a comment when the label cannot be verified (#1092)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "false\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { printf 'notified %s #%s\n' "$1" "$2" >> "${TEST_TMP}/discord_calls"; }
-
-    run block_pr_for_idle_exhausted_failure 5 "org/repo"
-    [ "${status}" -ne 0 ]
-    run grep -q 'pr comment 5' "${call_log}"
-    [ "${status}" -ne 0 ]
-    grep -qx 'notified PullRequest #5' "${TEST_TMP}/discord_calls"
-}
-
-@test "block_pr_for_idle_exhausted_failure posts the comment once the label is verified present (#1092)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { printf 'notified %s #%s\n' "$1" "$2" >> "${TEST_TMP}/discord_calls"; }
-
-    run block_pr_for_idle_exhausted_failure 5 "org/repo"
-    [ "${status}" -eq 0 ]
-    grep -q 'pr comment 5' "${call_log}"
-    grep -qx 'notified PullRequest #5' "${TEST_TMP}/discord_calls"
-}
-
-@test "block_pr_for_idle_exhausted_failure marks forgiveness immediately once the label is verified present, so an unblock before any later tick still resets the budget (#1429)" {
-    # shellcheck disable=SC2016
-    make_stub gh 'case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-    save_pr_invocation_counts 5 "${MAX_PR_IDLE_INVOCATIONS}" "${MAX_PR_IDLE_INVOCATIONS}"
-
-    run block_pr_for_idle_exhausted_failure 5 "org/repo"
-    [ "${status}" -eq 0 ]
-    [ -f "${SESSION_BASE_DIR}/PullRequest_5.runaway-blocked" ]
-}
-
-@test "block_pr_for_idle_exhausted_failure does not mark forgiveness when the label cannot be verified (#1429)" {
-    # shellcheck disable=SC2016
-    make_stub gh 'case "$*" in *"--json labels"*) printf "false\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-    save_pr_invocation_counts 5 "${MAX_PR_IDLE_INVOCATIONS}" "${MAX_PR_IDLE_INVOCATIONS}"
-
-    run block_pr_for_idle_exhausted_failure 5 "org/repo"
-    [ "${status}" -ne 0 ]
-    [ ! -f "${SESSION_BASE_DIR}/PullRequest_5.runaway-blocked" ]
-}
-
-@test "block_pr_for_idle_exhausted_merge_state posts the merge-conflict reason for a DIRTY PR once the label is verified present (#1654)" {
-    save_last_diagnostic "PullRequest" "5" "- Bash: git rebase origin/main"
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { printf 'notified %s #%s reason=%s\n' "$1" "$2" "$3" >> "${TEST_TMP}/discord_calls"; }
-
-    run block_pr_for_idle_exhausted_merge_state 5 "org/repo" "DIRTY"
-    [ "${status}" -eq 0 ]
-    grep -q 'pr comment 5 --repo org/repo --body This PR has merge conflicts that the automation could not resolve' "${call_log}"
-    grep -q "Last session's diagnostic:" "${call_log}"
-    grep -q 'notified PullRequest #5 reason=This PR has merge conflicts that the automation could not resolve' "${TEST_TMP}/discord_calls"
-}
-
-@test "block_pr_for_idle_exhausted_merge_state posts the behind-its-base reason for a BEHIND PR (#1654)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-
-    run block_pr_for_idle_exhausted_merge_state 5 "org/repo" "BEHIND"
-    [ "${status}" -eq 0 ]
-    grep -q "pr comment 5 --repo org/repo --body This PR's branch is behind its base and the automation could not bring it up to date" "${call_log}"
-    run grep -q 'merge conflicts' "${call_log}"
-    [ "${status}" -ne 0 ]
-}
-
-@test "block_pr_for_idle_exhausted_merge_state does not post a comment when the label cannot be verified (#1654)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "false\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-
-    run block_pr_for_idle_exhausted_merge_state 5 "org/repo" "DIRTY"
-    [ "${status}" -ne 0 ]
-    run grep -q 'pr comment 5' "${call_log}"
-    [ "${status}" -ne 0 ]
-}
-
-@test "block_pr_for_idle_exhausted_review does not post a comment when the label cannot be verified (#1140 review)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "false\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { printf 'notified %s #%s reason=%s\n' "$1" "$2" "$3" >> "${TEST_TMP}/discord_calls"; }
-
-    run block_pr_for_idle_exhausted_review 5 "org/repo"
-    [ "${status}" -ne 0 ]
-    run grep -q 'pr comment 5' "${call_log}"
-    [ "${status}" -ne 0 ]
-    grep -q 'notified PullRequest #5 reason=This PR has an unaddressed review requesting changes' "${TEST_TMP}/discord_calls"
-}
-
-@test "block_pr_for_idle_exhausted_review posts the review-specific reason once the label is verified present (#1140 review)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { printf 'notified %s #%s reason=%s\n' "$1" "$2" "$3" >> "${TEST_TMP}/discord_calls"; }
-
-    run block_pr_for_idle_exhausted_review 5 "org/repo"
-    [ "${status}" -eq 0 ]
-    grep -q 'pr comment 5 --repo org/repo --body This PR has an unaddressed review requesting changes' "${call_log}"
-    grep -q 'notified PullRequest #5 reason=This PR has an unaddressed review requesting changes' "${TEST_TMP}/discord_calls"
-}
-
-@test "block_pr_for_idle_exhausted_review marks forgiveness immediately once the label is verified present, so an unblock before any later tick still resets the budget (#1429)" {
-    # shellcheck disable=SC2016
-    make_stub gh 'case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-    save_pr_invocation_counts 5 "${MAX_PR_IDLE_INVOCATIONS}" "${MAX_PR_IDLE_INVOCATIONS}"
-
-    run block_pr_for_idle_exhausted_review 5 "org/repo"
-    [ "${status}" -eq 0 ]
-    [ -f "${SESSION_BASE_DIR}/PullRequest_5.runaway-blocked" ]
-}
-
-@test "block_pr_for_idle_exhausted_review does not mark forgiveness when the label cannot be verified (#1429)" {
-    # shellcheck disable=SC2016
-    make_stub gh 'case "$*" in *"--json labels"*) printf "false\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-    save_pr_invocation_counts 5 "${MAX_PR_IDLE_INVOCATIONS}" "${MAX_PR_IDLE_INVOCATIONS}"
-
-    run block_pr_for_idle_exhausted_review 5 "org/repo"
-    [ "${status}" -ne 0 ]
-    [ ! -f "${SESSION_BASE_DIR}/PullRequest_5.runaway-blocked" ]
-}
-
-@test "block_pr_for_idle_exhausted_failure includes the last session's diagnostic in the Blocked comment when one was recorded (#1448)" {
-    save_last_diagnostic "PullRequest" "5" "- Bash: gh pr view 5"
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-
-    run block_pr_for_idle_exhausted_failure 5 "org/repo"
-    [ "${status}" -eq 0 ]
-    grep -q "Last session's diagnostic:" "${call_log}"
-    grep -q -- '- Bash: gh pr view 5' "${call_log}"
-}
-
-@test "block_pr_for_idle_exhausted_failure produces the existing generic-only reason when no diagnostic was recorded (#1448)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-
-    run block_pr_for_idle_exhausted_failure 5 "org/repo"
-    [ "${status}" -eq 0 ]
-    run grep -q "Last session's diagnostic:" "${call_log}"
-    [ "${status}" -ne 0 ]
-}
-
-@test "block_pr_for_idle_exhausted_review includes the last session's diagnostic in the Blocked comment when one was recorded (#1448)" {
-    save_last_diagnostic "PullRequest" "5" "- Bash: gh pr view 5"
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-
-    run block_pr_for_idle_exhausted_review 5 "org/repo"
-    [ "${status}" -eq 0 ]
-    grep -q "Last session's diagnostic:" "${call_log}"
-}
-
-# --- block_pr_for_idle_exhausted_no_progress (#1463) -----------------------------
-
-@test "block_pr_for_idle_exhausted_no_progress does not post a comment when the label cannot be verified (#1463)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "false\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { printf 'notified %s #%s reason=%s\n' "$1" "$2" "$3" >> "${TEST_TMP}/discord_calls"; }
-
-    run block_pr_for_idle_exhausted_no_progress 5 "org/repo"
-    [ "${status}" -ne 0 ]
-    run grep -q 'pr comment 5' "${call_log}"
-    [ "${status}" -ne 0 ]
-    grep -q 'notified PullRequest #5 reason=This PR.s automation idle-invocation budget' "${TEST_TMP}/discord_calls"
-}
-
-@test "block_pr_for_idle_exhausted_no_progress posts the no-known-blocking-reason text once the label is verified present (#1463)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { printf 'notified %s #%s reason=%s\n' "$1" "$2" "$3" >> "${TEST_TMP}/discord_calls"; }
-
-    run block_pr_for_idle_exhausted_no_progress 5 "org/repo"
-    [ "${status}" -eq 0 ]
-    grep -q "pr comment 5 --repo org/repo --body This PR's automation idle-invocation budget" "${call_log}"
-    grep -q "notified PullRequest #5 reason=This PR.s automation idle-invocation budget" "${TEST_TMP}/discord_calls"
-}
-
-@test "block_pr_for_idle_exhausted_no_progress says a failed required check could not be ruled out when the required-check lookup failed (#1557)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { return 0; }
-
-    run block_pr_for_idle_exhausted_no_progress 5 "org/repo" "true"
-    [ "${status}" -eq 0 ]
-    grep -q "the lookup of which checks are required failed, so a failed required check could not be ruled out" "${call_log}"
-    run grep -c "no required check has failed" "${call_log}"
-    [ "${output}" = "0" ]
-}
-
-@test "block_pr_for_idle_exhausted_no_progress marks forgiveness immediately once the label is verified present, so an unblock before any later tick still resets the budget (#1463)" {
-    # shellcheck disable=SC2016
-    make_stub gh 'case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-    save_pr_invocation_counts 5 "${MAX_PR_IDLE_INVOCATIONS}" "${MAX_PR_IDLE_INVOCATIONS}"
-
-    run block_pr_for_idle_exhausted_no_progress 5 "org/repo"
-    [ "${status}" -eq 0 ]
-    [ -f "${SESSION_BASE_DIR}/PullRequest_5.runaway-blocked" ]
-}
-
-@test "block_pr_for_idle_exhausted_no_progress does not mark forgiveness when the label cannot be verified (#1463)" {
-    # shellcheck disable=SC2016
-    make_stub gh 'case "$*" in *"--json labels"*) printf "false\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-    save_pr_invocation_counts 5 "${MAX_PR_IDLE_INVOCATIONS}" "${MAX_PR_IDLE_INVOCATIONS}"
-
-    run block_pr_for_idle_exhausted_no_progress 5 "org/repo"
-    [ "${status}" -ne 0 ]
-    [ ! -f "${SESSION_BASE_DIR}/PullRequest_5.runaway-blocked" ]
-}
-
-@test "block_pr_for_idle_exhausted_no_progress includes the last session's diagnostic in the Blocked comment when one was recorded (#1463)" {
-    save_last_diagnostic "PullRequest" "5" "- Bash: gh pr view 5"
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-
-    run block_pr_for_idle_exhausted_no_progress 5 "org/repo"
-    [ "${status}" -eq 0 ]
-    grep -q "Last session's diagnostic:" "${call_log}"
-}
-
-@test "block_pr_for_idle_exhausted_no_progress gives the board status and the next phase due when there is a board (#1650)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-    _WF_PROJECT_ID="PVT_test"
-    fetch_board_item_statuses() { return 0; }
-    board_substatus_for_item() { printf 'AI Security Review'; }
-
-    run block_pr_for_idle_exhausted_no_progress 5 "org/repo" "false" '{"statusCheckRollup":[]}'
-    [ "${status}" -eq 0 ]
-    grep -q "Blocking this PR until a human investigates. Board status: AI Security Review; next phase due: PHASE F (security review)." "${call_log}"
-}
-
-@test "block_pr_for_idle_exhausted_no_progress says no phase is due when the board status names none (#1650)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-    _WF_PROJECT_ID="PVT_test"
-    fetch_board_item_statuses() { return 0; }
-    board_substatus_for_item() { printf 'Complete'; }
-
-    run block_pr_for_idle_exhausted_no_progress 5 "org/repo" "false" '{"statusCheckRollup":[]}'
-    [ "${status}" -eq 0 ]
-    grep -q "Board status: Complete; next phase due: none (the board status names no phase)." "${call_log}"
-}
-
-@test "block_pr_for_idle_exhausted_no_progress leaves the board out when there is no board (#1650)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-    _WF_PROJECT_ID=""
-    board_substatus_for_item() { printf 'AI Review'; }
-
-    run block_pr_for_idle_exhausted_no_progress 5 "org/repo" "false" '{"statusCheckRollup":[]}'
-    [ "${status}" -eq 0 ]
-    grep -q "pr comment 5 --repo org/repo --body This PR's automation idle-invocation budget" "${call_log}"
-    run grep -c "Board status:" "${call_log}"
-    [ "${output}" = "0" ]
-}
-
-@test "block_pr_for_idle_exhausted_no_progress names an unaddressed trusted comment instead of claiming there is no known blocking reason (#1977)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-
-    run block_pr_for_idle_exhausted_no_progress 5 "org/repo" "false" "" "true"
-    [ "${status}" -eq 0 ]
-    grep -q "pr comment 5 --repo org/repo --body This PR's automation idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted while a trusted comment newer than the automation's last session is still unaddressed: the sessions made no progress on it. No required check has failed. Blocking this PR until a human investigates." "${call_log}"
-    run grep -c "no known blocking reason\|no unaddressed review request\|There is no unaddressed" "${call_log}"
-    [ "${output}" = "0" ]
-
-    # With the required-check lookup failed as well, neither claim is made.
-    : > "${call_log}"
-    run block_pr_for_idle_exhausted_no_progress 5 "org/repo" "true" "" "true"
-    [ "${status}" -eq 0 ]
-    grep -q "is still unaddressed: the sessions made no progress on it. The lookup of which checks are required failed, so a failed required check could not be ruled out." "${call_log}"
-    run grep -c "no known blocking reason\|no unaddressed review request\|There is no unaddressed\|No required check has failed" "${call_log}"
-    [ "${output}" = "0" ]
 }
 
 # --- apply_blocked_label_with_reason (#1140 review) -----------------------------
@@ -577,7 +197,7 @@ load oneshot_helper
     # shellcheck disable=SC2016
     make_stub gh 'case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
     notify_discord_blocked_item() { :; }
-    save_pr_invocation_counts 5 "${MAX_PR_TOTAL_INVOCATIONS}" 0
+    write_invocation_counts PullRequest 5 "${MAX_PR_TOTAL_INVOCATIONS}" 0
 
     run apply_blocked_label_with_reason "PullRequest" 5 "org/repo" "any reason"
     [ "${status}" -eq 0 ]
@@ -588,220 +208,9 @@ load oneshot_helper
     # shellcheck disable=SC2016
     make_stub gh 'case "$*" in *"--json labels"*) printf "false\n" ;; esac; exit 0'
     notify_discord_blocked_item() { :; }
-    save_pr_invocation_counts 5 "${MAX_PR_TOTAL_INVOCATIONS}" 0
+    write_invocation_counts PullRequest 5 "${MAX_PR_TOTAL_INVOCATIONS}" 0
 
     run apply_blocked_label_with_reason "PullRequest" 5 "org/repo" "any reason"
     [ "${status}" -ne 0 ]
     [ ! -f "${SESSION_BASE_DIR}/PullRequest_5.runaway-blocked" ]
-}
-
-# --- sync_pr_labels_from_linked_issues (#1321) --------------------------------
-
-@test "sync_pr_labels_from_linked_issues adds each closing-issue label the tool reads that the PR lacks (#252)" {
-    set_repo_context "org/repo"
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"'
-    tool_stub_answer 0 $'AI-Work\nBug\nEnhancement' github closing-issue-labels
-
-    sync_pr_labels_from_linked_issues 42 '{"labels":[{"name":"AI-Work"}]}'
-
-    [ "$(tool_stub_call_count github closing-issue-labels --repo org/repo --pr 42)" -eq 1 ]
-    [ "$(grep -c -- "pr edit" "${call_log}")" -eq 2 ]
-    grep -q -- "pr edit 42 --repo org/repo --add-label Bug" "${call_log}"
-    grep -q -- "pr edit 42 --repo org/repo --add-label Enhancement" "${call_log}"
-}
-
-@test "sync_pr_labels_from_linked_issues does nothing when the closing-issue labels cannot be read (#252)" {
-    set_repo_context "org/repo"
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"'
-    tool_stub_answer 1 "" github closing-issue-labels
-
-    run sync_pr_labels_from_linked_issues 42 '{"labels":[]}'
-
-    [ "${status}" -eq 0 ]
-    [ ! -f "${call_log}" ]
-}
-
-@test "sync_pr_labels_from_linked_issues does not call gh pr edit when there is nothing new to add" {
-    set_repo_context "org/repo"
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"'
-    tool_stub_answer 0 "" github closing-issue-labels
-
-    sync_pr_labels_from_linked_issues 42 '{"labels":[]}'
-
-    [ ! -f "${call_log}" ]
-    tool_stub_answer 0 "Bug" github closing-issue-labels
-    sync_pr_labels_from_linked_issues 42 '{"labels":[{"name":"Bug"}]}'
-    [ ! -f "${call_log}" ]
-}
-
-# --- block_pr_for_ci_timeout (#1140 review) --------------------------------------
-
-@test "block_pr_for_ci_timeout posts the timeout-specific reason and clears the pending-CI state once the label is verified (#1140 review)" {
-    local call_log="${TEST_TMP}/gh_calls"
-    # shellcheck disable=SC2016
-    make_stub gh 'printf "%s\n" "$*" >> "'"${call_log}"'"; case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    local _notif_log="${TEST_TMP}/discord_calls"
-    notify_discord_blocked_item() { printf 'notified %s #%s reason=%s\n' "$1" "$2" "$3" >> "${_notif_log}"; }
-    CI_CHECK_TIMEOUT_MINUTES=60
-    save_pr_head_oid 5 "abc123" "$(date +%s)"
-
-    run block_pr_for_ci_timeout 5 "org/repo"
-    [ "${status}" -eq 0 ]
-    grep -q "pr comment 5 --repo org/repo --body CI checks have been pending for over 60 minutes" "${call_log}"
-    grep -q 'notified PullRequest #5 reason=CI checks have been pending for over 60 minutes' "${_notif_log}"
-    [ ! -f "$(pr_head_oid_file_path 5)" ]
-}
-
-@test "block_pr_for_ci_timeout now also marks forgiveness once the label is verified present, closing the gap centralising left open before (#1429 review)" {
-    # block_pr_for_ci_timeout used to be one of the blocking paths that never opted into
-    # forgiveness-marking, so a human unblocking a CI-timeout-capped PR before a later tick
-    # observed it still Blocked got no fresh budget. Confirms that gap is now closed.
-    # shellcheck disable=SC2016
-    make_stub gh 'case "$*" in *"--json labels"*) printf "true\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-    save_pr_invocation_counts 5 "${MAX_PR_TOTAL_INVOCATIONS}" 0
-    CI_CHECK_TIMEOUT_MINUTES=60
-    save_pr_head_oid 5 "abc123" "$(date +%s)"
-
-    run block_pr_for_ci_timeout 5 "org/repo"
-    [ "${status}" -eq 0 ]
-    [ -f "${SESSION_BASE_DIR}/PullRequest_5.runaway-blocked" ]
-}
-
-@test "block_pr_for_ci_timeout leaves the pending-CI state alone when the label cannot be verified (#1140 review)" {
-    # If escalation itself failed, the timeout clock must NOT be cleared - otherwise the next
-    # tick silently re-arms a fresh full-length wait instead of re-attempting the escalation.
-    # shellcheck disable=SC2016
-    make_stub gh 'case "$*" in *"--json labels"*) printf "false\n" ;; esac; exit 0'
-    notify_discord_blocked_item() { :; }
-    CI_CHECK_TIMEOUT_MINUTES=60
-    save_pr_head_oid 5 "abc123" "$(date +%s)"
-
-    run block_pr_for_ci_timeout 5 "org/repo"
-    [ "${status}" -ne 0 ]
-    [ -f "$(pr_head_oid_file_path 5)" ]
-}
-
-@test "pr_should_advance_unchanged parks a terminal (auto-merge enabled) PR" {
-    tool_stub_answer 0 "" predicate pr-is-terminal
-    run pr_should_advance_unchanged 42 '{"autoMergeRequest":{"enabledAt":"now"}}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_should_advance_unchanged advances a PR with auto-merge enabled but a failed required check" {
-    save_pr_invocation_counts 42 4 2
-    run pr_should_advance_unchanged 42 '{"autoMergeRequest":{"enabledAt":"now"},"statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"FAILURE","isRequired":true}]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_should_advance_unchanged advances a non-terminal PR within the idle budget" {
-    save_pr_invocation_counts 42 4 2
-    run pr_should_advance_unchanged 42 '{"autoMergeRequest":null}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_should_advance_unchanged parks a non-terminal PR once the idle budget is exhausted" {
-    save_pr_invocation_counts 42 10 "${MAX_PR_IDLE_INVOCATIONS}"
-    run pr_should_advance_unchanged 42 '{"autoMergeRequest":null}'
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_should_advance_unchanged advances a terminal PR within the idle budget when has_unaddressed_comment is true (#1307 review)" {
-    tool_stub_answer 0 "" predicate pr-is-terminal
-    run pr_should_advance_unchanged 42 '{"autoMergeRequest":{"enabledAt":"now"}}' "true"
-    [ "${status}" -eq 0 ]
-}
-
-@test "pr_should_advance_unchanged still parks a terminal PR when has_unaddressed_comment is false (#1307 review)" {
-    tool_stub_answer 0 "" predicate pr-is-terminal
-    run pr_should_advance_unchanged 42 '{"autoMergeRequest":{"enabledAt":"now"}}' "false"
-    [ "${status}" -ne 0 ]
-}
-
-@test "pr_should_advance_unchanged parks a terminal PR with has_unaddressed_comment true once the idle budget is exhausted (#1307 review)" {
-    tool_stub_answer 0 "" predicate pr-is-terminal
-    # The escalation-defeating regression this guards against: an unaddressed comment must not
-    # exempt a PR from the idle budget forever, or the failed-check/unaddressed-review-request
-    # escalation in oneshot's caller never gets a real chance to fire.
-    save_pr_invocation_counts 42 10 "${MAX_PR_IDLE_INVOCATIONS}"
-    run pr_should_advance_unchanged 42 '{"autoMergeRequest":{"enabledAt":"now"}}' "true"
-    [ "${status}" -ne 0 ]
-}
-
-# --- issue_blocked_without_plan_needs_replan and the blocked-replan marker (#1718) ---
-
-_NO_PLAN_ISSUE_JSON='{"labels":[{"name":"Blocked"}],"comments":[{"body":"Which database should this use?"}]}'
-_PLAN_ISSUE_JSON='{"labels":[{"name":"Blocked"}],"comments":[{"body":"## Implementation Plan\n\n1. Do it."}]}'
-
-@test "issue_blocked_without_plan_needs_replan is true for a Planning Issue with no plan" {
-    board_substatus_for_item() { printf 'Planning\n'; }
-    run issue_blocked_without_plan_needs_replan 99 "${_NO_PLAN_ISSUE_JSON}"
-    [ "${status}" -eq 0 ]
-}
-
-@test "issue_blocked_without_plan_needs_replan is true for a Not Started Issue with no comments" {
-    board_substatus_for_item() { printf 'Not Started\n'; }
-    run issue_blocked_without_plan_needs_replan 99 '{"labels":[{"name":"Blocked"}],"comments":[]}'
-    [ "${status}" -eq 0 ]
-}
-
-@test "issue_blocked_without_plan_needs_replan is false when a plan is posted" {
-    board_substatus_for_item() { printf 'Planning\n'; }
-    run issue_blocked_without_plan_needs_replan 99 "${_PLAN_ISSUE_JSON}"
-    [ "${status}" -ne 0 ]
-}
-
-@test "issue_blocked_without_plan_needs_replan is false for any other board status" {
-    local board_status
-    for board_status in "Approved" "Development" "Human Review" "Unknown" ""; do
-        _STUB_BOARD_STATUS="${board_status}"
-        board_substatus_for_item() { printf '%s\n' "${_STUB_BOARD_STATUS}"; }
-        run issue_blocked_without_plan_needs_replan 99 "${_NO_PLAN_ISSUE_JSON}"
-        [ "${status}" -ne 0 ]
-    done
-}
-
-@test "issue_blocked_without_plan_needs_replan is false once already re-invoked in this Blocked spell" {
-    board_substatus_for_item() { printf 'Planning\n'; }
-    mark_issue_blocked_replan 99
-    run issue_blocked_without_plan_needs_replan 99 "${_NO_PLAN_ISSUE_JSON}"
-    [ "${status}" -ne 0 ]
-}
-
-@test "issue_blocked_without_plan_needs_replan is false when the runaway caps blocked the Issue" {
-    board_substatus_for_item() { printf 'Planning\n'; }
-    mkdir -p "${SESSION_BASE_DIR}"
-    touch "$(runaway_blocked_marker_file_path "Issue" 99)"
-    run issue_blocked_without_plan_needs_replan 99 "${_NO_PLAN_ISSUE_JSON}"
-    [ "${status}" -ne 0 ]
-}
-
-@test "issue_blocked_without_plan_needs_replan is false when the idle or total budget is spent" {
-    board_substatus_for_item() { printf 'Planning\n'; }
-    save_issue_invocation_counts 99 4 "${MAX_ISSUE_IDLE_INVOCATIONS}"
-    run issue_blocked_without_plan_needs_replan 99 "${_NO_PLAN_ISSUE_JSON}"
-    [ "${status}" -ne 0 ]
-    save_issue_invocation_counts 99 "${MAX_ISSUE_TOTAL_INVOCATIONS}" 0
-    run issue_blocked_without_plan_needs_replan 99 "${_NO_PLAN_ISSUE_JSON}"
-    [ "${status}" -ne 0 ]
-}
-
-@test "the blocked-replan marker is set by mark_issue_blocked_replan and removed by clear_issue_blocked_replan_marker" {
-    run issue_blocked_replan_marked 99
-    [ "${status}" -ne 0 ]
-    mark_issue_blocked_replan 99
-    issue_blocked_replan_marked 99
-    run issue_blocked_replan_marked 98
-    [ "${status}" -ne 0 ]
-    clear_issue_blocked_replan_marker 99
-    run issue_blocked_replan_marked 99
-    [ "${status}" -ne 0 ]
-    run clear_issue_blocked_replan_marker 99
-    [ "${status}" -eq 0 ]
 }
