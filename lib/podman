@@ -1,122 +1,11 @@
 # shellcheck shell=bash
-# Container/Podman invocation: launching a fresh Claude Code session in a locked-down agent
-# container, cgroup/SSH/GPG setup around it, bind-mount validation, and cleanup. Also the
-# agent-image SHA lookup used by the environment-block auto-unblock feature, and parsing/
-# surfacing any permission_denials recorded in a run's result.
-
-# Runs a single podman-based claude invocation, writing JSON output to tmpfile.
-# On non-zero exit: handles timeout (exit 124), container-name conflict, or general failure.
-# Returns 0 on success (including a valid is_error=true result - the caller inspects that).
-# Returns 2 when the container exited before Claude ever produced a result at all - most
-# commonly an entrypoint.sh pre-flight check dying before `exec claude` runs (e.g. #1133's
-# workspace-trust guard). Claude never started, so this is an infra/pre-flight failure, not a
-# Claude-level one; the caller must not count it against the item's invocation budget and must
-# not die the whole run over it - return a distinguishable code instead so main() can skip just
-# this item and retry it next tick (#1133).
-# On a return of 2, PREFLIGHT_GITHUB_SSH_AUTH_FAILED is 1 when the container's stderr holds the
-# entrypoint's GitHub SSH-auth message (PREFLIGHT_GITHUB_SSH_AUTH_TEXT), and 0 otherwise (#1846),
-# and PREFLIGHT_FAILURE_KIND says which kind of failure it was: name-conflict and github-ssh-auth
-# are faults of the host, and container is the entrypoint's own pre-flight failing on what the
-# item's checkout holds (an SDK its global.json asks for that the image lacks, for one).
-run_claude_fresh() {
-    local tmpfile="$1" item_type="${2:-}" item_id="${3:-}"
-    local stderrfile podman_exit=0 ssh_auth_failed=0 result_type_status=0
-    PREFLIGHT_GITHUB_SSH_AUTH_FAILED=0
-    PREFLIGHT_FAILURE_KIND=""
-    stderrfile=$(mktemp --suffix=.stderr) || die "Failed to create temp file for podman stderr"
-    [ -n "${CLAUDE_PROMPT}" ] || die "Prompt is empty - refusing to start container"
-    validate_bind_mounts
-    info "Starting new Claude session in container ${PODMAN_CONTAINER_NAME}..." >&2
-    # The prompt is passed as a positional argument in PODMAN_CLAUDE_ARGS, not via
-    # stdin, so run_container_with_timeout gives podman /dev/null as stdin explicitly rather
-    # than letting it inherit whatever this process happens to have - closing off the
-    # host<->container stdin-attach race that caused #281, #288, and #1062.
-    run_container_with_timeout "${AGENT_TIMEOUT_SECS}" "${tmpfile}" "${stderrfile}" \
-        "${ORCHESTRATOR_IMAGE}" "${PODMAN_CLAUDE_ARGS[@]}" \
-    || podman_exit=$?
-    if [ "${podman_exit}" -ne 0 ]; then
-        if [ "${podman_exit}" -eq 124 ]; then
-            cat "${stderrfile}" >&2
-            rm -f "${stderrfile}"
-            remove_container "${PODMAN_CONTAINER_NAME}" quiet || true
-            notify_discord_claude_error "${item_type}" "${item_id}" \
-                "Container ${PODMAN_CONTAINER_NAME} timed out after ${AGENT_TIMEOUT_MINUTES} minutes - killed"
-            # Claude did run, so this is a real session and gets its line in the per-day record
-            # before the die; there is no result to read, so it is recorded with no denials, no
-            # quit and not stalled. The SESSION_* globals still hold the reset invoke_claude did
-            # before calling this function, so nothing needs clearing here.
-            record_session_outcome "${item_type}" "${item_id}" 0
-            die "Agent container ${PODMAN_CONTAINER_NAME} timed out after ${AGENT_TIMEOUT_MINUTES} minutes"
-        fi
-        if grep -qi "name.*already in use" "${stderrfile}" 2>/dev/null; then
-            cat "${stderrfile}" >&2
-            rm -f "${stderrfile}"
-            # Claude never started, so this is a pre-flight/infra failure: return 2 rather than
-            # die, exactly as the header comment above describes. This branch used to die, which
-            # silently bypassed main()'s MAX_CONSECUTIVE_INFRA_FAILURES escalation (#1133) - the
-            # mechanism written specifically so "a persistently broken container would retry
-            # silently forever with no human ever notified" could not happen. Because that
-            # escalation only ever triggers on a return of 2, dying here meant the counter never
-            # incremented, nothing was ever Blocked, and no Discord notification was ever sent:
-            # time-to-detect went from ~3 minutes to 19.5 hours (#1361). With --replace above
-            # this should now be unreachable in the storage-orphan case, but it stays as the
-            # backstop for any other cause of a name conflict.
-            #
-            # Deliberately does NOT notify Discord from here. Unlike the old die, returning 2
-            # lets main() carry on to the next item, so a host-scoped fault would post one
-            # message per item per 30s tick - well past Discord's webhook rate limit, in exactly
-            # the wedged state where the channel most needs to stay readable. Alerting for this
-            # class is the unit-level OnFailure= handler's job (one message per failed tick, from
-            # a unit that still works when oneshot does not); main() surfaces it by exiting
-            # non-zero when any item hit a pre-flight failure.
-            rm -f "${tmpfile}"
-            PREFLIGHT_FAILURE_KIND="name-conflict"
-            return 2
-        fi
-        cat "${stderrfile}" >&2
-        if grep -qF -- "${PREFLIGHT_GITHUB_SSH_AUTH_TEXT}" "${stderrfile}" 2> /dev/null; then
-            ssh_auth_failed=1
-        fi
-        rm -f "${stderrfile}"
-        # Claude CLI exits non-zero for API-level errors (e.g. 429 rate-limit) even
-        # when it has written a valid result JSON to stdout.  Return 0 whenever a valid
-        # result object exists AT ALL - not only when is_error is true - so invoke_claude's
-        # own is_error inspection (which already handles both true and false correctly) does
-        # the classification. Requiring is_error==true here would misclassify the narrow but
-        # real case of podman exiting non-zero (e.g. an OOM-kill racing a clean exit) AFTER
-        # Claude had already written a genuinely successful (is_error:false) result: that
-        # completed work would be treated as a pre-flight infra failure - not counted, and
-        # silently re-invoked next tick, risking duplicated agent actions (#1133 review).
-        # When the tool cannot say whether the file is a result message (2, unknown), this returns 0 as well, so
-        # invoke_claude judges the file and stops the run if it cannot read it either: an unreadable result is never
-        # taken for a pre-flight failure, since that path re-launches the item next tick uncounted.
-        if [ -s "${tmpfile}" ]; then
-            claude_result_is_result_type "${tmpfile}" || result_type_status=$?
-            if [ "${result_type_status}" -ne 1 ]; then
-                return 0
-            fi
-        fi
-        claude_result_read result-text "${tmpfile}" >&2 || true
-        rm -f "${tmpfile}"
-        PREFLIGHT_GITHUB_SSH_AUTH_FAILED="${ssh_auth_failed}"
-        if [ "${ssh_auth_failed}" = "1" ]; then
-            PREFLIGHT_FAILURE_KIND="github-ssh-auth"
-        else
-            PREFLIGHT_FAILURE_KIND="container"
-        fi
-        return 2
-    fi
-    cat "${stderrfile}" >&2
-    rm -f "${stderrfile}"
-}
+# Container/Podman invocation: the pre-commit pre-check's container, cgroup and SSH set-up, bind-mount validation, and
+# cleanup. Also the
+# agent-image SHA lookup used by the environment-block auto-unblock feature, and main's agent session
+# (session_for_item), which the tool runs.
 
 # Invocation-scoped globals shared with the podman helpers below and cleaned up on EXIT.
 CLAUDE_MD_TMPFILE=""
-CLAUDE_PROMPT=""
-GPG_PUBKEY_TMPDIR=""
-PODMAN_SECRET_NAME=""
-GH_ENTERPRISE_SECRET_NAME=""
-KB_MCP_SECRET_NAME=""
 # Host-side per-invocation scratch dir bind-mounted read-write at CONTAINER_SCRATCH_PATH and
 # exposed to the agent via TMPDIR/TMP/TEMP (#1351) - throwaway space, wiped every invocation,
 # distinct from the persistent sessions/plans/cache/backups state dirs.
@@ -133,478 +22,6 @@ PRECHECK_ERROR=""
 PRECHECK_RESTORE_FAILED=0
 PRECHECK_SECTION=""
 PRECHECK_SESSION_LOG=""
-# 1 when the last run_claude_fresh failed pre-flight on GitHub SSH auth, else 0 (#1846): main()
-# then treats it as a likely GitHub outage and skips the rest of the tick.
-# shellcheck disable=SC2034  # read by oneshot after sourcing
-PREFLIGHT_GITHUB_SSH_AUTH_FAILED=0
-# The kind of the last run_claude_fresh pre-flight failure: name-conflict, github-ssh-auth or
-# container (see run_claude_fresh), empty before any. oneshot Blocks only for the first two, at
-# MAX_CONSECUTIVE_INFRA_FAILURES; container is recorded against the image and skipped.
-# shellcheck disable=SC2034  # read by oneshot after sourcing
-PREFLIGHT_FAILURE_KIND=""
-
-# Handles is_error=true in the Claude JSON response.
-# On blocking_limit: every run is already a fresh single-phase session, so there is nothing
-#   to retry by dropping history - surface it as a hard error for a human to look at.
-# On 429: persists the owner's resume time (rate_limit_resume_verdict), or reports a message with no reset time the
-#   shell could read, notifies Discord, dies.
-# On anything else: notifies Discord, dies.
-handle_claude_is_error() {
-    local tmpfile="$1" item_type="$2" item_id="$3"
-    local terminal_reason api_error_status result_text
-
-    terminal_reason=$(claude_result_read result-terminal-reason "${tmpfile}" || printf '')
-    api_error_status=$(claude_result_read result-api-error-status "${tmpfile}" || printf '')
-    result_text=$(claude_result_read result-error-text "${tmpfile}" || printf 'Unknown error')
-    info "Claude error: ${result_text}" >&2
-
-    if [ "${terminal_reason}" = "blocking_limit" ]; then
-        warn "Fresh single-phase session still exceeded the context window for ${REPO_FULL} - a single phase is too large to fit; a human should split the work" >&2
-    fi
-
-    if [ "${api_error_status}" = "429" ]; then
-        local resume_unix=""
-        rate_limit_resume_verdict "${result_text}"
-        case "${_RATE_LIMIT_RESUME}" in
-            resume)
-                resume_unix=${_RATE_LIMIT_RESUME_AT}
-                save_rate_limit "${resume_unix}"
-                ;;
-            unparseable)
-                report_unparseable_rate_limit "${item_type}" "${item_id}" "${result_text}"
-                ;;
-        esac
-        notify_discord_rate_limited "${item_type}" "${item_id}" "${result_text}" "${resume_unix}"
-        rm -f "${tmpfile}"
-        die "Claude rate limited: ${result_text}"
-    fi
-
-    notify_discord_claude_error "${item_type}" "${item_id}" "${result_text}"
-    rm -f "${tmpfile}"
-    die "Claude invocation failed: ${result_text}"
-}
-
-# Asks Credfeto.Orchestrator.Cmd (#252) when the owner may run again after Claude's 429 message in $1 (podman
-# rate-limit-resume, since slice 107 of ~110): the reset time the message gives, read as parse_reset_time read it (its
-# regex in the shell's locale, its time zone filter, the 12-hour clock turned into 24 by $(( )), then GNU date's rules
-# for "today H:M", "tomorrow H:M" when that is not after now, or "<month> <day> H:M", in the message's time zone),
-# plus RATE_LIMIT_RESUME_BUFFER_SECS. The message goes on stdin as a here-string with the shell's effective LC_CTYPE
-# and LC_COLLATE, as for the text heuristics below, and date +%s as the current time; the tool's stderr goes to
-# /dev/null. Sets _RATE_LIMIT_RESUME to resume, with the time in _RATE_LIMIT_RESUME_AT (exit 0 and one whole number
-# and a newline), or unparseable (exit 1 and nothing printed: the message gives no reset time the shell could read),
-# or to unknown, with a warning, for anything else: another status (2 a usage error, an older tool without the query
-# among them; 3 a message, locale or time zone it will not judge; 125 stdin or the answer could not be handled; 126
-# or 127 the tool is missing; 130 and above a signal) or other output. handle_claude_is_error saves the resume time
-# only on resume and reports the message to the tracking issue only on unparseable, so a tool that gives no answer
-# never makes the owner look rate-limited for a time nobody worked out, nor files a report about the message.
-rate_limit_resume_verdict() {
-    local result_text="$1" text status now
-    _RATE_LIMIT_RESUME=unknown
-    _RATE_LIMIT_RESUME_AT=""
-    now=$(date +%s)
-    # The tool's exit status after a dot keeps the output's own trailing newline, which $(...) would drop
-    text=$(
-        "${ORCHESTRATOR_CMD}" podman rate-limit-resume --ctype "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" \
-            --collate "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" --now "${now}" \
-            --buffer "${RATE_LIMIT_RESUME_BUFFER_SECS}" <<< "${result_text}" 2> /dev/null
-        printf '.%s' "$?"
-    )
-    status=${text##*.}
-    _rate_limit_resume_answer "${status}" "${text%.*}" && return 0
-    warn "${ORCHESTRATOR_CMD} podman rate-limit-resume gave no answer (exit ${status});" \
-        "not saving a resume time for this rate limit"
-    return 0
-}
-
-# Takes rate_limit_resume_verdict's answer (the tool's exit status, then what it printed) by allow-list, matched in the
-# C locale so [0-9] takes only ASCII digits: returns 1, setting nothing, for anything it does not allow.
-_rate_limit_resume_answer() {
-    local LC_ALL=C
-    local status="$1" output="$2"
-    case "${status}" in
-        0)
-            [[ "${output}" =~ ^(0|-?[1-9][0-9]*)$'\n'$ ]] || return 1
-            _RATE_LIMIT_RESUME_AT=${output%$'\n'}
-            _RATE_LIMIT_RESUME=resume
-            ;;
-        1)
-            [ -z "${output}" ] || return 1
-            _RATE_LIMIT_RESUME=unparseable
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-}
-
-# Asks Credfeto.Orchestrator.Cmd (#252) one of the session-outcome text heuristics below about the message in $2,
-# passing the rest of the arguments (its patterns and markers) and the shell's effective LC_CTYPE and LC_COLLATE, since
-# the answer depends on them and a shell variable need not be exported. The message goes on stdin as a here-string;
-# the tool drops the one newline that adds. Returns 0 when the tool answered, with its exit status (0 or 1, the
-# heuristic's answer) in podman_tool_status and what it printed in podman_tool_output (the caller declares both local).
-# Any other status (2 a usage error, 3 a message, locale or pattern it will not judge, 125 stdin or the answer could
-# not be handled, 126 or 127 the tool is missing, 130 and above a signal) is no answer: this warns, naming the query
-# and the exit status, and returns 1, and the caller returns 2 (unknown), which every caller takes for "no" (not a
-# stall, not a refusal, not a quit, not clean); nothing matches in bash instead. Every installed tool has these
-# queries, so --capabilities is not asked. The tool's stderr goes to /dev/null.
-_claude_text_tool_answers() {
-    local query="$1" result_text="$2" text status
-    shift 2
-    # The tool's exit status after a dot keeps the output's own trailing newlines, which $(...) would drop
-    text=$(
-        "${ORCHESTRATOR_CMD}" podman "${query}" --ctype "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" \
-            --collate "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" "$@" <<< "${result_text}" 2> /dev/null
-        printf '.%s' "$?"
-    )
-    status=${text##*.}
-    case "${status}" in
-        0 | 1)
-            podman_tool_status=${status}
-            podman_tool_output=${text%.*}
-            return 0
-            ;;
-    esac
-    warn "${ORCHESTRATOR_CMD} podman ${query} failed (exit ${status}); taking its answer as unknown"
-    return 1
-}
-
-# Returns 0 (true) if the given Claude result text shows the session ended by backgrounding a
-# local check (build/test/pre-commit) and stopping its turn to "wait" for a later notification
-# instead of polling for it within the same turn (#1326/credfeto-orchestrator#1335). Confirmed
-# live incident: credfeto-dotnet-repo-tools#215's approved plan sat untouched through six
-# consecutive invocations over 5.5 hours, every one of them backgrounding the mandatory Pre-Work
-# Baseline Check and ending its turn on phrasing this pattern matches (e.g. "I'll pause here and
-# wait for the Monitor notification when it completes", "I'll continue automatically once that
-# completes") - before being wrongly auto-Blocked for "no progress". Every invocation here is
-# fresh and non-resumed: the backgrounded process and the container running it are both killed
-# the instant the turn ends, so no such notification is ever actually delivered.
-# Deliberately narrow to "background"/"Monitor"/"notification" phrasing so it does not fire on
-# the legitimate, instructed form of stopping a turn - e.g. "stopping here, the next cycle will
-# pick up once CI settles" - which waits on GitHub-side state that genuinely does survive between
-# invocations and is explicitly allowed by the Container-vs-GitHub rule.
-# Takes the already-extracted result TEXT (not a tmpfile) - the caller already runs the one
-# canonical `jq -r '.result // ""'` query for logging; reusing that string here, matched with a
-# case-insensitive extended regex, avoids a second jq invocation entirely. The tool matches it
-# (_claude_text_tool_answers); returns 2 when the tool gives no answer, which every caller takes for "not a stall".
-claude_result_indicates_background_stall() {
-    local result_text="$1" podman_tool_status podman_tool_output
-    local stall_re='background.*(wait|still running|pause here)'
-    stall_re+='|wait(ing)?[^.]*(background|monitor|notification)'
-    stall_re+='|monitor (will|task)[^.]*(notif|wake)'
-    stall_re+='|notify me (when|once)'
-    stall_re+='|notification[^.]*before (proceeding|continuing)'
-    stall_re+='|continue automatically'
-    stall_re+='|I.ll continue (once|automatically)'
-    stall_re+="|I.ll be notified"
-    # #1374: "Build and monitor are running in the background - I'll pick this up once the
-    # completion notification arrives" slipped past every alternative above (no "wait", no
-    # "notify me when/once"). The first version of this fix used
-    # `I.ll (pick (this|it) up|resume|continue this)[^.]*(once|when|after)` with no
-    # background/monitor/notification anchor at all, which matched ordinary unrelated sentences
-    # like "I'll resume the migration script once the schema review is done" - the exact
-    # false-positive shape the header comment above says this function must never produce
-    # (caught in review before merge, not live). Anchored both directions instead - the anchor
-    # word can appear either before or after the pick-up/resume/continue phrase within the same
-    # sentence (bash ERE has no lookbehind, hence two alternatives rather than one) - which still
-    # matches every #1374/#215 confirmed phrasing without matching the legitimate "the next cycle
-    # will pick up once CI settles" case or an unrelated "I'll resume ... once ..." sentence.
-    stall_re+='|I.ll (pick (this|it) up|resume|continue this)[^.]*(background|monitor|notification)'
-    stall_re+='|(background|monitor|notification)[^.]*I.ll (pick (this|it) up|resume|continue this)'
-    _claude_text_tool_answers background-stall "${result_text}" --pattern "${stall_re}" || return 2
-    return "${podman_tool_status}"
-}
-
-# Prints the permission denials recorded in the Claude JSON result in $1, one "- <tool>: <detail>" line each, as
-# handle_claude_permission_denials logs them, or nothing when the array is absent, empty or not an array. The tool
-# renders them (credfeto-orchestrator podman denials-summary --result <file>, through _claude_result_tool_answers):
-# each element that is not an object is shown as a "malformed-denial-entry" whose tool_input is the raw element, so
-# one odd entry never hides the rest (#1328); the detail is tool_input's command, else its file_path, else
-# tool_input itself as JSON text cut to 200 characters; and runs of CR and LF collapse to one space, so one denial is
-# always one line. Prints the tool's output and returns its status: 0, or 1 where jq would have failed on the file.
-# Returns 2 (unknown), printing nothing, when the tool gives no answer.
-claude_result_permission_denials_summary() {
-    local tmpfile="$1" podman_tool_status podman_tool_output
-    _claude_result_tool_answers denials-summary "${tmpfile}" || return 2
-    printf '%s' "${podman_tool_output}"
-    return "${podman_tool_status}"
-}
-
-# The session result reads of claude_result_read (run_claude_fresh, handle_claude_is_error, invoke_claude), each the
-# name of the tool query that answers it. The tool prints what jq -r prints for the read's program over the file:
-#   result-text             .result // ""
-#   result-error-text       .result // "Unknown error"
-#   result-terminal-reason  .terminal_reason // ""
-#   result-api-error-status .api_error_status // ""
-#   result-is-error         .is_error // false
-#   result-type-check       .type == "result"
-#   result-object-check     type == "object" and (has("result") or has("is_error"))
-_CLAUDE_RESULT_READS=(result-text result-error-text result-terminal-reason result-api-error-status result-is-error
-    result-type-check result-object-check)
-
-# Prints what jq -r prints for the session result read $1 (one of _CLAUDE_RESULT_READS) of the Claude JSON result in
-# $2, as the tool answers it (_claude_result_tool_answers), and returns the tool's status: 0 where jq succeeds, 1
-# where jq fails (a file that is missing or is not JSON, or a program that fails on what it holds).
-# Returns 2 (unknown), printing nothing, for a read name it does not know or when the tool gives no answer; each
-# caller decides what an unknown read means for it, and none takes it for a good result.
-claude_result_read() {
-    local read="$1" tmpfile="$2" podman_tool_status podman_tool_output
-    [[ " ${_CLAUDE_RESULT_READS[*]} " == *" ${read} "* ]] || return 2
-    _claude_result_tool_answers "${read}" "${tmpfile}" || return 2
-    printf '%s' "${podman_tool_output}"
-    return "${podman_tool_status}"
-}
-
-# Returns jq -e's verdict on the boolean read $1 of the Claude JSON result in $2, from the tool's answer to the read
-# (what jq -r prints, as claude_result_read): 0 (true) only when the tool exited 0 and the last line it printed is
-# exactly "true", since jq -e judges by its last output; 1 (false) when the read failed (status 1), printed nothing
-# (a file with no JSON text) or ended on anything else (a file of several JSON texts prints one line for each, and the
-# last decides). Returns 2 (unknown) when the tool gives no answer. Shared by claude_result_is_result_type and
-# claude_result_has_result_object.
-_claude_result_check() {
-    local read="$1" tmpfile="$2" podman_tool_status podman_tool_output last_line
-    _claude_result_tool_answers "${read}" "${tmpfile}" || return 2
-    [ "${podman_tool_status}" = 0 ] || return 1
-    last_line=${podman_tool_output%$'\n'}
-    last_line=${last_line##*$'\n'}
-    [ "${last_line}" = true ]
-}
-
-# Returns 0 when the Claude JSON result in $1 is a result message (jq -e '.type == "result"'), 1 when it is not, 2
-# when the tool gives no answer (_claude_result_check)
-claude_result_is_result_type() {
-    _claude_result_check result-type-check "$1"
-}
-
-# Returns 0 when the Claude JSON result in $1 is an object holding result or is_error, as a finished session writes
-# (jq -e 'type == "object" and (has("result") or has("is_error"))'), 1 when it is not, 2 when the tool gives no
-# answer (_claude_result_check)
-claude_result_has_result_object() {
-    _claude_result_check result-object-check "$1"
-}
-
-# Runs one read of a Claude JSON result (the file in $2) through Credfeto.Orchestrator.Cmd (#252), which runs the
-# read's jq program itself over the file. Returns 0 when the tool answered, with its exit status in podman_tool_status
-# and what it printed in podman_tool_output (the caller declares both local): exit 0 where jq -r exits 0, printing
-# exactly what jq prints, and exit 1 where jq fails, for any file and any content. Any other status (2 a usage error,
-# 3 a file it refuses, 125 the answer could not be written, 126 or 127 the tool is missing, 130 and above a signal) is
-# no answer: this warns, naming the query and the exit status, and returns 1, and the caller returns 2 (unknown);
-# nothing runs jq in bash instead. Every installed tool has these reads, so --capabilities is not asked. The tool's
-# stderr goes to /dev/null.
-_claude_result_tool_answers() {
-    local query="$1" result_file="$2" text status
-    # The tool's exit status after a dot keeps the output's own trailing newlines, which $(...) would drop
-    text=$(
-        "${ORCHESTRATOR_CMD}" podman "${query}" --result "${result_file}" < /dev/null 2> /dev/null
-        printf '.%s' "$?"
-    )
-    status=${text##*.}
-    case "${status}" in
-        0 | 1)
-            podman_tool_status=${status}
-            podman_tool_output=${text%.*}
-            return 0
-            ;;
-    esac
-    warn "${ORCHESTRATOR_CMD} podman ${query} failed (exit ${status}); taking its answer as unknown"
-    return 1
-}
-
-# Parses and surfaces any permission_denials recorded in the Claude JSON result (#1328).
-# Confirmed live: a PreToolUse hook block (e.g. enforce-git-policy rejecting a bare
-# git fetch) populates this field independently of Claude Code's own permission system.
-# Since #1331, the container also runs under --permission-mode dontAsk (previously
-# --dangerously-skip-permissions, which bypassed that separate system entirely and so
-# could never populate this field on its own), so a denial can now originate from either
-# source, with no code change needed here: the field's shape is the same regardless of
-# origin. Always logs a summary
-# when denials are present, and notifies Discord so a denial doesn't require someone to go
-# read journald to notice it. No-ops (no log, no notification) when the array is absent,
-# empty, or not an array.
-# Arguments: tmpfile (the Claude JSON result), item_type, item_id. Prints the rendered summary
-# on stdout (empty when no denials were found) so the caller can capture it directly instead of
-# routing it through a global. A file the read fails on (status 1, not JSON) shows no denials, as
-# jq showed none; invoke_claude's result-object check stops that run. When the tool gives no answer
-# (2, unknown), this prints nothing, notifies no one and returns 2, so invoke_claude stops the run
-# rather than record a session whose denials it could not read.
-handle_claude_permission_denials() {
-    local tmpfile="$1" item_type="$2" item_id="$3"
-
-    local summary summary_status=0
-    summary=$(claude_result_permission_denials_summary "${tmpfile}") || summary_status=$?
-    [ "${summary_status}" -ne 2 ] || return 2
-    [ -n "${summary}" ] || return 0
-
-    # Counting rendered lines rather than a second independent jq pass means the count can
-    # never disagree with what is actually shown - it IS what was shown (simplify review,
-    # #1328). Every line unconditionally starts with the literal "- " prefix above, so this
-    # is not affected by anything denial content itself might contain.
-    local denials_count
-    denials_count=$(printf '%s\n' "${summary}" | grep -c '^- ')
-
-    warn "Claude reported ${denials_count} permission denial(s) for ${REPO_FULL}:
-${summary}"
-
-    notify_discord_permission_denials "${item_type}" "${item_id}" "${summary}" "${denials_count}"
-
-    printf '%s' "${summary}"
-}
-
-# Narrow heuristic for a session's final result text being a short, clearly-diagnostic refusal
-# (e.g. "every gh invocation is denied by the permission system") rather than ordinary long-form
-# workflow narration that happens to mention "denied" in passing - same style and same false-
-# positive concern as claude_result_indicates_background_stall above. Gated to a fixed length cap
-# so a normal multi-paragraph implementation summary can never match regardless of wording, since
-# a genuine diagnostic refusal is always short (the session gave up almost immediately). The cap is tested in bash
-# (${#} counts characters or bytes by locale); the tool matches the rest (_claude_text_tool_answers). Returns 2 when
-# the tool gives no answer, which the caller takes for "no refusal".
-claude_result_indicates_diagnostic_refusal() {
-    local result_text="$1" podman_tool_status podman_tool_output
-    [ "${#result_text}" -le 500 ] || return 1
-
-    local refusal_re='denied by the permission system'
-    refusal_re+='|I can.t proceed without'
-    refusal_re+='|is denied'
-    refusal_re+='|need you to [^.]*(confirm|allowlist)'
-
-    _claude_text_tool_answers diagnostic-refusal "${result_text}" --pattern "${refusal_re}" || return 2
-    return "${podman_tool_status}"
-}
-
-# Returns 0 (true) if the session's final message says it stopped because it believed a tool was
-# denied or disabled for the rest of the session: it mentions a denial, says the session gave up,
-# and does not say how it carried on (see TOOL_DENIAL_MENTION_PATTERNS and the arrays after it in
-# lib/globals). Negated workaround phrases ("Nothing was pushed") are removed, leftmost first and
-# each replaced by a space, before the workaround test, so they do not hide a quit. Kept separate
-# from claude_result_indicates_diagnostic_refusal so the .last-diagnostic marker it feeds keeps
-# its own, narrower rules. The tool judges it (_claude_text_tool_answers); returns 2 when the tool gives no answer,
-# which the caller takes for "not a quit".
-claude_result_indicates_tool_denied_quit() {
-    local result_text="$1" mention_re give_up_re workaround_re negated_re podman_tool_status podman_tool_output
-    mention_re=$(IFS='|'; printf '%s' "${TOOL_DENIAL_MENTION_PATTERNS[*]}")
-    give_up_re=$(IFS='|'; printf '%s' "${TOOL_DENIED_GIVE_UP_PATTERNS[*]}")
-    workaround_re=$(IFS='|'; printf '%s' "${TOOL_DENIED_WORKAROUND_PATTERNS[*]}")
-    negated_re=$(IFS='|'; printf '%s' "${TOOL_DENIED_NEGATED_WORKAROUND_PATTERNS[*]}")
-    _claude_text_tool_answers tool-denied-quit "${result_text}" --mention "${mention_re}" \
-        --give-up "${give_up_re}" --workaround "${workaround_re}" --negated "${negated_re}" || return 2
-    return "${podman_tool_status}"
-}
-
-# Prints CLEAN or FINDINGS when the session's final message has a line that is exactly
-# REVIEW_RESULT_CLEAN_MARKER or REVIEW_RESULT_FINDINGS_MARKER (lib/globals), ignoring surrounding
-# whitespace (a trailing CR included) and case, or nothing when it has neither (#1749). A marker
-# inside a sentence is not a marker line. FINDINGS wins over CLEAN when both appear. The tool reads it
-# (_claude_text_tool_answers) and always answers with exit 0. Returns 2, printing nothing, when the tool gives no
-# answer or exits 1, which it never answers with: a caller must not take that for "no marker line".
-review_result_marker() {
-    local result_text="$1" podman_tool_status podman_tool_output
-    _claude_text_tool_answers review-result-marker "${result_text}" \
-        --clean-marker "${REVIEW_RESULT_CLEAN_MARKER}" --findings-marker "${REVIEW_RESULT_FINDINGS_MARKER}" || return 2
-    [ "${podman_tool_status}" = 0 ] || return 2
-    printf '%s' "${podman_tool_output}"
-}
-
-# Returns 0 (true) if the session's final message reports a clean review. A result line
-# (review_result_marker, #1749) decides it outright: CLEAN is clean and FINDINGS never is. Without
-# one, it falls back to the patterns: the code or security
-# review skill found nothing (CLEAN_REVIEW_PATTERNS) and the message mentions no findings, fix,
-# push, commit, non-convergence or Blocked label (REVIEW_FINDINGS_PATTERNS) once negated phrases
-# ("nothing was fixed") are removed, leftmost first and each replaced by a space, as
-# claude_result_indicates_tool_denied_quit does. Conservative by design: an empty message, or any
-# doubt, is not clean. Used only to advance a review board the session left unchanged
-# (pr_clean_review_board_advance, lib/github-status). The tool judges a message that is not empty, result line
-# included (_claude_text_tool_answers); returns 2 when the tool gives no answer, which the caller takes for "not
-# clean".
-claude_result_indicates_clean_review() {
-    local result_text="$1" clean_re findings_re negated_re podman_tool_status podman_tool_output
-    [ -n "${result_text}" ] || return 1
-    clean_re=$(IFS='|'; printf '%s' "${CLEAN_REVIEW_PATTERNS[*]}")
-    findings_re=$(IFS='|'; printf '%s' "${REVIEW_FINDINGS_PATTERNS[*]}")
-    negated_re=$(IFS='|'; printf '%s' "${REVIEW_FINDINGS_NEGATED_PATTERNS[*]}")
-    _claude_text_tool_answers clean-review "${result_text}" --clean-marker "${REVIEW_RESULT_CLEAN_MARKER}" \
-        --findings-marker "${REVIEW_RESULT_FINDINGS_MARKER}" --clean "${clean_re}" --findings "${findings_re}" \
-        --negated "${negated_re}" || return 2
-    return "${podman_tool_status}"
-}
-
-# Prints the names of the tool calls denied in a Claude JSON result, comma-separated and
-# deduplicated, or nothing when there were none: the program a denied Bash command runs, or the
-# tool name for any other tool. For Bash, leading NAME=value assignments are skipped because an
-# assignment can carry a token. Bare "(" or "{" words and wrapper words (env, sudo, command, exec,
-# nohup, time, xargs) are skipped too, along with each wrapper's options (any word starting with
-# "-") and the separate value of the options known to take one, such as sudo -u, so the program
-# the wrapper runs is reported rather than an option or its value. A quoted option value that
-# spans several words gives "(other)", since a word from inside the quotes is not the program. A
-# leading "(", "{" or quote is then dropped from the word that is left, and only the basename of a
-# path is kept. Anything that is still not a plain short name becomes "(other)" rather than being
-# trimmed into shape, so no secret, path or argument can reach the tab-separated state line or a
-# Discord field. The tool reads them (credfeto-orchestrator podman denied-command-names --result <file>, through
-# _claude_result_tool_answers). Prints the tool's output and returns its status: 0, or 1 where jq would have failed on
-# the file. Returns 2 (unknown), printing nothing, when the tool gives no answer.
-claude_result_denied_command_names() {
-    local tmpfile="$1" podman_tool_status podman_tool_output
-    _claude_result_tool_answers denied-command-names "${tmpfile}" || return 2
-    printf '%s' "${podman_tool_output}"
-    return "${podman_tool_status}"
-}
-
-# Clears the SESSION_* outcome globals (lib/globals), so a session that dies before reaching the
-# capture below can never leave the previous session's outcome behind for the caller to read.
-# shellcheck disable=SC2034  # the SESSION_* globals are read by lib/state after sourcing
-reset_session_outcome() {
-    SESSION_DENIAL_COUNT=0
-    SESSION_DENIED_COMMANDS=""
-    SESSION_TOOL_DENIED_QUIT=0
-    SESSION_RESULT_TEXT=""
-}
-
-# Sets every SESSION_* outcome global from this session's result. Arguments: tmpfile (the Claude
-# JSON result), denials_summary (handle_claude_permission_denials' rendered "- tool: detail"
-# lines), result_text. The count is taken from the rendered lines, as
-# handle_claude_permission_denials does, so it always agrees with what was logged. Each global is
-# assigned on every path, so nothing depends on the reset at the top of invoke_claude.
-# shellcheck disable=SC2034  # the SESSION_* globals are read by lib/state after sourcing
-capture_session_outcome() {
-    local tmpfile="$1" denials_summary="$2" result_text="$3"
-    SESSION_RESULT_TEXT="${result_text}"
-    if [ -n "${denials_summary}" ]; then
-        SESSION_DENIAL_COUNT=$(printf '%s\n' "${denials_summary}" | grep -c '^- ')
-        # The names are informational only (the session-denials line and its Discord field), so a read that fails (1)
-        # or gets no answer from the tool (2, unknown, which the read has already warned about) leaves them empty
-        # rather than stopping a session whose denials were read and counted above.
-        SESSION_DENIED_COMMANDS=$(claude_result_denied_command_names "${tmpfile}") || SESSION_DENIED_COMMANDS=""
-    else
-        SESSION_DENIAL_COUNT=0
-        SESSION_DENIED_COMMANDS=""
-    fi
-    if claude_result_indicates_tool_denied_quit "${result_text}"; then
-        SESSION_TOOL_DENIED_QUIT=1
-    else
-        SESSION_TOOL_DENIED_QUIT=0
-    fi
-    return 0
-}
-
-# Persists this session's diagnostic signal (#1448) so a later idle-exhaustion/runaway Blocked
-# comment on this item can quote it instead of only ever showing the generic "worked N times"
-# text - the actual reason (e.g. every gh call denied) previously only ever reached Discord
-# (#1328), deduplicated and never posted to the PR/issue a human is actually looking at. Prefers
-# the permission-denials summary (the caller's own capture of handle_claude_permission_denials'
-# output) over the result-text heuristic, since a denials summary is a structured signal while the
-# heuristic is best-effort text matching; overwritten (not accumulated) every invocation,
-# mirroring mark_background_stall/clear_background_stall_marker, so the marker always reflects
-# only the most recent session's outcome and stale diagnostics from many cycles ago never leak
-# into an unrelated later block reason.
-record_last_session_diagnostic() {
-    local item_type="$1" item_id="$2" result_text="$3" denials_summary="$4"
-
-    if [ -n "${denials_summary}" ]; then
-        save_last_diagnostic "${item_type}" "${item_id}" "${denials_summary}"
-    elif claude_result_indicates_diagnostic_refusal "${result_text}"; then
-        save_last_diagnostic "${item_type}" "${item_id}" "${result_text}"
-    else
-        clear_last_diagnostic "${item_type}" "${item_id}"
-    fi
-}
 
 # In cgroup v2, the "no-internal-process" constraint forbids a cgroup that
 # directly contains processes from having child cgroups with domain controllers
@@ -622,7 +39,7 @@ record_last_session_diagnostic() {
 #   the service cgroup's subtree_control so container child cgroups get
 #   pids.max, memory.max, cpu.max etc.
 #
-# Sets PODMAN_CGROUP_PARENT so invoke_claude passes --cgroup-parent to every
+# Sets PODMAN_CGROUP_PARENT so the tool's session run passes --cgroup-parent to every
 # podman run call.  No-op when not running from a system service.
 setup_cgroup_leaf() {
     local svcgroup leaf_dir cgroupfs_path controller
@@ -754,7 +171,7 @@ prune_transcripts() {
 
 # Purges idle CodeGraph index directories (prune_idle_item_dirs), on the same lifecycle as the
 # transcripts except that the directory's own mtime counts as use: a session that only queries
-# the index writes no file in it, so add_codegraph_index_podman_args touches the directory each
+# the index writes no file in it, so the tool's session run touches the directory each
 # time it is mounted, and CodeGraph creating or removing a file in it changes it too.
 prune_codegraph_indexes() {
     prune_idle_item_dirs "$(codegraph_index_root_path)" "CodeGraph index files" "CodeGraph index" 1
@@ -764,7 +181,7 @@ prune_codegraph_indexes() {
 # cgroup is clean when the next timer fires and systemd does not warn about
 # left-over processes. Registered as an EXIT trap by main, and again by
 # prepare_claude_container_args (whose trap replaces main's), so it runs on any exit: success,
-# die, or signal, whether or not invoke_claude was called.
+# die, or signal, whether or not the tool's session run was called.
 # Scoped to the agent bound to SSH_AUTH_SOCK's own socket and this user (the processes the service unit's
 # ExecStartPre pkill in lib/systemd-units matches) - an unscoped 'pkill ssh-agent' matches any process with that
 # name system-wide, including an unrelated interactive login agent (#1122).
@@ -808,8 +225,8 @@ ssh_agent_key_state() {
 # Loads default SSH keys into the agent if SSH_AUTH_SOCK is set and the agent
 # currently holds no keys.  Silent when keys are already loaded (avoids
 # redundant re-adds across timer firings) or when SSH_AUTH_SOCK is entirely
-# absent.  Dies (host-health path, same as the gpg-agent check beside it in
-# main) when the socket exists but nothing answers on it - a dead/stale agent
+# absent.  Dies (host-health path, as the tool's gpg-agent check does in the
+# session) when the socket exists but nothing answers on it - a dead/stale agent
 # would otherwise pass silently, get mounted into every agent container, and
 # fail every push inside it instead of failing fast here (#1103). Fails closed the same way when
 # ssh_agent_key_state cannot tell whether the agent holds a key (status 3, or anything else it
@@ -837,97 +254,6 @@ preload_ssh_keys() {
             "Cannot preload SSH keys: no SSH keys could be loaded into the agent at \`${SSH_AUTH_SOCK}\` - import a key with 'ssh-add <key-file>' on the host."
         die "ssh-add: no SSH keys could be loaded - import a key with 'ssh-add <key-file>'"
     }
-}
-
-# Fast-fails if GIT_SIGNING_KEY is set but gpg-agent is not running or the key is absent from the
-# keyring. Notifies the operator via Discord (host-infrastructure failure, not item-specific)
-# before dying - never touches GitHub (#1101): a dead host gpg-agent is not a fault of whichever
-# issue/PR happened to be selected this tick.
-verify_gpg_signing_ready() {
-    [ -n "${GIT_SIGNING_KEY}" ] || return 0
-
-    if ! gpg-connect-agent /bye >/dev/null 2>&1; then
-        notify_discord_host_health gpg_agent_down \
-            "Cannot start agent session: \`gpg-agent\` is not running on the host. Run \`gpgconf --launch gpg-agent\` and retry."
-        die "gpg-agent is not running - run 'gpgconf --launch gpg-agent' to start it"
-    fi
-
-    if ! gpg --batch --no-tty --list-secret-keys "${GIT_SIGNING_KEY}" >/dev/null 2>&1; then
-        notify_discord_host_health gpg_key_missing \
-            "Cannot start agent session: signing key \`${GIT_SIGNING_KEY}\` is not in the GPG keyring. Import it with \`gpg --import <key-file>\` on the host."
-        die "Signing key ${GIT_SIGNING_KEY} not found in GPG keyring - import it with 'gpg --import'"
-    fi
-}
-
-# Appends GPG volume/socket args to PODMAN_RUN_ARGS.
-# Creates a tmpdir containing only the signing public key and forwards the
-# gpg-agent extra socket into it - no private key material is exposed to the
-# container.  Dies if GIT_SIGNING_KEY is set but the secure path is not available,
-# because there is no safe fallback (mounting ~/.gnupg exposes private keys).
-add_gpg_podman_args() {
-    local extra_socket
-    extra_socket=$(gpgconf --list-dirs agent-extra-socket 2>/dev/null) || extra_socket=""
-
-    # When the service runs with XDG_RUNTIME_DIR set, gpg-agent creates its sockets
-    # in $XDG_RUNTIME_DIR/gnupg/ rather than ~/.gnupg/.  gpgconf --list-dirs may
-    # still return the ~/.gnupg path, which could be a stale socket file left behind
-    # when a previous gpg-agent was killed with SIGKILL.  Prefer the live runtime-dir
-    # socket when it exists.
-    if [ -n "${XDG_RUNTIME_DIR}" ]; then
-        local runtime_extra="${XDG_RUNTIME_DIR}/gnupg/S.gpg-agent.extra"
-        [ -S "${runtime_extra}" ] && extra_socket="${runtime_extra}"
-    fi
-
-    [ -n "${GIT_SIGNING_KEY}" ] || return 0
-
-    [ -S "${extra_socket}" ] \
-        || die "GPG agent extra socket not available - run 'gpgconf --launch gpg-agent' and ensure it creates an extra socket"
-
-    GPG_PUBKEY_TMPDIR=$(TMPDIR="${XDG_RUNTIME_DIR:-/tmp}" mktemp -d --suffix=.gnupghome) \
-        || die "Failed to create tmpdir for GPG pubkey gnupghome"
-    chmod 0700 "${GPG_PUBKEY_TMPDIR}"
-    gpg --batch --no-tty --export "${GIT_SIGNING_KEY}" 2>/dev/null \
-            | GNUPGHOME="${GPG_PUBKEY_TMPDIR}" gpg --batch --no-tty --import --quiet 2>/dev/null \
-        || die "GPG public key export/import failed for ${GIT_SIGNING_KEY} - ensure the key is in the local keyring"
-    PODMAN_RUN_ARGS+=( --volume "${GPG_PUBKEY_TMPDIR}:/home/developer/.gnupg:rw" )
-    PODMAN_RUN_ARGS+=( --volume "${extra_socket}:/home/developer/.gnupg/S.gpg-agent:ro" )
-}
-
-# Appends to PODMAN_RUN_ARGS what only an agent session needs, never the pre-commit pre-check:
-# GPG signing (after verify_gpg_signing_ready), ~/.database, the persistent ~/.claude state
-# mounts, the work item's transcript directory (transcript_dir, already created) as
-# ~/.claude/projects, the ~/.cache/orchestrator/global mount and GIT_SIGNING_KEY.
-# Kept above run_precommit_precheck: shellcheck tracks PODMAN_RUN_ARGS in file order, and an append
-# below that function's subshell is reported as a change the subshell might lose (SC2030/SC2031).
-add_agent_session_podman_args() {
-    local transcript_dir="$1" d
-
-    verify_gpg_signing_ready
-    add_gpg_podman_args
-    if [ -f "${HOME}/.database" ]; then
-        PODMAN_RUN_ARGS+=( --volume "${HOME}/.database:/home/developer/.database:ro" )
-    else
-        warn "\$HOME/.database not found - database credentials will not be available in the agent container"
-    fi
-    for d in sessions session-env plans cache backups; do
-        PODMAN_RUN_ARGS+=( --volume "${CLAUDE_STATE_DIR}/${d}:/home/developer/.claude/${d}:rw" )
-    done
-    PODMAN_RUN_ARGS+=( --volume "${transcript_dir}:/home/developer/.claude/projects:rw" )
-    # /home/developer/.cache/orchestrator/global (#1380): this fixed, known-in-advance mount
-    # target assumes XDG_CACHE_HOME is unset in this image, matching entrypoint.sh's and
-    # cache-gh-lookups' own "${XDG_CACHE_HOME:-${HOME}/.cache}" fallback for the same
-    # directory (test/entrypoint-cache-path-parity.bats asserts the two literal copies of
-    # that expression match). Deliberately not pinned via an image-wide ENV XDG_CACHE_HOME:
-    # that would also redirect every other XDG-aware tool's cache in the container (npm, pip,
-    # eslint/stylelint wrappers, ...) onto this same path for no benefit to them, and some
-    # tools resolve their own default differently once XDG_CACHE_HOME is explicitly set versus
-    # left unset. containers/agent/Dockerfile instead pre-creates
-    # /home/developer/.cache/orchestrator/{local,global} with correct ownership directly, so
-    # this mount target already exists rather than depending on this assumption at all.
-    PODMAN_RUN_ARGS+=( --volume "${ORCHESTRATOR_CACHE_DIR}/global:/home/developer/.cache/orchestrator/global:rw" )
-    if [ -n "${GIT_SIGNING_KEY}" ]; then
-        PODMAN_RUN_ARGS+=( --env "GIT_SIGNING_KEY=${GIT_SIGNING_KEY}" )
-    fi
 }
 
 # Appends a read-only /dev/null mount over every untracked regular file under REPO_WORK_DIR whose
@@ -1001,48 +327,6 @@ is_never_secret_file() {
     return 1
 }
 
-# Mounts the work item's CodeGraph index directory (codegraph_index_dir_path in lib/state, which
-# explains the layout and lifecycle) at the container's ${CONTAINER_REPO_PATH}/.codegraph, where
-# the entrypoint's codegraph init and the codegraph MCP server look for it. Kept outside the
-# checkout, the index survives the git clean -fdX that follows every session and pre-check.
-# Called by invoke_claude only, after prepare_claude_container_args: the pre-check never builds
-# or reads the index, so its container gets no mount. podman creates the empty .codegraph
-# mountpoint in the checkout, which that git clean removes afterwards. Non-fatal: when the
-# directory cannot be created the session runs without the mount, and the entrypoint builds a
-# throwaway index in the checkout, because a missing index only makes code lookups slower.
-# The directory is touched on every mount (through a pivoted PR's link, the Issue's directory), so
-# prune_codegraph_indexes measures idleness from the last session that used the index rather than
-# the last change to it; a failed touch only risks an earlier purge and a fresh init.
-# Skipped, with a warning, when the checkout tracks anything under .codegraph: the mount would
-# hide those files, git in the container would see them as deleted, and the agent's git add -A
-# could commit the deletion. The entrypoint makes the same check itself and then skips CodeGraph
-# (checkout_tracks_codegraph in containers/agent/entrypoint.sh), so the session runs without an
-# index rather than writing one among the tracked files. The index directory is neither created
-# nor touched then, because no session uses it. The mount is skipped the same way, with a warning
-# naming the failure, when git ls-files fails on the checkout, because the files it cannot list
-# may be tracked (fail closed, as in the entrypoint). checkout_tracks_codegraph (lib/state) makes
-# the check.
-add_codegraph_index_podman_args() {
-    local item_type="$1" item_id="$2" index_dir tracking=0
-    checkout_tracks_codegraph || tracking=$?
-    if [ "${tracking}" -eq 0 ]; then
-        warn "The checkout tracks files under .codegraph, so the CodeGraph index is not mounted over them - this session runs without a CodeGraph index"
-        return 0
-    fi
-    if [ "${tracking}" -eq 2 ]; then
-        warn "git ls-files -- .codegraph failed in ${REPO_WORK_DIR}, so the CodeGraph index is not mounted in case the checkout tracks files there - this session runs without a CodeGraph index"
-        return 0
-    fi
-    index_dir=$(codegraph_index_dir_path "${item_type}" "${item_id}")
-    if ! ensure_item_state_dir "${index_dir}" quiet; then
-        warn "Failed to create CodeGraph index directory: ${index_dir} - this session's index will not be kept"
-        return 0
-    fi
-    touch "${index_dir}" 2>/dev/null \
-        || warn "Failed to record use of CodeGraph index directory ${index_dir}, so it may be purged as idle"
-    PODMAN_RUN_ARGS+=( --volume "${index_dir}:${CONTAINER_REPO_PATH}/.codegraph:rw" )
-}
-
 # Verify all --volume source paths in PODMAN_RUN_ARGS exist with the expected
 # type before calling podman run.  Podman auto-creates any missing bind-mount
 # source as a directory; if that path is later expected to be a socket, the
@@ -1072,39 +356,17 @@ validate_bind_mounts() {
     done
 }
 
-# Removes the per-invocation CLAUDE.md tempfile and GPG pubkey tempdir and resets their
-# globals. Shared by every invoke_claude exit path (success, infra-failure early-return, and
-# the "no result object" die) so cleanup cannot drift between them (#1133).
-# Removes the per-invocation CLAUDE.md tempfile, GPG pubkey tempdir, and any podman secrets
-# created for this invocation (Claude OAuth / GH Enterprise tokens, plus the kb token secret KB_MCP_SECRET_NAME when KB_MCP_TOKEN is set), resetting their globals.
-# Shared by every invoke_claude exit path (success, infra-failure early-return, and the "no
-# result object" die) so cleanup cannot drift between them, AND by the EXIT trap - which used
-# to be the ONLY thing that removed the podman secrets, firing only when the whole oneshot
-# process exits. That was fine while every invocation was followed by an immediate process
-# exit, but the #1133 infra-failure path uses `continue` to keep the main loop scanning other
-# items in the same run, so a secret created for a failed item could sit in the podman secret
-# store - readable by anything else with local podman access - for the rest of the run instead
-# of being removed immediately (#1133 review). Calling this explicitly on every path closes
-# that gap regardless of how long the caller's process keeps running afterwards.
+# Removes the per-invocation CLAUDE.md tempfile and scratch directory of the pre-check's container and resets their
+# globals; run by the EXIT trap prepare_claude_container_args installs.
 cleanup_claude_invocation_tmpfiles() {
     if [ -n "${CLAUDE_MD_TMPFILE}" ]; then
         rm -f "${CLAUDE_MD_TMPFILE}"
         CLAUDE_MD_TMPFILE=""
     fi
-    if [ -n "${GPG_PUBKEY_TMPDIR}" ]; then
-        rm -rf "${GPG_PUBKEY_TMPDIR}"
-        GPG_PUBKEY_TMPDIR=""
-    fi
     if [ -n "${CLAUDE_SCRATCH_TMPDIR}" ]; then
         rm -rf "${CLAUDE_SCRATCH_TMPDIR}"
         CLAUDE_SCRATCH_TMPDIR=""
     fi
-    remove_podman_secret "${PODMAN_SECRET_NAME}"
-    PODMAN_SECRET_NAME=""
-    remove_podman_secret "${GH_ENTERPRISE_SECRET_NAME}"
-    GH_ENTERPRISE_SECRET_NAME=""
-    remove_podman_secret "${KB_MCP_SECRET_NAME}"
-    KB_MCP_SECRET_NAME=""
 }
 
 # Removes the named podman secret, ignoring any error; does nothing for an empty name.
@@ -1118,7 +380,7 @@ remove_podman_secret() {
 # whatever podman does (a secret already gone is not a failure). The tool always removes them (podman remove-secrets,
 # _podman_tool_did; since slice 95 of ~109 there is no switch, dry run or bash version). When the tool gives no answer
 # this warns that the secrets' removal was not done and still returns 0: a secret left behind makes the next launch's
-# create_secret fail, and create_podman_secret then notifies and dies before any container starts.
+# secret creation fail (the tool's run session), which then stops before any container starts.
 remove_podman_secrets() {
     local name podman_tool_status
     local -a tool_args=()
@@ -1129,183 +391,162 @@ remove_podman_secrets() {
     return 0
 }
 
-# Creates the podman secret named in $1 from what stdin holds (podman secret create <name> -), podman's output passed
-# through, and returns 0 when podman did and 1 when it failed. The tool always creates it (podman create-secret,
-# _podman_tool_did; since slice 89 of ~109 there is no switch, dry run or bash version): podman inherits the tool's
-# stdin and stdout, so the secret goes from the caller's pipe straight to podman and the tool never reads it. When the
-# tool gives no answer (it refuses a name that is not UTF-8, cannot start podman, or is missing) this warns and returns
-# 1, the secret not created, so create_podman_secret notifies and dies before any container starts.
-create_secret() {
-    local name="$1" podman_tool_status
-    _podman_tool_did create-secret --name "${name}" || return 1
-    return "${podman_tool_status}"
-}
-
-# Recreates the podman secret <secret_name> from <token> and appends its --secret argument
-# (<secret_name>,<options>) to PODMAN_RUN_ARGS. On failure, including a create_secret the tool
-# gave no answer for, it notifies Discord and dies with "Failed to create Podman secret for
-# <label>", so no container starts without the secret. The token reaches podman only on stdin, never as
-# an argument. Call it directly, never in a pipeline or $(...): a subshell would lose the
-# PODMAN_RUN_ARGS append and turn die into a subshell exit.
-create_podman_secret() {
-    local item_type="$1" item_id="$2" secret_name="$3" token="$4" options="$5" label="$6"
-    remove_podman_secret "${secret_name}"
-    printf '%s' "${token}" | create_secret "${secret_name}" \
-        || { notify_discord_claude_error "${item_type}" "${item_id}" "Failed to create Podman secret for ${label}"; die "Failed to create Podman secret for ${label}"; }
-    PODMAN_RUN_ARGS+=( --secret "${secret_name},${options}" )
-}
-
-# The --secret options for a token only the container's root-owned token broker may read: a
-# file at /run/secrets/<file>, owned by root with mode 0400, rather than an environment
-# variable every process the agent starts would inherit.
-root_only_secret_options() {
-    printf 'type=mount,target=%s,uid=0,gid=0,mode=0400' "$1"
-}
-
-# Runs a single FRESH claude session for one workflow phase and returns 0 on success.
-# All user-visible messages and Claude's text response go to stderr so the caller can
-# review what was done.  No session is persisted - every invocation starts clean.
-# Runs claude inside a rootless Podman container named orchestrator-<OWNER>.
-# Returns 2 when the container failed before Claude ever ran (see run_claude_fresh) - the
-# caller (main) must skip this item without counting it against the invocation budget (#1133).
-invoke_claude() {
-    local prompt="$1" item_type="${2:-}" item_id="${3:-}" claude_md_content="${4:-}"
-    local tmpfile owner_token container_name
-
-    reset_session_outcome
-
-    # The tool counts the prompt (prompt_exceeds_max_chars, lib/prompts). It has just built it, so a count that fails
-    # means a broken tool: start nothing, and stop the tick as for a prompt that is too long.
-    local prompt_len length_status=0
-    prompt_len=$(prompt_exceeds_max_chars "${prompt}") || length_status=$?
-    if [ "${length_status}" -eq 0 ]; then
-        notify_discord_claude_error "${item_type}" "${item_id}" \
-            "Prompt is too long: ${prompt_len} characters (max ${MAX_PROMPT_CHARS})"
-        die "Prompt is too long: ${prompt_len} characters exceeds limit of ${MAX_PROMPT_CHARS}"
-    elif [ "${length_status}" -ne 1 ]; then
-        notify_discord_claude_error "${item_type}" "${item_id}" \
-            "The prompt's length could not be checked: ${ORCHESTRATOR_CMD} prompt check-length failed"
-        die "The prompt's length could not be checked: ${ORCHESTRATOR_CMD} prompt check-length failed"
-    fi
-
-    # Checked before the pre-flight (prune, pull) and before anything is created, so a launch
-    # without an item does no work and leaves nothing behind.
-    if [ -z "${item_type}" ] || [ -z "${item_id}" ]; then
-        notify_discord_claude_error "${item_type}" "${item_id}" "An agent container launch needs both an item type and an item id"
-        die "An agent container launch needs both an item type and an item id"
-    fi
-
+# Main's agent session and the steps after it (slice 127 of 128 of #252), run by the tool (run session, the Session
+# class): the pre-session captures, the session itself in the agent container (the prompt check, the leftover container
+# and the image pull, the container's arguments, mounts and three secrets, the run, the reads of its result and the
+# record of its outcome), the ignored files cleaned, then either the pre-flight/infra failure accounting or, after a
+# real session, the infra and pre-flight counts cleared, the pull request's idle accounting, the outcome recorded, the
+# invocation counts saved and the post-run fingerprints and last-agent-comment-seen marker saved. The request goes on
+# stdin as NUL-ended NAME=value fields, the prompt, the CLAUDE.md text and the three tokens among them, so no token is
+# ever in an argument list; the answer comes back in a file. Reads main's locals for the item (dynamic scoping).
+# The Discord notices are sent here, from the answer, since this shell holds the webhooks. Returns 0 when main exits
+# 0 (a completed session, or a likely GitHub outage with no earlier item's infra failure), 1 when main goes on to the
+# next item (its count and status-log entry added here), and 2 when main returns 1 (a likely GitHub outage after an
+# earlier item's infra failure). A death the session met is this shell's, with its message. When the run stopped
+# after the container started, or gave no usable answer, the three secrets are removed here as well.
+# shellcheck disable=SC2154  # main's locals for the item, read by dynamic scoping
+session_for_item() {
+    local answer status=0 owner_token trusted_users="" fingerprint_trusted="" plan_approved="" status_options="" name
+    local container="orchestrator-${OWNER}" plan_issue="" pr_head="" never_secret
+    local -a fields=()
     owner_token=$(load_token_for_owner "${OWNER}")
-    container_name="orchestrator-${OWNER}"
-
-    ensure_agent_container_ready "${container_name}" "${item_type}" "${item_id}"
-
-    # The prompt travels as a trailing positional argument to claude (see
-    # PODMAN_CLAUDE_ARGS below), not via stdin: passing it as an argv element
-    # sidesteps the host<->container stdin-attach race entirely (#281, #288, #1062
-    # were all variations of that race). MAX_PROMPT_CHARS (100000) keeps it well
-    # under any argv-length limit.
-    CLAUDE_PROMPT="${prompt}"
-    prepare_claude_container_args "${claude_md_content}" "${owner_token}" "${container_name}" "${item_type}" "${item_id}"
-    add_codegraph_index_podman_args "${item_type}" "${item_id}"
-
-    PODMAN_CLAUDE_ARGS=(
-        --model opusplan
-        --print
-        --output-format json
-        --permission-mode dontAsk
-        --add-dir "${CONTAINER_REPO_PATH}" "${CONTAINER_RULES_PATH}" "${CONTAINER_SCRATCH_PATH}"
-        # -- terminates option/variadic parsing before the positional prompt.
-        # --add-dir takes <directories...> (variadic) - without this separator the
-        # CLI parser greedily swallows the prompt as an extra --add-dir value
-        # instead of recognizing it as the [prompt] argument, which then dies with
-        # "Input must be provided either through stdin or as a prompt argument"
-        # despite a real prompt being passed (#1062 recurrence after #1077).
-        --
-        "${CLAUDE_PROMPT}"
-    )
-
-    tmpfile=$(mktemp --suffix=.json) || die "Failed to create temp file for Claude output"
-
-    run_claude_fresh "${tmpfile}" "${item_type}" "${item_id}"
-    local run_claude_exit=$?
-    if [ "${run_claude_exit}" -eq 2 ]; then
-        # Infra/pre-flight failure - Claude never started (#1133). run_claude_fresh already
-        # removed tmpfile; propagate the distinguishable code so main() skips just this item
-        # instead of dying the whole run and counting it against the invocation budget.
-        cleanup_claude_invocation_tmpfiles
-        cleanup_dangling_images
-        return 2
-    fi
-
-    # Parsed before the is_error check below: handle_claude_is_error always dies (and deletes
-    # tmpfile) on an errored run, so denials would otherwise never surface on exactly the runs
-    # where they are most likely to explain the failure.
-    # A read the tool gives no answer to (2, unknown) stops the run, as a missing result object does below: a session
-    # whose denials or final message cannot be read is never recorded or judged as if it had none. The read of the
-    # message failing (1, not JSON) leaves it empty, as jq did, for the result-object check below to stop.
-    local denials_summary denials_status=0
-    denials_summary=$(handle_claude_permission_denials "${tmpfile}" "${item_type}" "${item_id}") || denials_status=$?
-
-    local result_text result_text_status=0
-    if [ "${denials_status}" -ne 2 ]; then
-        result_text=$(claude_result_read result-text "${tmpfile}") || result_text_status=$?
-    fi
-    if [ "${denials_status}" -eq 2 ] || [ "${result_text_status}" -eq 2 ]; then
-        record_session_outcome "${item_type}" "${item_id}" 0
-        rm -f "${tmpfile}"
-        cleanup_claude_invocation_tmpfiles
-        die "Claude's result could not be read: ${ORCHESTRATOR_CMD} podman gave no answer"
-    fi
-
-    # Persisted here, before handle_claude_is_error's possible die below, so a run that both
-    # recorded permission denials and ended in error still gets its diagnostic persisted (#1448)
-    # - handle_claude_is_error always dies (and deletes tmpfile) on an errored run, which would
-    # otherwise skip this entirely on exactly the runs where the diagnostic matters most.
-    record_last_session_diagnostic "${item_type}" "${item_id}" "${result_text}" "${denials_summary}"
-
-    # Captured before the is_error check for the same reason: oneshot's post-session block never
-    # runs once handle_claude_is_error dies, so an errored session is recorded here instead, with
-    # only the quit flag to judge it by.
-    capture_session_outcome "${tmpfile}" "${denials_summary}" "${result_text}"
-
-    # Whether the session ended in error: what the read prints when it answers, false when it fails (1, not JSON, as jq
-    # did; the result-object check below then stops the run), and an error when the tool gives no answer (2, unknown),
-    # since a session that may have failed must never be taken for one that succeeded.
-    local is_error is_error_status=0
-    is_error=$(claude_result_read result-is-error "${tmpfile}") || is_error_status=$?
-    case "${is_error_status}" in
-        0) ;;
-        1) is_error=false ;;
-        *) is_error=true ;;
-    esac
-    if [ "${is_error}" = "true" ]; then
-        record_session_outcome "${item_type}" "${item_id}" 0
-        handle_claude_is_error "${tmpfile}" "${item_type}" "${item_id}"
-    fi
-
-    # Persist whether THIS session ended in the background-stall pattern (see
-    # claude_result_indicates_background_stall above) so the next invocation's prompt can warn
-    # about it explicitly - deliberately overwritten every time, not accumulated, so the marker
-    # always reflects only the most recent session's outcome.
-    if claude_result_indicates_background_stall "${result_text}"; then
-        mark_background_stall "${item_type}" "${item_id}"
+    trusted_users=$(trusted_users_from "${trusted_logins}") || trusted_users=""
+    fingerprint_trusted=$(get_trusted_logins) || fingerprint_trusted=""
+    if [ "${item_type}" = "Issue" ]; then
+        plan_issue="${item_id}"
     else
-        clear_background_stall_marker "${item_type}" "${item_id}"
+        plan_issue="${original_issue_id}"
+        pr_head=$(pr_field head-sha)
     fi
+    [ -z "${plan_issue}" ] || plan_approved=$(issue_plan_approved "${REPO_FULL}" "${plan_issue}")
+    for name in "${!_WF_OPTION_IDS[@]}"; do
+        status_options+="${name}"$'\x1f'"${_WF_OPTION_IDS[${name}]}"$'\x1e'
+    done
+    never_secret=$(printf '%s\n' "${SECRET_FILES_NEVER_SECRET[@]}")
+    if answer=$(mktemp); then
+        {
+            printf '%s\0' "ITEM_TYPE=${item_type}" "ITEM_ID=${item_id}" "ITEM_REPO=${item_repo}" \
+                "REPO_FULL=${REPO_FULL}" "OWNER=${OWNER}" "ORCHESTRATOR_CMD=${ORCHESTRATOR_CMD}" \
+                "CTYPE=${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" "COLLATE=${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" \
+                "REPO_WORK_DIR=${REPO_WORK_DIR}" "RULES_DIR=${RULES_DIR}" "SESSION_BASE_DIR=${SESSION_BASE_DIR}" \
+                "CLAUDE_STATE_DIR=${CLAUDE_STATE_DIR}" "ORCHESTRATOR_CACHE_DIR=${ORCHESTRATOR_CACHE_DIR}" \
+                "ORCHESTRATOR_STATE_DIR=${ORCHESTRATOR_STATE_DIR}" "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-}" \
+                "HOME=${HOME}" "SECRET_FILES_DIR=${SECRET_FILES_DIR}" \
+                "SECRET_FILES_LOCAL_DIR=${SECRET_FILES_LOCAL_DIR}" "SECRET_FILES_NEVER_SECRET=${never_secret}" \
+                "CONTAINER_REPO_PATH=${CONTAINER_REPO_PATH}" "CONTAINER_RULES_PATH=${CONTAINER_RULES_PATH}" \
+                "CONTAINER_SCRATCH_PATH=${CONTAINER_SCRATCH_PATH}" \
+                "PRECHECK_CONTAINER_LOG=${PRECHECK_CONTAINER_LOG}" "PRECHECK_SESSION_LOG=${PRECHECK_SESSION_LOG}" \
+                "ORCHESTRATOR_IMAGE=${ORCHESTRATOR_IMAGE}" \
+                "ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=${ORCHESTRATOR_IMAGE_PULLED_THIS_RUN}" \
+                "AGENT_TIMEOUT_SECS=${AGENT_TIMEOUT_SECS}" "AGENT_TIMEOUT_MINUTES=${AGENT_TIMEOUT_MINUTES}" \
+                "AGENT_CONTAINER_KILL_AFTER=${AGENT_CONTAINER_KILL_AFTER}" \
+                "PODMAN_CGROUP_PARENT=${PODMAN_CGROUP_PARENT}" "SSH_AUTH_SOCK=${SSH_AUTH_SOCK:-}" \
+                "AGENT_CONTAINER_MEMORY=${AGENT_CONTAINER_MEMORY}" \
+                "ORCHESTRATOR_CONTAINER_MEMORY=${ORCHESTRATOR_CONTAINER_MEMORY:-}" \
+                "ORCHESTRATOR_CONTAINER_MEMORY_RESERVE_MB=${ORCHESTRATOR_CONTAINER_MEMORY_RESERVE_MB:-}" \
+                "CONTAINER_MEMORY_RESERVE_DEFAULT_MB=${CONTAINER_MEMORY_RESERVE_DEFAULT_MB}" \
+                "CONTAINER_MEMORY_RESERVE_PERCENT=${CONTAINER_MEMORY_RESERVE_PERCENT}" \
+                "CONTAINER_MEMORY_FLOOR_MB=${CONTAINER_MEMORY_FLOOR_MB}" \
+                "CONTAINER_MEMORY_FALLBACK=${CONTAINER_MEMORY_FALLBACK}" "HOST_MEMINFO_PATH=${HOST_MEMINFO_PATH}" \
+                "GIT_SIGNING_KEY=${GIT_SIGNING_KEY}" "GIT_USER_NAME=${GIT_USER_NAME}" \
+                "GIT_USER_EMAIL=${GIT_USER_EMAIL}" "GH_HOST=${GH_HOST:-}" \
+                "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW}" \
+                "CODEGRAPH_INIT_TIMEOUT_SECS=${CODEGRAPH_INIT_TIMEOUT_SECS}" "OWNER_TOKEN=${owner_token}" \
+                "GH_ENTERPRISE_TOKEN=${GH_ENTERPRISE_TOKEN:-}" "KB_MCP_TOKEN=${KB_MCP_TOKEN:-}" \
+                "PROMPT=${prompt}" "CLAUDE_MD=${claude_md_content}" "MAX_PROMPT_CHARS=${MAX_PROMPT_CHARS}" \
+                "TRANSCRIPT_ITEM_RETENTION_DAYS=${TRANSCRIPT_ITEM_RETENTION_DAYS}" \
+                "PULL_DURATION_HISTORY_SIZE=${PULL_DURATION_HISTORY_SIZE}" \
+                "PULL_DURATION_THRESHOLD_MULTIPLIER=${PULL_DURATION_THRESHOLD_MULTIPLIER}" \
+                "PULL_DURATION_MIN_SAMPLES=${PULL_DURATION_MIN_SAMPLES}" \
+                "PREFLIGHT_GITHUB_SSH_AUTH_TEXT=${PREFLIGHT_GITHUB_SSH_AUTH_TEXT}" \
+                "TOOL_DENIAL_MENTION=$(IFS='|'; printf '%s' "${TOOL_DENIAL_MENTION_PATTERNS[*]}")" \
+                "TOOL_DENIED_GIVE_UP=$(IFS='|'; printf '%s' "${TOOL_DENIED_GIVE_UP_PATTERNS[*]}")" \
+                "TOOL_DENIED_WORKAROUND=$(IFS='|'; printf '%s' "${TOOL_DENIED_WORKAROUND_PATTERNS[*]}")" \
+                "TOOL_DENIED_NEGATED=$(IFS='|'; printf '%s' "${TOOL_DENIED_NEGATED_WORKAROUND_PATTERNS[*]}")" \
+                "CLEAN_REVIEW=$(IFS='|'; printf '%s' "${CLEAN_REVIEW_PATTERNS[*]}")" \
+                "REVIEW_FINDINGS=$(IFS='|'; printf '%s' "${REVIEW_FINDINGS_PATTERNS[*]}")" \
+                "REVIEW_FINDINGS_NEGATED=$(IFS='|'; printf '%s' "${REVIEW_FINDINGS_NEGATED_PATTERNS[*]}")" \
+                "REVIEW_RESULT_CLEAN_MARKER=${REVIEW_RESULT_CLEAN_MARKER}" \
+                "REVIEW_RESULT_FINDINGS_MARKER=${REVIEW_RESULT_FINDINGS_MARKER}" \
+                "RATE_LIMIT_RESUME_BUFFER_SECS=${RATE_LIMIT_RESUME_BUFFER_SECS}" \
+                "MAX_CONSECUTIVE_INFRA_FAILURES=${MAX_CONSECUTIVE_INFRA_FAILURES}" \
+                "PREFLIGHT_FAILURES_BEFORE_SKIP=${PREFLIGHT_FAILURES_BEFORE_SKIP}" \
+                "ITEM_HEAD_SHA=${item_head_sha}" "CHECKOUT_BRANCH=${DIRTY_BRANCH:-${item_branch}}" \
+                "PR_IDLE_ADVANCE=${pr_idle_advance}" "PR_INVOCATION_TOTAL=${PR_INVOCATION_TOTAL}" \
+                "PR_INVOCATION_IDLE=${PR_INVOCATION_IDLE}" "MAX_PR_IDLE_INVOCATIONS=${MAX_PR_IDLE_INVOCATIONS}" \
+                "PR_JSON=${pr_json}" "TRUSTED_LOGINS=${trusted_logins}" "TRUSTED_USERS=${trusted_users}" \
+                "FINGERPRINT_TRUSTED=${fingerprint_trusted}" "PR_REVIEW_COMMENTS=${pr_review_comments}" \
+                "PR_ISSUE_COMMENTS=${pr_issue_comments}" "GH_ME=${_GH_ME:-}" \
+                "PR_REQUIRED_CHECKS=${pr_required_checks}" "PR_BASE_REQUIRES_CHECKS=${pr_base_requires_checks}" \
+                "PR_HEAD_SHA=${pr_head}" "PR_CREATOR_LOGIN=${PR_CREATOR_LOGIN:-}" \
+                "GH_ITEM_FETCH_RETRY_ATTEMPTS=${GH_ITEM_FETCH_RETRY_ATTEMPTS}" \
+                "GH_ITEM_FETCH_RETRY_DELAY_SECS=${GH_ITEM_FETCH_RETRY_DELAY_SECS}" \
+                "CFWF_MCP_URL=${ORCHESTRATOR_CFWF_MCP_URL:-}" "WF_PROJECT_ID=${_WF_PROJECT_ID}" \
+                "WF_STATUS_FIELD_ID=${_WF_STATUS_FIELD_ID}" "WF_OPTION_IDS=${status_options}" \
+                "ORIGINAL_ISSUE_ID=${original_issue_id}" "PLAN_APPROVED=${plan_approved}" \
+                "ISSUE_IDLE_ADVANCE=${issue_idle_advance}" "ISSUE_INVOCATION_TOTAL=${ISSUE_INVOCATION_TOTAL}" \
+                "ISSUE_INVOCATION_IDLE=${ISSUE_INVOCATION_IDLE}" \
+                "FINGERPRINT_SCHEMA_VERSION=${FINGERPRINT_SCHEMA_VERSION}"
+        } | "${ORCHESTRATOR_CMD}" run session --answer "${answer}" || status=$?
+        mapfile -d '' -t fields < "${answer}"
+        rm -f "${answer}"
+    fi
+    case "${#fields[@]}:${fields[0]:-}:${fields[1]:-}" in
+        21:session:completed | 21:session:died | 21:session:infra) ;;
+        2:session:started)
+            remove_podman_secrets "claude-oauth-${container}" "gh-enterprise-token-${container}" \
+                "kb-mcp-token-${container}"
+            die "${ORCHESTRATOR_CMD} run session stopped after the agent container for ${item_type} #${item_id} in ${item_repo} started (exit ${status}) - not running it again"
+            ;;
+        *)
+            remove_podman_secrets "claude-oauth-${container}" "gh-enterprise-token-${container}" \
+                "kb-mcp-token-${container}"
+            warn "${ORCHESTRATOR_CMD} run session gave no usable answer for ${item_type} #${item_id} in ${item_repo} (exit ${status}) - skipping this item for now"
+            count_error=$((count_error + 1))
+            item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "the tool's session run gave no usable answer - skipping this item for now")")
+            return 1
+            ;;
+    esac
+    [ "${fields[2]}" != 1 ] || ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=1
+    [ -z "${fields[3]}" ] || AGENT_CONTAINER_MEMORY="${fields[3]}"
+    [ -z "${fields[15]}" ] || notify_discord_slow_pull "${OWNER}" "${fields[15]}" "${fields[16]}"
+    [ -z "${fields[13]}" ] || notify_discord_permission_denials "${item_type}" "${item_id}" "${fields[13]}" "${fields[14]}"
+    [ "${fields[17]}" != 1 ] \
+        || notify_discord_session_stalled "${item_type}" "${item_id}" "${fields[18]}" "${fields[19]}" "${fields[20]}"
+    case "${fields[1]}" in
+        completed) return 0 ;;
+        died) session_died_notice "${fields[@]}" ;;
+    esac
+    count_infra_failure=$((count_infra_failure + 1))
+    if [ "${fields[4]}" = blocked ]; then
+        apply_blocked_label_with_reason "${item_type}" "${item_id}" "${item_repo}" "${fields[6]}"
+        count_blocked=$((count_blocked + 1))
+    else
+        count_error=$((count_error + 1))
+    fi
+    item_status_log+=("$(record_item_status "${item_type}" "${item_id}" "${item_repo}" "${fields[5]}")")
+    [ "${fields[7]}" = 1 ] || return 1
+    # The second guard of the GitHub health gate (#1846): the GitHub SSH-auth refusal is most likely GitHub's outage,
+    # so the tick stops picking items and exits 0, as the gate itself does; an earlier item that failed pre-flight
+    # for another reason this tick keeps the non-zero exit (#1361)
+    warn "pre-flight git SSH auth failed - treating as a likely GitHub outage, skipping the rest of this tick"
+    [ "${count_infra_failure}" -gt 1 ] || return 0
+    warn "$((count_infra_failure - 1)) earlier item(s) had an agent container fail before Claude started - exiting non-zero so the unit's OnFailure= handler reports it"
+    return 2
+}
 
-    printf '%s\n' "${result_text}" >&2
-
-    # Sanity check that Claude actually produced a JSON result object rather than empty output
-    # or a stream fragment - a fresh run that dies before the final result would otherwise be
-    # treated as a silent success.
-    # Only a yes (0) lets the run go on: no (1) and no answer from the tool (2, unknown) both stop it.
-    claude_result_has_result_object "${tmpfile}" \
-        || { record_session_outcome "${item_type}" "${item_id}" 0; rm -f "${tmpfile}"; cleanup_claude_invocation_tmpfiles; die "Claude did not return a result object"; }
-    rm -f "${tmpfile}"
-
-    cleanup_claude_invocation_tmpfiles
-    cleanup_dangling_images
+# The notice of the session's death (the answer's fields in $@, as session_for_item read them), then the death
+# shellcheck disable=SC2154  # main's item_type and item_id, read by dynamic scoping
+session_died_notice() {
+    local -a fields=("$@")
+    [ "${fields[12]}" != 1 ] || report_unparseable_rate_limit "${item_type}" "${item_id}" "${fields[10]}"
+    case "${fields[9]}" in
+        claude-error) notify_discord_claude_error "${item_type}" "${item_id}" "${fields[10]}" ;;
+        rate-limited) notify_discord_rate_limited "${item_type}" "${item_id}" "${fields[10]}" "${fields[11]}" ;;
+        pull-failed) notify_discord_pull_failed "${item_type}" "${item_id}" "${fields[10]}" ;;
+        host-health) notify_discord_host_health "${fields[11]}" "${fields[10]}" ;;
+    esac
+    die "${fields[8]}"
 }
 
 # Prints the prompt summary of a failing pre-commit-check log (#1785): one "  - <hook>" line per
@@ -1387,16 +628,16 @@ precheck_log_tail() {
 
 # Runs pre-commit-check non-agentically in the agent image (#1785) on whatever REPO_WORK_DIR has
 # checked out, writing its output to log_file, and sets PRECHECK_STATUS (and PRECHECK_ERROR).
-# The launch uses the agent's ensure_agent_container_ready pre-flight and prepare_claude_container_args
-# in its precheck mode, which leaves out everything only an agent session uses (the token secrets,
-# GPG signing, ~/.database and the persistent Claude state), plus ORCHESTRATOR_PRECHECK=1,
+# The launch uses the agent's ensure_agent_container_ready pre-flight and prepare_claude_container_args, which
+# builds a container with nothing only an agent session uses (the token secrets, GPG signing, ~/.database and the
+# persistent Claude state), plus ORCHESTRATOR_PRECHECK=1,
 # which makes containers/agent/entrypoint.sh exec pre-commit-check instead of claude. No model
 # runs and no prompt is given. The container gets its own limit, PRECHECK_TIMEOUT_SECS, and has
 # exited before the agent's container starts, so the agent's AGENT_TIMEOUT_MINUTES are untouched.
 # The argument is claude --version, which is what an older image without the pre-check mode runs
 # instead: it exits at once and prints no PRECHECK_START_MARKER, and that is reported as error.
 # prepare_claude_container_args and the run happen in a subshell, so its EXIT trap removes the
-# scratch directory and secrets as soon as the check ends (but leaves the ssh-agent running), and
+# scratch directory as soon as the check ends (but leaves the ssh-agent running), and
 # a die in there ends only the check.
 # After any non-zero exit the pre-check container is removed if it still exists (best effort, with
 # a warning when that fails), so the agent launch that follows never meets it (#1821): a run
@@ -1405,7 +646,7 @@ precheck_log_tail() {
 # log), pass (exit 0) or fail.
 run_precommit_precheck() {
     local item_type="$1" item_id="$2" log_file="$3"
-    local container_name="orchestrator-${OWNER}" owner_token podman_exit=0 exists_status=0
+    local container_name="orchestrator-${OWNER}" podman_exit=0 exists_status=0
 
     PRECHECK_STATUS=""
     PRECHECK_ERROR=""
@@ -1414,7 +655,6 @@ run_precommit_precheck() {
         PRECHECK_ERROR="the log file could not be created"
         return 0
     }
-    owner_token=$(load_token_for_owner "${OWNER}")
     ensure_agent_container_ready "${container_name}" "${item_type}" "${item_id}"
     # Here, not only in the subshell's prepare_claude_container_args, so the value is kept for
     # the agent launch after the check and logged once per run.
@@ -1425,11 +665,8 @@ run_precommit_precheck() {
         # which the agent session after this check still needs; in here it must only clean up.
         # shellcheck disable=SC2329  # called by the EXIT trap prepare_claude_container_args installs
         stop_ssh_agent() { return 0; }
-        # Nothing in the pre-check uses kb, and its hooks run from the PR head, so the container
-        # gets no kb token secret. Unset here only: the agent launch after the check still has it.
-        unset KB_MCP_TOKEN
         prepare_claude_container_args "Pre-commit pre-check (#1785): no agent session runs in this container." \
-            "${owner_token}" "${container_name}" "${item_type}" "${item_id}" precheck
+            "${container_name}" "${item_type}" "${item_id}"
         # CLAUDECODE=1 is the marker Claude Code sets for the agent's own shells (#1843). The
         # global pre-commit hook skips its installation freshness check only for an AI agent in
         # a container, so without it the pre-check failed whenever the hooks had released since
@@ -1579,7 +816,7 @@ prepare_precheck_section() {
         || PRECHECK_SECTION=""
 }
 
-# Pre-flight for an agent container launch (invoke_claude): removes a leftover non-running
+# Pre-flight for an agent container launch (the tool's session run): removes a leftover non-running
 # container holding container_name, dies if a running one holds it, prunes dangling images and
 # idle transcripts and CodeGraph indexes, and pulls ORCHESTRATOR_IMAGE (once per process).
 # item_type and item_id only feed the Discord error notifications. When the tool cannot say
@@ -1714,28 +951,18 @@ resolve_agent_container_memory() {
     info "Agent container memory limit: ${AGENT_CONTAINER_MEMORY} (host MemTotal ${mem_mb} MiB, reserve ${reserve_mb} MiB, floor ${CONTAINER_MEMORY_FLOOR_MB} MiB)" >&2
 }
 
-# Builds PODMAN_RUN_ARGS (everything up to, but not including, the image name) for an agent
-# container launch, and creates the per-invocation host-side state it mounts: CLAUDE_MD_TMPFILE
-# (the generated CLAUDE.md), CLAUDE_SCRATCH_TMPDIR (the /workspace/tmp scratch mount), the
-# persistent CLAUDE_STATE_DIR/ORCHESTRATOR_CACHE_DIR subdirectories, the work item's transcript
-# directory (transcript_dir_path), and the Podman secrets for the Claude OAuth token (an
-# environment variable) and GH_ENTERPRISE_TOKEN (a root-only file for the token broker), plus a
-# root-only file for KB_MCP_TOKEN when it is set (run_precommit_precheck unsets it, so its
-# container gets none). Any earlier secret of each kind for the container is removed
-# either way. item_type and item_id (both set, checked by invoke_claude) select the
-# transcript directory and feed the WORK_ITEM_URL banner and the Discord error notifications.
-# An optional sixth argument, precheck, builds the pre-commit pre-check's container instead: it
-# runs no agent session, so it gets none of add_agent_session_podman_args, no transcript or
-# persistent state directories are created, and no Claude OAuth, GH_ENTERPRISE_TOKEN or kb secret
-# is created (earlier ones are still removed). The ssh-agent stays: pre-commit-check fetches origin.
-# Installs the EXIT trap before the first mktemp, so a die() from inside here cannot leak a
-# tmpfile or a secret (#1103). Bash traps replace rather than append, so the one trap also stops
-# the ssh-agent the service unit's ExecStartPre started for this run (stop_ssh_agent). The
-# cleanup half is a backstop only: every normal exit path in invoke_claude runs it itself.
+# Builds PODMAN_RUN_ARGS (everything up to, but not including, the image name) for the pre-commit pre-check's
+# container (#1785), the one container the shell still launches (the agent session's is the tool's run session since
+# slice 127 of 128 of #252), and creates the per-invocation host-side state it mounts: CLAUDE_MD_TMPFILE (the
+# CLAUDE.md placeholder) and CLAUDE_SCRATCH_TMPDIR (the /workspace/tmp scratch mount). No agent session runs in it, so
+# it mounts no transcript, persistent Claude state or GPG directory and creates no Podman secret; an earlier launch's
+# Claude OAuth, GH_ENTERPRISE_TOKEN and kb secrets for the container are still removed. The ssh-agent stays:
+# pre-commit-check fetches origin. item_type and item_id feed the WORK_ITEM_URL banner and the Discord error
+# notifications. Installs the EXIT trap before the first mktemp, so a die() from inside here cannot leak a tmpfile
+# (#1103). Bash traps replace rather than append, so the one trap also stops the ssh-agent the service unit's
+# ExecStartPre started for this run (stop_ssh_agent); run_precommit_precheck runs this in a subshell that keeps it.
 prepare_claude_container_args() {
-    local claude_md_content="$1" owner_token="$2" container_name="$3" item_type="$4" item_id="$5"
-    local d transcript_dir precheck=""
-    [ "${6:-}" = "precheck" ] && precheck=1
+    local claude_md_content="$1" container_name="$2" item_type="$3" item_id="$4"
 
     trap 'cleanup_claude_invocation_tmpfiles; stop_ssh_agent' EXIT
 
@@ -1745,51 +972,13 @@ prepare_claude_container_args() {
         die "claude_md_content is required but was not provided"
     fi
 
-    # Bake settings.json/policy-limits.json/hooks/skills into the image (see
-    # containers/base/development-full/Dockerfile) and mount only the pieces of
-    # ~/.claude that must vary per invocation or persist across invocations:
-    #   - CLAUDE.md: single read-only file mount. Safe now that the image already
-    #     creates /home/developer/.claude with correct ownership - the old
-    #     whole-directory mount trick existed only to work around Podman creating
-    #     an unmounted parent directory with wrong ownership when bind-mounting a
-    #     single file into a path whose parent didn't exist yet in the image.
-    #   - sessions/, session-env/, plans/, cache/, backups/: read-write, each
-    #     backed by a per-owner-per-repo host directory under CLAUDE_STATE_DIR so
-    #     they persist across invocations instead of being wiped every run.
-    #   - projects/: read-write, session transcripts, backed by the per-work-item
-    #     directory from transcript_dir_path (lib/state, which explains the layout and
-    #     purge). Like the five above, the mountpoint is writable only because podman
-    #     creates it owned by the mapped developer uid. A pivoted PR's directory may be
-    #     a symlink to its Issue's: mkdir -p accepts a live link, chmod applies to the
-    #     Issue directory it points at, and prune_transcripts (through the shared
-    #     prune_idle_item_dirs) has already removed any dangling one before this runs.
+    # The CLAUDE.md placeholder (a read-only file mount) and the throwaway scratch directory
     CLAUDE_MD_TMPFILE=$(TMPDIR="${XDG_RUNTIME_DIR:-/tmp}" mktemp --suffix=.claude-md) || die "Failed to create temp file for CLAUDE.md"
     printf '%s' "${claude_md_content}" > "${CLAUDE_MD_TMPFILE}"
     CLAUDE_SCRATCH_TMPDIR=$(TMPDIR="${XDG_RUNTIME_DIR:-/tmp}" mktemp -d --suffix=.claude-scratch) || die "Failed to create scratch directory"
-    # The pre-check log for this session (#1785), where the prompt says it is.
-    if [ -n "${PRECHECK_SESSION_LOG}" ]; then
-        cp "${PRECHECK_SESSION_LOG}" "${CLAUDE_SCRATCH_TMPDIR}/${PRECHECK_CONTAINER_LOG##*/}" 2> /dev/null \
-            || warn "Failed to copy the pre-check log into the session's scratch directory"
-    fi
-    PODMAN_SECRET_NAME=""
-    GH_ENTERPRISE_SECRET_NAME=""
-    KB_MCP_SECRET_NAME=""
-    if [ -z "${precheck}" ]; then
-        for d in sessions session-env plans cache backups; do
-            mkdir -p "${CLAUDE_STATE_DIR}/${d}" || die "Failed to create persistent Claude state directory: ${CLAUDE_STATE_DIR}/${d}"
-        done
-        transcript_dir=$(transcript_dir_path "${item_type}" "${item_id}")
-        ensure_item_state_dir "${transcript_dir}" || die "Failed to create transcript directory: ${transcript_dir}"
-        # Backs the container's ~/.cache/orchestrator/global (#1380): only "global" gets a
-        # persistent host directory; "local" is created by entrypoint.sh itself and stays
-        # container-ephemeral.
-        mkdir -p "${ORCHESTRATOR_CACHE_DIR}/global" || die "Failed to create persistent orchestrator cache directory: ${ORCHESTRATOR_CACHE_DIR}/global"
-    fi
-
     resolve_agent_container_memory
 
     # Export invocation-scoped globals so helper functions can read them.
-    PODMAN_CONTAINER_NAME="${container_name}"
     PODMAN_RUN_ARGS=(
         run
         --name "${container_name}"
@@ -1840,9 +1029,6 @@ prepare_claude_container_args() {
     fi
     add_secret_mask_podman_args
     PODMAN_RUN_ARGS+=( --volume "${CLAUDE_MD_TMPFILE}:/home/developer/.claude/CLAUDE.md:ro" )
-    if [ -z "${precheck}" ]; then
-        add_agent_session_podman_args "${transcript_dir}"
-    fi
 
     [ -n "${GIT_USER_NAME}" ]  && PODMAN_RUN_ARGS+=( --env "GIT_USER_NAME=${GIT_USER_NAME}" )
     [ -n "${GIT_USER_EMAIL}" ] && PODMAN_RUN_ARGS+=( --env "GIT_USER_EMAIL=${GIT_USER_EMAIL}" )
@@ -1858,53 +1044,19 @@ prepare_claude_container_args() {
     PODMAN_RUN_ARGS+=( --env "WORK_ITEM_URL=$(build_item_url "${item_type}" "${item_id}")" )
 
     # Secrets are named after the container (orchestrator-<owner>); each launch removes and
-    # recreates them on entry and removes them on every exit path.
+    # removes them on entry.
     # Secrets created under the pre-rename names (claude-oauth-<owner>, gh-enterprise-token)
     # by a run that crashed between create and its EXIT trap would otherwise never be swept
     # again after the self-update, leaving a live token in the store. Best-effort, every launch.
     remove_podman_secrets "claude-oauth-${OWNER}" "gh-enterprise-token"
-    # Removed on every launch, token or not: a run killed before its EXIT trap leaves the secret
-    # behind, and once the owner's token file is gone nothing else would ever sweep it.
+    # An earlier launch's secrets, which a run killed before its EXIT trap leaves behind, are removed on every launch.
     remove_podman_secret "claude-oauth-${container_name}"
-    if [ -z "${precheck}" ] && [ -n "${owner_token}" ]; then
-        PODMAN_SECRET_NAME="claude-oauth-${container_name}"
-        create_podman_secret "${item_type}" "${item_id}" "${PODMAN_SECRET_NAME}" "${owner_token}" \
-            "type=env,target=CLAUDE_CODE_OAUTH_TOKEN" "Claude OAuth token"
-    fi
-    # Removed on every launch, set or not: a run killed before its EXIT trap leaves the secret
-    # behind, and once GH_ENTERPRISE_TOKEN is dropped from .env nothing else would ever sweep it.
-    # The token broker picks the variable gh needs (GH_TOKEN for github.com, GH_ENTERPRISE_TOKEN
-    # otherwise) from GH_HOST when it runs gh.
     remove_podman_secret "gh-enterprise-token-${container_name}"
-    if [ -z "${precheck}" ] && [ -n "${GH_ENTERPRISE_TOKEN:-}" ]; then
-        GH_ENTERPRISE_SECRET_NAME="gh-enterprise-token-${container_name}"
-        create_podman_secret "${item_type}" "${item_id}" "${GH_ENTERPRISE_SECRET_NAME}" "${GH_ENTERPRISE_TOKEN}" \
-            "$(root_only_secret_options gh-token)" "GH_ENTERPRISE_TOKEN"
-    fi
-    # Served by the token broker to the kb MCP server's headersHelper (kb-mcp-headers). Unset,
-    # the container gets nothing and the kb server simply fails to connect. Removed on every
-    # launch, set or not: a run killed before its EXIT trap leaves the secret behind, and once
-    # KB_MCP_TOKEN is dropped from .env nothing else would ever sweep it.
     remove_podman_secret "kb-mcp-token-${container_name}"
-    if [ -z "${precheck}" ] && [ -n "${KB_MCP_TOKEN:-}" ]; then
-        KB_MCP_SECRET_NAME="kb-mcp-token-${container_name}"
-        create_podman_secret "${item_type}" "${item_id}" "${KB_MCP_SECRET_NAME}" "${KB_MCP_TOKEN}" \
-            "$(root_only_secret_options kb-mcp-token)" "KB_MCP_TOKEN"
-    fi
     [ -n "${GH_HOST:-}" ]                && PODMAN_RUN_ARGS+=( --env "GH_HOST=$(normalize_gh_host "${GH_HOST}")" )
     PODMAN_RUN_ARGS+=( --env "CLAUDE_CODE_AUTO_COMPACT_WINDOW=${CLAUDE_CODE_AUTO_COMPACT_WINDOW}" )
     PODMAN_RUN_ARGS+=( --env "CODEGRAPH_INIT_TIMEOUT_SECS=${CODEGRAPH_INIT_TIMEOUT_SECS}" )
 }
-
-# owner_rate_limit_file, save_rate_limit, is_owner_rate_limited and report_unparseable_rate_limit
-# are declared in lib/state.
-
-# pr_fingerprint_file_path, fetch_pr_json, fetch_pr_review_comments, fetch_pr_issue_comments,
-# fingerprint_pr_json, compute_pr_fingerprint, save_pr_fingerprint, load_pr_fingerprint,
-# pr_head_oid_file_path, save_pr_head_oid, pr_ci_gate, and clear_pr_ci_pending_state are
-# declared in lib/fingerprints.
-# pr_json_has_pending_ci_checks, block_pr_for_ci_timeout, pr_json_has_blocked_label, and
-# pr_json_env_block_image_sha are declared in lib/github-status.
 
 # Runs one read-only podman query through Credfeto.Orchestrator.Cmd (#252) and returns 0 when the tool answered,
 # leaving what it printed in podman_tool_output and the status the shell function returns in podman_tool_status (the
@@ -1944,27 +1096,22 @@ _podman_tool_answers() {
 
 # Runs one lib/podman write through Credfeto.Orchestrator.Cmd and returns 0 when the tool answered, leaving the shell
 # function's status, 0 when podman succeeded or 1 when it failed, in podman_tool_status (the caller declares it local):
-# the image pull (pull-image, from pull_image), the secret's creation (create-secret, from create_secret), the
+# the image pull (pull-image, from pull_image), the
 # container removal (remove-container, from remove_container), the dangling-image prune (prune-images, from
 # cleanup_dangling_images) and the secrets' removal (remove-secrets, from remove_podman_secrets). They always ask the
-# tool (the pull and the creation since slice 89 of ~109, the other three since slice 95 of ~109): there is no switch,
-# no capability check, no dry run and no podman run in bash. The tool runs the same podman command with podman's stdout
-# and stderr passed straight through. Every command but create-secret gets /dev/null as stdin and its stdout is sent
-# to stderr, as lib/podman's writes have always sent podman's. create-secret is run with the
-# caller's stdin, which holds the secret, and the caller's stdout, as podman secret create had them; podman inherits
-# both from the tool, so the secret goes straight to podman and the tool never reads it. Any other exit status (2 a
+# tool (the pull since slice 89 of ~109, the other three since slice 95 of ~109; the secret's creation is the tool's
+# own run session since slice 127 of 128): there is no switch, no capability check, no dry run and no podman run in
+# bash. The tool runs the same podman command with podman's stdout and stderr passed straight through; each gets
+# /dev/null as stdin and its stdout is sent to stderr, as lib/podman's writes have always sent podman's. Any other
+# exit status (2 a
 # usage error, 3 an argument that is not UTF-8 or holds U+FFFD, 125 podman could not be run, 126 or 127 the tool is
 # missing, 130 and above a signal) is no answer: this warns that the write was not done and returns 1, and the shell
-# function handles it as its own failure (pull_image, create_secret and remove_container return 1;
+# function handles it as its own failure (pull_image and remove_container return 1;
 # cleanup_dangling_images and remove_podman_secrets, which never fail, return 0).
 _podman_tool_did() {
     local command="$1" status what
     shift
-    if [ "${command}" = create-secret ]; then
-        "${ORCHESTRATOR_CMD}" podman "${command}" "$@"
-    else
-        "${ORCHESTRATOR_CMD}" podman "${command}" "$@" < /dev/null >&2
-    fi
+    "${ORCHESTRATOR_CMD}" podman "${command}" "$@" < /dev/null >&2
     status=$?
     case "${status}" in
         0 | 1)
@@ -1974,7 +1121,6 @@ _podman_tool_did() {
     esac
     case "${command}" in
         pull-image) what="the pull" ;;
-        create-secret) what="the secret's creation" ;;
         remove-container) what="the removal" ;;
         prune-images) what="the prune" ;;
         remove-secrets) what="the secrets' removal" ;;
@@ -2037,7 +1183,7 @@ _podman_tool_ran() {
 # Removes the container named in $1 (podman rm -f) and returns 0 when podman did, 1 when it failed. podman's stdout
 # goes to stderr and its stderr is shown, as the leftover container's removal in ensure_agent_container_ready shows
 # them; with "quiet" second both are hidden, as the removal of a failed pre-check's container
-# (run_precommit_precheck) and of a timed-out agent container (run_claude_fresh) hide them. The tool always removes it
+# (run_precommit_precheck) and of a timed-out agent container (the tool's session run) hide them. The tool always removes it
 # (podman remove-container, _podman_tool_did; since slice 95 of ~109 there is no switch, dry run or bash version). When
 # the tool gives no answer this warns that the removal was not done and returns 1, a failed removal: the leftover
 # container's caller notifies and dies, the pre-check's warns, and the timed-out session's goes on to its own die.
@@ -2066,10 +1212,10 @@ pull_image() {
 # <command args...>, with /dev/null as stdin, stdout written to <stdout file> and stderr to <stderr file> (2>&1 when
 # both name the same file, as the pre-check's log does), and returns timeout's status as it is: 0, the container's
 # own status, 124 when the duration ran out, 137 when timeout had to SIGKILL it after the grace, 125 to 127 from
-# timeout itself, 128 + n for a signal. run_claude_fresh runs the agent session with it and run_precommit_precheck
+# timeout itself, 128 + n for a signal. The tool's session run runs the agent session with it and run_precommit_precheck
 # the pre-check. The tool always runs it (_podman_tool_ran; since slice 95 of ~109 there is no switch, dry run or bash
 # version), the prompt and every other argument reaching it on stdin. When the tool gives no answer the container never
-# started: this returns 125, the status timeout gives when it cannot run its command, so run_claude_fresh takes it as a
+# started: this returns 125, the status timeout gives when it cannot run its command, so the tool's session run takes it as a
 # pre-flight failure (retried next tick, not counted against the item) and the pre-check as an error (its log has no
 # start marker). The container is never started a second time.
 # The files are made by the caller with mktemp (or : >).
@@ -2123,7 +1269,7 @@ agent_image_cached() {
 # Prints the git SHA baked into the agent image's IMAGE_SHA_DEVELOPMENT_AGENT env var (set at build
 # time - see containers/agent/Dockerfile), read directly off the image config without running a
 # container (#1118), as the tool reads it (_podman_tool_answers: podman inspect of the image's
-# environment). Assumes invoke_claude has already pulled ${ORCHESTRATOR_IMAGE} at least once
+# environment). Assumes the tool's session run has already pulled ${ORCHESTRATOR_IMAGE} at least once
 # so far this run (ORCHESTRATOR_IMAGE_PULLED_THIS_RUN=1) - not necessarily on this specific call.
 # Returns 1, printing nothing, when the image has no such SHA or podman cannot inspect it, and 2,
 # printing nothing, when the tool gives no answer or answers with an empty SHA; every caller

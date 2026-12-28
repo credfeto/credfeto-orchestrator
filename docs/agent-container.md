@@ -116,9 +116,9 @@ another server does not break it (#1850).
 
 Every single container start runs through a chain of pre-flight checks (`entrypoint.sh`) before
 `claude` itself is even executed. Any one of these failing means the container exits immediately
-with a clear error, and `oneshot` treats that as "the environment/infrastructure was broken,"
-not "the agent failed at its task" (see the `invoke_claude`/`run_claude_fresh` distinction in
-[oneshot.md](oneshot.md) - this is exactly why that distinction exists):
+with a clear error, and the orchestrator treats that as "the environment/infrastructure was broken,"
+not "the agent failed at its task" (see the infrastructure-failure distinction the tool's
+`run session` makes, in [oneshot.md](oneshot.md) - this is exactly why that distinction exists):
 
 - The required environment variables are actually set (an OAuth token, git identity, a signing
   key) - no silent "works by accident" fallback.
@@ -223,7 +223,8 @@ Claude Code writes each session's full conversation (every prompt, tool call and
 a JSONL file under `~/.claude/projects`. The image keeps `/home/developer/.claude` itself
 root-owned so the agent cannot change its own settings, hooks or skills, which means `developer`
 cannot create `projects` there; without a mount Claude Code silently runs without a transcript.
-`oneshot` therefore bind-mounts a host directory onto `~/.claude/projects`, the same way it
+The orchestrator (since slice 127 of 128 of #252, the .NET tool's `run session`) therefore
+bind-mounts a host directory onto `~/.claude/projects`, the same way it
 mounts `sessions`, `session-env`, `plans`, `cache` and `backups`: podman creates the mountpoint
 owned by the mapped `developer` uid, so only that one directory becomes writable.
 
@@ -235,8 +236,7 @@ ${XDG_STATE_HOME:-~/.local/state}/orchestrator/<owner>/<repo>/transcripts/Issue_
 ${XDG_STATE_HOME:-~/.local/state}/orchestrator/<owner>/<repo>/transcripts/PullRequest_<n>/
 ```
 
-Every launch has a work item: `invoke_claude` refuses to start a container without both an item
-type and an item id, before it creates any temporary file or Podman secret. The directories are
+Every launch has a work item: the session is always started for one item type and item id. The directories are
 created mode `0700`: transcripts contain verbatim command text and output, and nothing redacts
 them.
 
@@ -327,7 +327,7 @@ follows the same lifecycle as the [session transcripts](#session-transcripts):
 - Before every launch, `prune_codegraph_indexes` (`lib/podman`) applies the transcript purge
   (`prune_idle_item_dirs`, with the same `TRANSCRIPT_ITEM_RETENTION_DAYS`) to this tree, with
   one difference: the directory's own modification time also counts as use. A session that
-  only queries the index writes no file in it, so `add_codegraph_index_podman_args` touches
+  only queries the index writes no file in it, so the tool's `run session` touches
   the directory each time it is mounted (through a pivoted PR's link, the Issue's directory).
   An item's directory is therefore deleted once no session has mounted it and no file in it has
   been modified for 14 days, and a link whose target is gone is deleted. The purge runs before
@@ -364,7 +364,7 @@ container's `developer` maps to, so they behave as they would in the checkout.
 
 ### Security note: the index is writable
 
-The index is mounted read-write (`:rw` in `add_codegraph_index_podman_args`), because the
+The index is mounted read-write (`:rw`, in the mount the tool's `run session` adds), because the
 entrypoint's `init` and the MCP server's catch-up both write to it. So a prompt-injected
 session could alter `codegraph.db` (the image includes `sqlite3`), and later sessions on the
 same item would then get planted source from `codegraph_explore`. This is an accepted risk,

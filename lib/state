@@ -47,16 +47,6 @@ _state_tool_read() {
     return 1
 }
 
-# Asks the tool whether the item's <type>_<id>.<kind> marker is present (state marker, through _state_tool_read):
-# returns 0 when it is, 1 when it is not, and 2 (unknown) when the tool gives no answer. Shared by
-# runaway_blocked_marked, issue_blocked_replan_marked and background_stall_marked.
-_state_marker_present() {
-    local item_type="$1" item_id="$2" kind="$3" state_tool_output state_tool_status
-    _state_tool_read marker --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
-        --kind "${kind}" || return 2
-    return "${state_tool_status}"
-}
-
 # Asks ORCHESTRATOR_CMD state <command> (#252) for one of the writes that always ask the tool: since slice 86 of ~108,
 # which deleted their switch, capability check and bash fallback, the counters (save-infra-failures, save-invocations,
 # save-env-unblock-attempts), save-rate-limit and clear-rate-limit, the item markers (mark, clear), the daily digest's
@@ -101,60 +91,14 @@ _state_tool_cleared() {
 
 # Shared invocation-guard file path for the runaway backstop, keyed by item type + id. The PR
 # and Issue guards below store different shapes (PRs also track an idle counter - see
-# load/save_pr_invocation_counts vs. the Issue-only total) so their load/save logic stays
+# load_pr_invocation_counts vs. the Issue-only total) so their load/save logic stays
 # separate, but the naming/location logic is identical and lives in one place (#1093 review).
 invocation_guard_file_path() {
     local item_type="$1" item_id="$2"
     printf '%s/%s_%s.invocations' "${SESSION_BASE_DIR}" "${item_type}" "${item_id}"
 }
 
-# Guard-file path for consecutive pre-flight/infra container failures (#1133 review) - separate
-# from invocation_guard_file_path's budget, which invoke_claude returning 2 never touches. Also
-# doubles as the "have we ever attempted this item" signal for the first-touch board-init check
-# below: on a persistently failing container, save_pr_invocation_counts/save_issue_invocation_
-# counts (which the normal first-touch check keys off) never run either, so without this the
-# board would be reset to "Not Started" on every single retry (#1133 review).
-infra_failure_guard_file_path() {
-    local item_type="$1" item_id="$2"
-    printf '%s/%s_%s.infra-failures' "${SESSION_BASE_DIR}" "${item_type}" "${item_id}"
-}
-
-# Reads the saved consecutive-infra-failure count, a missing/corrupt value counting as 0, into the global
-# INFRA_FAILURE_COUNT (declared in lib/globals), as the tool reads it (state infra-failures, through _state_tool_read),
-# given the shell's effective LC_CTYPE and LC_COLLATE. Returns 2 (unknown), with the count left at 0, when the tool
-# gives no answer: the caller must not take that 0 for the item's count.
-load_infra_failure_count() {
-    local item_type="$1" item_id="$2" state_tool_output state_tool_status
-    INFRA_FAILURE_COUNT=0
-    _state_tool_read infra-failures --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
-        --ctype "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" --collate "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" || return 2
-    # shellcheck disable=SC2034  # read by oneshot after sourcing
-    INFRA_FAILURE_COUNT="${state_tool_output}"
-}
-
-# Persists the consecutive-infra-failure count for an item: the tool makes SESSION_BASE_DIR with mkdir -p and writes
-# the count and a newline to infra_failure_guard_file_path with >, as bash did (state save-infra-failures, through
-# _state_tool_write; always, since slice 86 of ~108). Dies when the tool does not write it, as bash died when it could
-# not, so a count is never taken as saved when it is not.
-save_infra_failure_count() {
-    local item_type="$1" item_id="$2" count="$3"
-    _state_tool_write save-infra-failures --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
-        --count "${count}" < /dev/null \
-        || die "Failed to write infra-failure guard file: $(infra_failure_guard_file_path "${item_type}" "${item_id}")"
-}
-
-# Clears the consecutive-infra-failure guard file - call once a real Claude session has run
-# (regardless of outcome), so a one-off pre-flight blip does not count towards a later
-# persistent-failure streak. The tool removes it (state clear, through _state_tool_cleared; always, since slice 86 of
-# ~108), as for the other state files below. Returns 0 either way, as the bash did: when the tool does not remove it,
-# it has warned, and the count kept only makes a later pre-flight failure count towards an older streak.
-clear_infra_failure_count() {
-    local item_type="$1" item_id="$2"
-    _state_tool_cleared "${item_type}" "${item_id}" infra-failures
-    return 0
-}
-
-# Record of an item's own agent-container pre-flight failure (PREFLIGHT_FAILURE_KIND container,
+# Record of an item's own agent-container pre-flight failure (the session run's pre-flight kind container,
 # lib/podman): the entrypoint refused what the item's checkout holds, such as a global.json asking
 # for an SDK the image does not have yet. One line, "<image sha> <checkout head sha> <failures>",
 # the failures counting those in a row on that image and head. Once they reach
@@ -165,24 +109,6 @@ clear_infra_failure_count() {
 preflight_failure_file_path() {
     local item_type="$1" item_id="$2"
     printf '%s/%s_%s.preflight-failure' "${SESSION_BASE_DIR}" "${item_type}" "${item_id}"
-}
-
-# Records the pre-flight failure of the item's checkout at head_sha against the agent image now in use, and outputs
-# "<image sha> <failures>". The image SHA is read here (current_agent_image_sha, lib/podman) and an empty head_sha is
-# recorded as "-"; the tool then reads the item's record (preflight_failure_file_path) with read -r and adds one to the
-# failures recorded for that same image and head as bash's $(( )) did (a different image or head, or a count that is
-# not digits, starts again at 1), makes SESSION_BASE_DIR with mkdir -p, writes "<image> <head> <failures>" and a newline
-# over the record with > and prints "<image> <failures>", as bash did (state record-preflight-failure, through
-# _state_tool_write; always, since slice 87 of ~108). Returns 1 with nothing printed when the image SHA cannot be read
-# (the tool is not asked) or when the tool does not record it (it has warned; a count bash's arithmetic could not take
-# is not recorded either): the caller skips the item, which is tried again next tick.
-record_preflight_failure() {
-    local item_type="$1" item_id="$2" head_sha="$3" image_sha recorded
-    image_sha=$(current_agent_image_sha) || return 1
-    head_sha="${head_sha:--}"
-    recorded=$(_state_tool_write record-preflight-failure --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" \
-        --id "${item_id}" --image "${image_sha}" --head "${head_sha}" < /dev/null) || return 1
-    printf '%s' "${recorded}"
 }
 
 # Removes the item's pre-flight failure record (state clear, through _state_tool_cleared; always, since slice 86 of
@@ -275,33 +201,6 @@ load_pr_invocation_counts() {
     _load_invocation_counts PullRequest "$1" PR_INVOCATION_TOTAL PR_INVOCATION_IDLE
 }
 
-# Persists the "<total> <idle>" counters for a PR: the tool makes SESSION_BASE_DIR with mkdir -p and writes
-# "<total> <idle>" and a newline to the guard file with >, as bash did (state save-invocations, through
-# _state_tool_write; always, since slice 86 of ~108). Dies when the tool does not write them, as bash died when it
-# could not.
-save_pr_invocation_counts() {
-    local item_id="$1" total="$2" idle="$3"
-    _state_tool_write save-invocations --session-dir "${SESSION_BASE_DIR}" --type PullRequest --id "${item_id}" \
-        --total "${total}" --idle "${idle}" < /dev/null \
-        || die "Failed to write invocation guard file: $(pr_invocation_guard_file_path "${item_id}")"
-}
-
-# Marks that an item is in (or is about to enter) a Blocked spell while its invocation total is
-# already at/above the cap, regardless of which mechanism applied the Blocked label - oneshot's
-# own runaway backstop, the code-review/security-review/coverage workflow's own rules (e.g.
-# hitting its per-phase round cap, or a coverage trend judged unclosable), CI-timeout, or
-# idle-exhaustion. This is the signal the reset_*_invocation_counts_if_capped
-# helpers use to tell "the count happens to be at/above the cap while this item sits Blocked"
-# apart from "the count just reached the cap this tick and the backstop is about to fire for the
-# first time" - only the former should forgive the counter (#1115). Comparing the counter to the
-# cap directly, with no marker at all, cannot make that distinction: an unmarked item whose total
-# reaches the cap during active (unblocked) work must still let the backstop actually apply the
-# block, not get silently forgiven before it ever fires.
-runaway_blocked_marker_file_path() {
-    local item_type="$1" item_id="$2"
-    printf '%s/%s_%s.runaway-blocked' "${SESSION_BASE_DIR}" "${item_type}" "${item_id}"
-}
-
 # Writes the marker for an item observed carrying the Blocked label whose invocation total OR
 # idle counter is already at/above its cap (#1115, extended to the idle cap by #1264 review) -
 # covers blocks NOT authored by oneshot's own backstop, e.g. the code-review/security-review/
@@ -357,185 +256,11 @@ mark_capped_block_for_forgiveness() {
         || warn "Failed to write runaway-blocked marker for ${item_type} #${item_id}${item_repo:+ in ${item_repo}}: invocation budget will not auto-reset once a human clears the Blocked label"
 }
 
-# Resets a PR's invocation total AND idle counters once it is observed un-blocked, but only when
-# it was blocked while already at/over a cap (runaway_blocked_marker_file_path present, written
-# either by oneshot's own backstop or by mark_capped_block_for_forgiveness, called for every
-# successful block via apply_blocked_label_with_reason regardless of the block's own reason).
-# Without this, a human clearing the Blocked label on a cap-blocked PR would be a no-op: the guard
-# file is never otherwise cleared, so the very next tick reloads the same at-or-over-cap total and
-# immediately re-blocks it, turning "unblock" into a silent re-block loop. A PR blocked while NOT
-# at/over any cap leaves the total/idle counters untouched here: the marker file was never
-# written for it, so this is a no-op for that PR, preserving its history instead of handing back
-# an undeserved fresh budget.
-#
-# When the marker IS present, a single already-fetched "not blocked" JSON reading is not trusted
-# on its own (#1310): GitHub's read side can lag behind a write an earlier, independent tick
-# already verified, so a second tick observing a stale `labels: []` would otherwise both discard
-# the marker and hand back a fresh invocation budget with no defect in the write path itself, only
-# in trusting one read too much. item_confirmed_not_blocked_live (lib/github-status) re-checks
-# with a fresh, direct call before the reset is honoured. Returns 0 when the caller may safely
-# proceed to treat this tick as unblocked (no marker, or marker present and the reset happened);
-# returns 1 when the live re-check confirms the item is still actually Blocked, so the caller
-# must treat this tick as blocked instead - see the 4 oneshot call sites, each of which folds this
-# return into the same condition as their own pr_json_has_blocked_label check.
-# Returns 2 (unknown) when the tool cannot say whether the marker is present (runaway_blocked_marked): nothing is
-# reset or cleared, and every caller skips the item for this tick, as neither answer can be trusted: taking it for
-# un-blocked could re-block a capped item a human just un-blocked, and taking it for blocked would notify and count it.
-# The marker is cleared BEFORE the counters are reset (since slice 86 of ~108, when the clear became the tool's and can
-# fail): a marker the tool does not remove leaves the counters as they are and also returns 2, so the item is skipped
-# this tick and tried again on the next; resetting first would hand the item a fresh budget on every tick for as long
-# as the clear kept failing. A failed reset after the clear dies (save_*_invocation_counts), leaving the capped
-# counters with no marker: the item is blocked again rather than given a budget it was not.
-# Shared body for reset_pr_invocation_counts_if_capped/reset_issue_invocation_counts_if_capped
-# below - identical for both item types except which save_*_invocation_counts to call once the
-# reset is confirmed.
-_reset_invocation_counts_if_capped() {
-    local item_type="$1" item_id="$2" item_repo="$3" marker_status=0
-    runaway_blocked_marked "${item_type}" "${item_id}" || marker_status=$?
-    case "${marker_status}" in
-        0) ;;
-        1) return 0 ;;
-        *) return 2 ;;
-    esac
-    item_confirmed_not_blocked_live "${item_type}" "${item_id}" "${item_repo}" || return 1
-    if ! clear_runaway_blocked_marker "${item_type}" "${item_id}"; then
-        warn "${item_type} #${item_id}${item_repo:+ in ${item_repo}}: could not remove its runaway-blocked marker, so its invocation budget is not reset this tick"
-        return 2
-    fi
-    case "${item_type}" in
-        PullRequest) save_pr_invocation_counts "${item_id}" 0 0 ;;
-        Issue) save_issue_invocation_counts "${item_id}" 0 0 ;;
-    esac
-}
-
-# Returns 0 (true) when the item's runaway-blocked marker (runaway_blocked_marker_file_path) is present, 1 when it is
-# not, and 2 (unknown) when the tool gives no answer, as the tool looks (state marker --kind runaway-blocked, through
-# _state_marker_present).
-runaway_blocked_marked() {
-    _state_marker_present "$1" "$2" runaway-blocked
-}
-
-# Removes the item's runaway-blocked marker (runaway_blocked_marker_file_path), through the tool (state clear, through
-# _state_tool_cleared; always, since slice 86 of ~108). Returns 1, after the tool's warning, when it is not removed
-# (the bash returned 0 whatever rm did): _reset_invocation_counts_if_capped then resets nothing.
-clear_runaway_blocked_marker() {
-    _state_tool_cleared "$1" "$2" runaway-blocked
-}
-
-# Call alongside clear_blocked_marker, every place a PR is observed open and un-blocked.
-reset_pr_invocation_counts_if_capped() {
-    _reset_invocation_counts_if_capped "PullRequest" "$1" "$2"
-}
-
 # Guard-file paths for the environment-block auto-unblock feature (#1118). PR-only: Issues have
 # no container session to diagnose an environment failure against before a PR exists.
 env_unblock_attempts_file_path() {
     local item_id="$1"
     printf '%s/PullRequest_%s.env-unblocks' "${SESSION_BASE_DIR}" "${item_id}"
-}
-
-env_unblock_cap_notice_marker_file_path() {
-    local item_id="$1"
-    printf '%s/PullRequest_%s.env-unblock-cap-notified' "${SESSION_BASE_DIR}" "${item_id}"
-}
-
-# Reads how many times oneshot has already auto-cleared Blocked on this PR for an environment
-# diagnosis into the global ENV_UNBLOCK_ATTEMPTS (declared in lib/globals), a missing/corrupt guard
-# file counting as 0, as the tool reads it (state env-unblock-attempts, through _state_tool_read), given the shell's
-# effective LC_CTYPE and LC_COLLATE. Returns 2 (unknown), with the count left at 0, when the tool gives no answer.
-load_env_unblock_attempts() {
-    local item_id="$1" state_tool_output state_tool_status
-    ENV_UNBLOCK_ATTEMPTS=0
-    _state_tool_read env-unblock-attempts --session-dir "${SESSION_BASE_DIR}" --id "${item_id}" \
-        --ctype "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" --collate "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" || return 2
-    ENV_UNBLOCK_ATTEMPTS="${state_tool_output}"
-}
-
-# Persists how many times Blocked was auto-cleared on this PR: the tool makes SESSION_BASE_DIR with mkdir -p and
-# writes the total and a newline to the guard file with >, as bash did (state save-env-unblock-attempts, through
-# _state_tool_write; always, since slice 86 of ~108). Dies when the tool does not write it, as bash died when it could
-# not, so the PR is never unblocked with its attempt uncounted.
-save_env_unblock_attempts() {
-    local item_id="$1" total="$2"
-    _state_tool_write save-env-unblock-attempts --session-dir "${SESSION_BASE_DIR}" --id "${item_id}" \
-        --total "${total}" < /dev/null \
-        || die "Failed to write env-unblock-attempts guard file: $(env_unblock_attempts_file_path "${item_id}")"
-}
-
-# Clears both the attempts counter and the cap-notice marker. Call alongside
-# reset_pr_invocation_counts_if_capped, every place a PR is observed open and un-blocked - once a
-# PR is genuinely moving again, any prior environment-block history is stale and should not count
-# towards a future MAX_PR_ENV_AUTO_UNBLOCKS budget. The tool removes each (state clear, through _state_tool_cleared;
-# always, since slice 86 of ~108); both are asked whatever the first does, and this returns 0 either way, as the bash
-# did: a counter the tool does not remove has been warned about and only leaves the PR fewer automatic unblocks, and a
-# cap notice kept only stops the cap comment being posted again.
-reset_env_unblock_attempts() {
-    local item_id="$1"
-    _state_tool_cleared PullRequest "${item_id}" env-unblocks
-    _state_tool_cleared PullRequest "${item_id}" env-unblock-cap-notified
-    return 0
-}
-
-# Writes the marker that the one-time comment saying the env auto-unblock cap is reached was posted, through the tool
-# (state mark, through _state_tool_marked; always, since slice 86 of ~108). Returns 1, with a warning, when it is not
-# written (the bash returned 0 whatever touch did): try_auto_unblock_env_diagnosed_pr writes it before posting the
-# comment and posts nothing when it fails, so a marker that cannot be written never means a comment every tick.
-mark_env_unblock_cap_notified() {
-    local item_id="$1"
-    _state_tool_marked PullRequest "${item_id}" env-unblock-cap-notified && return 0
-    warn "Failed to write the env auto-unblock cap notice marker for PR #${item_id}: the cap comment is not posted this tick"
-    return 1
-}
-
-# Attempts to auto-clear Blocked on a PR the agent itself diagnosed as blocked by an environment/
-# infrastructure failure (#1118), once a newer agent image (a different baked-in git SHA) has been
-# built since the diagnosis - see pr_json_env_block_image_sha and current_agent_image_sha. Bounded
-# by MAX_PR_ENV_AUTO_UNBLOCKS so a wrong "environment" diagnosis (really a code bug) cannot loop
-# forever unblocking-and-reblocking itself with no human ever notified; once the cap is hit, posts
-# a one-time explanatory comment and leaves Blocked for a human from then on.
-#
-# Returns 0 if it auto-cleared the label this tick (caller should count it and move to the next
-# item - the next tick will observe the PR fresh, no agent work happens in this same tick).
-# Returns 1 if there is nothing to do (no environment-block marker, image unchanged, or the cap is
-# already hit) - caller falls through to its normal blocked handling.
-try_auto_unblock_env_diagnosed_pr() {
-    local item_id="$1" item_repo="$2" pr_json="$3"
-    local blocked_sha current_sha attempts cap_notice_marker
-
-    blocked_sha=$(pr_json_env_block_image_sha "${pr_json}") || return 1
-    current_sha=$(current_agent_image_sha) || return 1
-    [ "${current_sha}" != "${blocked_sha}" ] || return 1
-
-    # Attempts the tool could not read (unknown) leave the PR Blocked: counting them from zero could unblock it past
-    # MAX_PR_ENV_AUTO_UNBLOCKS, again and again
-    if ! load_env_unblock_attempts "${item_id}"; then
-        warn "PR #${item_id} in ${item_repo}: could not read how many times Blocked was auto-cleared - leaving it Blocked this tick"
-        return 1
-    fi
-    if [ "${ENV_UNBLOCK_ATTEMPTS}" -ge "${MAX_PR_ENV_AUTO_UNBLOCKS}" ]; then
-        cap_notice_marker=$(env_unblock_cap_notice_marker_file_path "${item_id}")
-        if [ ! -f "${cap_notice_marker}" ]; then
-            warn "PR #${item_id} in ${item_repo}: environment auto-unblock already attempted ${ENV_UNBLOCK_ATTEMPTS} times without the underlying failure clearing - leaving Blocked for a human"
-            # The marker first: one the tool cannot write would otherwise have the comment posted again every tick
-            if mark_env_unblock_cap_notified "${item_id}"; then
-                gh pr comment "${item_id}" --repo "${item_repo}" --body "$(cat <<COMMENT
-This PR has been auto-unblocked ${ENV_UNBLOCK_ATTEMPTS} times after the agent diagnosed an environment/infrastructure failure, but the same failure recurred each time after the container was rebuilt - the diagnosis may be wrong (a real code issue, not an environment one). Leaving Blocked for a human to investigate; no further automatic unblocking will happen for this PR.
-COMMENT
-                )" 2>/dev/null || true
-            fi
-        fi
-        return 1
-    fi
-
-    attempts=$((ENV_UNBLOCK_ATTEMPTS + 1))
-    save_env_unblock_attempts "${item_id}" "${attempts}"
-    info "PR #${item_id} in ${item_repo}: environment-block image sha ${blocked_sha} superseded by ${current_sha} - auto-clearing Blocked (attempt ${attempts}/${MAX_PR_ENV_AUTO_UNBLOCKS})"
-    gh pr edit "${item_id}" --repo "${item_repo}" --remove-label Blocked >/dev/null 2>&1
-    gh pr comment "${item_id}" --repo "${item_repo}" --body "$(cat <<COMMENT
-Automatically unblocked - this PR was blocked for an environment/infrastructure reason (image sha \`${blocked_sha}\`), and the agent container has since been rebuilt (now \`${current_sha}\`). Resuming automatically.
-COMMENT
-    )" 2>/dev/null || true
-    return 0
 }
 
 # Per-Issue invocation guard - same runaway-backstop idea as the PR guard above. The guard file
@@ -569,61 +294,10 @@ load_issue_invocation_counts() {
     _load_invocation_counts Issue "$1" ISSUE_INVOCATION_TOTAL ISSUE_INVOCATION_IDLE
 }
 
-# Decides oneshot main's runaway backstop for the item it is about to work, in one call of the tool (state
-# runaway-backstop, through _state_tool_read; slice 106 of ~110 of #252), and sets _RUNAWAY_BACKSTOP to the answer:
-#   runaway      <total> has reached <max>, as bash's [ "$total" -ge "$max" ] read them (a side that is not a number
-#                makes it false): main marks the item Blocked (#1093)
-#   first-touch  a pull request with neither its invocation guard file nor its infra-failure guard file ([ ! -f ]):
-#                nothing was ever spent on it, so main initialises its board card (#1133 review)
-#   worked       neither
-#   unknown      the tool gave no answer (a tool without the read included) or printed anything else, with a warning:
-#                main skips the item this tick, rather than start a session past the cap
-# <total> is the item's invocation total (load_pr_invocation_counts or load_issue_invocation_counts), <max>
-# MAX_PR_TOTAL_INVOCATIONS or MAX_ISSUE_TOTAL_INVOCATIONS. An Issue is never first-touch here.
-runaway_backstop_verdict() {
-    local item_type="$1" item_id="$2" total="$3" max="$4" state_tool_output state_tool_status
-    _RUNAWAY_BACKSTOP="unknown"
-    _state_tool_read runaway-backstop --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
-        --total "${total}" --max "${max}" || return 0
-    case "${state_tool_status}:${state_tool_output}" in
-        0:runaway$'\n' | 0:first-touch$'\n' | 0:worked$'\n')
-            _RUNAWAY_BACKSTOP="${state_tool_output%$'\n'}"
-            ;;
-        *)
-            warn "${ORCHESTRATOR_CMD} state runaway-backstop printed an answer the shell cannot read - cannot tell whether ${item_type} #${item_id} has used up its invocations"
-            ;;
-    esac
-    return 0
-}
-
-# Persists the "<total> <idle>" counters for an Issue, as save_pr_invocation_counts does for a PR (state
-# save-invocations, through _state_tool_write; always, since slice 86 of ~108). Dies when the tool does not write them.
-save_issue_invocation_counts() {
-    local item_id="$1" total="$2" idle="$3"
-    _state_tool_write save-invocations --session-dir "${SESSION_BASE_DIR}" --type Issue --id "${item_id}" \
-        --total "${total}" --idle "${idle}" < /dev/null \
-        || die "Failed to write invocation guard file: $(issue_invocation_guard_file_path "${item_id}")"
-}
-
-# Same reset-on-unblock treatment as reset_pr_invocation_counts_if_capped, for Issues (#1093,
-# #1115): only reset when this Issue was blocked while already at/over the cap (marker file
-# present), so clearing the Blocked label actually un-sticks it instead of it re-capping on the
-# next tick. Same stale-read re-confirmation and return-value contract as
-# reset_pr_invocation_counts_if_capped above (#1310) - see its comment for the full rationale.
-# Call alongside clear_blocked_marker, every place an Issue is observed open and un-blocked.
-reset_issue_invocation_counts_if_capped() {
-    _reset_invocation_counts_if_capped "Issue" "$1" "$2"
-}
-
-# Returns the path to the rate-limit file for the current owner.
-owner_rate_limit_file() {
-    # shellcheck disable=SC2153  # OWNER is the global set by set_repo_context (lib/git), not a misspelling of the owner locals below
-    printf '%s/%s/rate-limit' "${ORCHESTRATOR_STATE_DIR}" "${OWNER}"
-}
-
 # State file path for the current owner's rolling podman-pull-duration history (#1400): one
 # duration (seconds) per line, oldest first.
 pull_duration_state_file_path() {
+    # shellcheck disable=SC2153  # OWNER is the global set by set_repo_context (lib/git), not a misspelling of the owner locals below
     printf '%s/%s/pull-durations' "${ORCHESTRATOR_STATE_DIR}" "${OWNER}"
 }
 
@@ -672,39 +346,6 @@ pull_duration_exceeds_baseline() {
     [ "${baseline_secs}" -gt 0 ] || return 1
     [ "${duration_secs}" -gt "$(( baseline_secs * PULL_DURATION_THRESHOLD_MULTIPLIER ))" ] || return 1
     printf '%s\n' "${baseline_secs}"
-}
-
-# Saves a rate-limit reset unix timestamp for the current owner: the tool makes the owner's directory with mkdir -p and
-# writes the timestamp and a newline to owner_rate_limit_file with >, as bash did (state save-rate-limit, through
-# _state_tool_write; always, since slice 86 of ~108). Dies when the tool does not write it, as bash died when it could
-# not, so a rate limit is never taken as recorded when it is not.
-save_rate_limit() {
-    local reset_unix="$1"
-    _state_tool_write save-rate-limit --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" \
-        --reset "${reset_unix}" < /dev/null \
-        || die "Failed to write rate-limit file: $(owner_rate_limit_file)"
-}
-
-# Returns 0 (true) if the current owner is still rate-limited, 1 if not, as the tool reads the owner's
-# rate-limit file (state rate-limit, through _state_tool_read), given the shell's effective LC_CTYPE and
-# LC_COLLATE; its status 4 (not rate-limited, the file stale: the reset time has passed or it holds no
-# reset time) has the file removed here (clear_owner_rate_limit). Returns 2 (unknown), removing nothing,
-# when the tool gives no answer: the caller must take that for neither rate-limited nor free.
-is_owner_rate_limited() {
-    local state_tool_output state_tool_status
-    _state_tool_read rate-limit --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" \
-        --ctype "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" --collate "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" || return 2
-    [ "${state_tool_status}" = 4 ] || return "${state_tool_status}"
-    clear_owner_rate_limit
-    return 1
-}
-
-# Removes the current owner's rate-limit file, once it is stale, as rm -f did (state clear-rate-limit, through
-# _state_tool_write; always, since slice 86 of ~108). Returns 1, after the tool's warning, when it is not removed, as
-# rm's status was; is_owner_rate_limited answers "not rate-limited" either way, as the tool found the file stale, and a
-# stale file kept is found stale again on the next tick.
-clear_owner_rate_limit() {
-    _state_tool_write clear-rate-limit --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" < /dev/null
 }
 
 # Records a raw, unparseable 429 rate-limit message to a tracking issue in the orchestrator
@@ -779,126 +420,6 @@ blocked_marker_file_path() {
     printf '%s/%s_%s.blocked' "${SESSION_BASE_DIR}" "${item_type}" "${item_id}"
 }
 
-# Returns the path to the per-Issue "Blocked with no plan, re-invoked to plan" marker. It limits
-# that recovery to once per Blocked spell: an Issue the agent blocked to wait on a human answer
-# also has no plan yet, and re-planning it every tick would only re-ask the same question.
-issue_blocked_replan_marker_file_path() {
-    local item_id="$1"
-    printf '%s/Issue_%s.blocked-replan' "${SESSION_BASE_DIR}" "${item_id}"
-}
-
-# Returns 0 (true) if the recovery marker above is present for this Issue, 1 if it is not, and 2 (unknown) when the
-# tool gives no answer (state marker --kind blocked-replan, through _state_marker_present).
-issue_blocked_replan_marked() {
-    _state_marker_present Issue "$1" blocked-replan
-}
-
-# Writes the recovery marker, through the tool (state mark, through _state_tool_marked; always, since slice 86 of
-# ~108). Returns 1, with a warning, when it is not written (the bash warned and returned 0): the main loop writes it
-# before re-planning and skips the Issue this tick when it fails, as a marker that can never be written would
-# otherwise have the Issue re-planned on every tick while it stays Blocked.
-mark_issue_blocked_replan() {
-    local item_id="$1"
-    _state_tool_marked Issue "${item_id}" blocked-replan && return 0
-    warn "Failed to write blocked-replan marker for Issue #${item_id}: it is not re-invoked to plan this tick"
-    return 1
-}
-
-# Clears the recovery marker, so a later Blocked spell can recover again. Call where the Issue is
-# observed open and not Blocked. The tool removes it (state clear, through _state_tool_cleared; always, since slice 86
-# of ~108). Returns 0 either way, as the bash did: a marker kept only means a later Blocked spell is not re-planned.
-clear_issue_blocked_replan_marker() {
-    _state_tool_cleared Issue "$1" blocked-replan
-    return 0
-}
-
-# Returns the path to the per-item "previous session ended by backgrounding a local check and
-# stopping its turn to wait for a later notification" marker (#1326/credfeto-orchestrator#1335).
-# Written by invoke_claude (lib/podman) whenever the just-completed session's own result text
-# matches that pattern - confirmed live incident: credfeto-dotnet-repo-tools#215 repeated exactly
-# this six times over 5.5 hours (every invocation here is fresh and non-resumed, so "wait for a
-# Monitor notification" after ending the turn is never actually honoured - the backgrounded
-# process and the container both die with the turn) before being wrongly auto-Blocked for "no
-# progress". Unlike the plan-block marker (the tool's, run issue-path), this is deliberately overwritten
-# (not accumulated) every invocation to reflect only the MOST RECENT session's outcome - read by
-# the next invocation's prompt builder to inject an explicit warning, and implicitly cleared the
-# moment a session produces a result that doesn't match (including genuine progress).
-background_stall_marker_file_path() {
-    local item_type="$1" item_id="$2"
-    printf '%s/%s_%s.background-stall' "${SESSION_BASE_DIR}" "${item_type}" "${item_id}"
-}
-
-# Returns 0 (true) if the immediately preceding session on this item ended with the
-# background-stall pattern described above, 1 if it did not, and 2 (unknown) when the tool gives no
-# answer (state marker --kind background-stall, through _state_marker_present).
-background_stall_marked() {
-    _state_marker_present "$1" "$2" background-stall
-}
-
-# Marks the background-stall pattern for this item, through the tool (state mark, through _state_tool_marked; always,
-# since slice 86 of ~108). Best-effort: a failure to write only means the next session's prompt misses the extra
-# warning, not that anything else breaks. Returns 0 either way, as the bash did.
-mark_background_stall() {
-    local item_type="$1" item_id="$2"
-    _state_tool_marked "${item_type}" "${item_id}" background-stall \
-        || warn "Failed to write background-stall marker for ${item_type} #${item_id} - the next session will not see the extra warning"
-}
-
-# Clears the background-stall marker - called on every non-error invocation whose result does
-# NOT match the pattern, so the marker only ever reflects the most recent session. The tool removes it (state clear,
-# through _state_tool_cleared; always, since slice 86 of ~108). Returns 0 either way, as the bash did: a marker kept
-# only adds the warning to the next session's prompt.
-clear_background_stall_marker() {
-    _state_tool_cleared "$1" "$2" background-stall
-    return 0
-}
-
-# Guard file holding the most recent session's diagnostic text (permission-denials summary, or a
-# short diagnostic-refusal result) for this item (#1448), read back by append_last_diagnostic_to_
-# reason (lib/github-status) when building an idle-exhaustion/runaway Blocked comment. Written by
-# record_last_session_diagnostic (lib/podman) after every invocation, overwritten (not
-# accumulated) each time - mirrors background_stall_marker_file_path immediately above, but
-# stores the diagnostic TEXT itself rather than just existing as a boolean flag.
-last_diagnostic_marker_file_path() {
-    local item_type="$1" item_id="$2"
-    printf '%s/%s_%s.last-diagnostic' "${SESSION_BASE_DIR}" "${item_type}" "${item_id}"
-}
-
-# Persists this session's diagnostic text for this item: the tool makes SESSION_BASE_DIR with mkdir -p (its failure
-# ignored) and writes the text as it is over last_diagnostic_marker_file_path with >, as bash did (state
-# save-last-diagnostic, through _state_tool_write; always, since slice 87 of ~108), given the text on stdin as a
-# here-string, which adds the one newline the tool drops (a pipe could break on a tool that is missing or refuses before
-# reading it). When the tool does not write it, a warning says so and the item's marker is removed
-# (clear_last_diagnostic, best effort), because the marker left behind would hold an earlier session's diagnostic (or
-# part of this one) that a later Blocked comment would present as the most recent. Returns 0 either way, as the bash
-# did: a missing diagnostic only means a later Blocked comment misses the extra detail.
-save_last_diagnostic() {
-    local item_type="$1" item_id="$2" diagnostic_text="$3"
-    _state_tool_write save-last-diagnostic --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
-        <<< "${diagnostic_text}" && return 0
-    warn "Failed to write last-diagnostic marker for ${item_type} #${item_id} - a later Blocked comment will not include it"
-    clear_last_diagnostic "${item_type}" "${item_id}"
-}
-
-# Echoes the stored diagnostic text for this item, or empty if no marker file exists or it cannot be
-# read, as the tool reads it (state last-diagnostic, through _state_tool_read), and returns 0. Returns 2
-# (unknown), nothing printed, when the tool gives no answer: the caller then has no diagnostic to add.
-load_last_diagnostic() {
-    local item_type="$1" item_id="$2" state_tool_output state_tool_status
-    _state_tool_read last-diagnostic --session-dir "${SESSION_BASE_DIR}" --type "${item_type}" --id "${item_id}" \
-        || return 2
-    printf '%s' "${state_tool_output}"
-}
-
-# Clears the last-diagnostic marker - called on every invocation whose result recorded neither a
-# permission-denials summary nor a diagnostic-refusal match, so the marker only ever reflects the
-# most recent session. The tool removes it (state clear, through _state_tool_cleared; always, since slice 86 of
-# ~108). Returns 0 either way, as the bash did: a marker kept only adds an older diagnostic to a later Blocked comment.
-clear_last_diagnostic() {
-    _state_tool_cleared "$1" "$2" last-diagnostic
-    return 0
-}
-
 # Result cache for the non-agentic pre-commit-check run before a session (#1785,
 # run_precommit_precheck in lib/podman). key is "PullRequest_<id>" for a PR head, or "main" for
 # the default branch's tip, which every Issue in the repository shares. <path> holds the checked
@@ -936,30 +457,6 @@ save_precheck_result() {
     warn "Failed to cache the pre-check result for ${key} at ${sha}; the next session on it runs the check again"
 }
 
-# Clears the blocked-notification marker for an item, re-arming the notifier so a
-# future transition back into the blocked state notifies again. Call on any path
-# where the item is observed open and not carrying the Blocked label. The tool removes it (state clear, through
-# _state_tool_cleared; always, since slice 86 of ~108), asked again on every tick the item is seen un-blocked. Returns 0
-# either way, as the bash did: a marker kept only holds back the notification of a later block.
-clear_blocked_marker() {
-    _state_tool_cleared "$1" "$2" blocked
-    return 0
-}
-
-# Re-arms both one-time closed-issue markers (the pivot path's closed-pr-tagged and the
-# standoff path's closed-takeover-checked) so a future reopen/re-close cycle is tagged again
-# (#1134 review round 3, #1103). Called from both "issue observed open" sites - whichever path
-# runs first on a given tick may be the one to observe a reopen, so both must re-arm both
-# markers rather than only their own. The tool removes each (state clear, through _state_tool_cleared; always, since
-# slice 86 of ~108), both asked whatever the first does. Returns 0 either way, as the bash did: a marker kept only
-# means a later close is not checked or tagged again, and both are asked again on every tick the Issue is open.
-rearm_closed_issue_markers() {
-    local item_id="$1"
-    _state_tool_cleared Issue "${item_id}" closed-takeover-checked
-    _state_tool_cleared Issue "${item_id}" closed-pr-tagged
-    return 0
-}
-
 # Parent of every transcript directory; the one place its location is defined, so the mount
 # (transcript_dir_path) and the purge (prune_transcripts, through the shared prune_idle_item_dirs
 # in lib/podman) cannot drift apart.
@@ -992,7 +489,7 @@ codegraph_index_root_path() {
 # TRANSCRIPT_ITEM_RETENTION_DAYS (prune_codegraph_indexes, through the shared prune_idle_item_dirs
 # in lib/podman). A new item therefore starts with an empty directory and the entrypoint runs a
 # full codegraph init.
-# A checkout that tracks files under .codegraph gets no mount (add_codegraph_index_podman_args,
+# A checkout that tracks files under .codegraph gets no mount (the tool's session run,
 # through checkout_tracks_codegraph).
 codegraph_index_dir_path() {
     local item_type="$1" item_id="$2"
@@ -1002,11 +499,11 @@ codegraph_index_dir_path() {
 # Returns 0 when the host checkout at REPO_WORK_DIR tracks anything under .codegraph, 1 when it
 # tracks none, and 2 when git ls-files fails, with git's own error on stderr: the host's copy of
 # the entrypoint's own check (checkout_tracks_codegraph in containers/agent/entrypoint.sh), with
-# the same returns. Its only caller, add_codegraph_index_podman_args, treats 2 as tracked (fail
+# the same returns. Its only caller, the tool's session run, treats 2 as tracked (fail
 # closed), as the entrypoint does: it runs after the checkout is cloned and on the item's branch,
 # so a git failure (a corrupt or unreadable index) is unexpected and the files it cannot list
 # may be tracked. The check sees the branch checked out on the host when it runs (the item's own,
-# after checkout_item_branch in lib/git), not one the agent switches to inside the container.
+# after run work-prepare checks it out), not one the agent switches to inside the container.
 checkout_tracks_codegraph() {
     local tracked
     tracked=$(git -C "${REPO_WORK_DIR}" ls-files -- .codegraph) || return 2
@@ -1125,9 +622,9 @@ link_pivot_pr_transcripts() {
 # the directory is CodeGraph's own .codegraph in the container and prune_codegraph_indexes counts
 # its mtime as use.
 # Links even when the checkout tracks files under .codegraph: the pivot runs before the item's
-# ensure_repo_current and checkout_item_branch (lib/git), so a check here would judge whatever
+# checkout is brought up to date and its branch checked out (run work-prepare), so a check here would judge whatever
 # branch the previous session left checked out, and a wrong skip would leave the PR with an
-# index of its own that is then never linked. The mount's check (add_codegraph_index_podman_args)
+# index of its own that is then never linked. The mount's check (the tool's session run)
 # runs on the item's own branch and keeps any session from using such an index; the unused
 # directory is purged once the pivot stops touching it.
 link_pivot_pr_codegraph_index() {
@@ -1135,27 +632,6 @@ link_pivot_pr_codegraph_index() {
     link_pivot_pr_item_dir "$(codegraph_index_dir_path "Issue" "${issue_id}")" \
         "$(codegraph_index_dir_path "PullRequest" "${pr_number}")" "${issue_id}" "${pr_number}" \
         "CodeGraph index files" "CodeGraph index" 1
-}
-
-# Tags an open PR whose linked issue has been closed, and leaves a comment for investigation.
-# Labels are added individually so a missing label does not prevent the others from being
-# applied.  Returns 0 when at least one action landed on the PR, 1 when every gh call failed
-# (e.g. a total outage) - callers that mark the tagging as done must not do so on total failure,
-# or the anomaly is silently lost forever (#1134 review round 3).
-# Deduplication against repeated calls for the same anomaly is the CALLER's responsibility (a
-# marker file, as both call sites now use - #1103) rather than this function's, because "the PR
-# already carries Blocked" is not a reliable signal here: the PR may be Blocked for a totally
-# unrelated reason (a CI timeout, a human block) and still need the closed-issue investigation
-# comment posted for the first time (#1103 review).
-tag_pr_closed_issue() {
-    local pr_number="$1" issue_id="$2" tagged=1
-    gh pr edit "${pr_number}" --repo "${REPO_FULL}" --add-label "Needs Investigation" 2>/dev/null && tagged=0
-    gh pr edit "${pr_number}" --repo "${REPO_FULL}" --add-label "Blocked" 2>/dev/null && tagged=0
-    gh pr edit "${pr_number}" --repo "${REPO_FULL}" --add-label "On-hold" 2>/dev/null && tagged=0
-    gh pr comment "${pr_number}" --repo "${REPO_FULL}" \
-        --body "Issue #${issue_id} was found closed while this PR is still open. Automated work has been paused pending manual investigation." \
-        2>/dev/null && tagged=0
-    return "${tagged}"
 }
 
 # Today's date (YYYY-MM-DD, host local time). Names the per-day session-denials file and drives
@@ -1181,78 +657,6 @@ date_days_after() {
 session_denials_file_path() {
     local owner="$1" day="$2"
     printf '%s/%s/session-denials.%s' "${ORCHESTRATOR_STATE_DIR}" "${owner}" "${day}"
-}
-
-# Appends one tab-separated line for the most recent session (the SESSION_* globals, lib/globals) to today's file for
-# OWNER (session_denials_file_path): timestamp, repo, item type, item id, denial count, stalled flag, quit flag, and the
-# denied command names ("-" when none). The tool makes the owner's directory with mkdir -p (its failure ignored) and
-# appends the line with >>, as bash did (state append-session-denials, through _state_tool_write; always, since slice
-# 87 of ~108): one O_APPEND write, so a line can never interleave with another writer's, and oneshot's own lock means
-# there normally is no other writer. The day (orchestrator_today) and the timestamp (date -Iseconds) are worked out
-# here, once. Best-effort: when the tool does not append it, a warning says so and it returns 0, as the bash did. The
-# line only feeds the daily digest's counts: no item is held back or let through on it, and a stalled session's own
-# warning and Discord alert (record_session_outcome) do not depend on it.
-append_session_denials_line() {
-    local item_type="$1" item_id="$2" stalled="$3" day now
-    day=$(orchestrator_today)
-    now=$(date -Iseconds)
-    _state_tool_write append-session-denials --state-dir "${ORCHESTRATOR_STATE_DIR}" --owner "${OWNER}" --day "${day}" \
-        --time "${now}" --repo "${REPO_FULL}" --type "${item_type}" --id "${item_id}" \
-        --denials "${SESSION_DENIAL_COUNT}" --stalled "${stalled}" --quit "${SESSION_TOOL_DENIED_QUIT}" \
-        --commands "${SESSION_DENIED_COMMANDS:--}" < /dev/null && return 0
-    warn "Failed to append the session outcome for ${item_type} #${item_id} to $(session_denials_file_path "${OWNER}" "${day}"): the daily digest will not count it"
-}
-
-# Asks the tool whether the session that just ran stalled (state session-outcome, through _state_tool_read; slice 108
-# of ~110 of #252, which deleted bash's session_outcome_is_stalled) and sets _SESSION_OUTCOME to the answer:
-#   stalled  it quit believing a tool was denied (quit_flag 1, any item type, whatever progress it made), or it hit at
-#            least one denial and made no progress (pr_no_progress 1 and denial_count above 0 as bash's
-#            [[ =~ ^[0-9]+$ ]] and [ -gt 0 ] read it)
-#   ok       neither
-#   unknown  the tool gave no answer (a tool without the read included) or printed anything else, with a warning
-# pr_no_progress is 1 only when oneshot's PR no-progress branch ran; Issues have no per-session progress judgement, so
-# for them only the quit flag counts. Arguments: quit_flag, denial_count, pr_no_progress.
-session_outcome_verdict() {
-    local quit_flag="$1" denial_count="$2" pr_no_progress="$3" state_tool_output state_tool_status
-    _SESSION_OUTCOME="unknown"
-    _state_tool_read session-outcome --quit "${quit_flag}" --denials "${denial_count}" \
-        --no-progress "${pr_no_progress}" || return 0
-    case "${state_tool_status}:${state_tool_output}" in
-        0:stalled$'\n' | 0:ok$'\n')
-            _SESSION_OUTCOME="${state_tool_output%$'\n'}"
-            ;;
-        *)
-            warn "${ORCHESTRATOR_CMD} state session-outcome printed an answer the shell cannot read - cannot tell whether the session stalled"
-            ;;
-    esac
-    return 0
-}
-
-# Records the most recent session's outcome (the SESSION_* globals): asks session_outcome_verdict, the one place that
-# policy is applied, then writes one line in the owner's per-day session-denials file and sends a Discord alert when it
-# stalled. When the tool cannot tell (unknown), it warns and does neither, so no line or alert ever rests on a guess.
-# pr_no_progress is 1 only when oneshot's PR no-progress branch ran. Called exactly once per session: from
-# run_claude_fresh on a timeout and from invoke_claude on the two paths that die straight afterwards (is_error, and no
-# result object at all), all three passing 0 because no progress judgement exists there, and otherwise from oneshot's
-# post-session block, which knows whether a PR made progress. Returns 0 either way.
-record_session_outcome() {
-    local item_type="$1" item_id="$2" pr_no_progress="$3" stalled=0
-    session_outcome_verdict "${SESSION_TOOL_DENIED_QUIT}" "${SESSION_DENIAL_COUNT}" "${pr_no_progress}"
-    case "${_SESSION_OUTCOME}" in
-        stalled) stalled=1 ;;
-        ok) ;;
-        *)
-            warn "${item_type} #${item_id} in ${REPO_FULL}: could not tell whether the session stalled - not recording it for the daily digest and not alerting"
-            return 0
-            ;;
-    esac
-    append_session_denials_line "${item_type}" "${item_id}" "${stalled}"
-    if [ "${stalled}" = "1" ]; then
-        warn "${item_type} #${item_id} in ${REPO_FULL}: session stalled (${SESSION_DENIAL_COUNT} denial(s), quit after a tool denial: ${SESSION_TOOL_DENIED_QUIT})"
-        notify_discord_session_stalled "${item_type}" "${item_id}" "${SESSION_DENIAL_COUNT}" \
-            "${SESSION_DENIED_COMMANDS}" "${SESSION_RESULT_TEXT}"
-    fi
-    return 0
 }
 
 # Removes the owner's session-denials files older than SESSION_DENIALS_RETENTION_DAYS before

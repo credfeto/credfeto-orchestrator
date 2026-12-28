@@ -1,7 +1,9 @@
+using System.Collections.Generic;
+
 namespace Credfeto.Orchestrator.Run;
 
-// What IssuePath reads and writes (slices 125 and 126 of 128 of #252), each as lib/git, lib/state, lib/github and
-// lib/github-status ran it for oneshot's Issue block
+// What IssuePath reads and writes (slices 125 to 127 of 128 of #252), each as lib/git, lib/state, lib/github,
+// lib/github-status, lib/fingerprints and lib/workflow-board ran it for oneshot's Issue block
 public interface IIssuePathTools
 {
     // lib/core's info and warn lines
@@ -73,4 +75,42 @@ public interface IIssuePathTools
 
     // Whether pull request number has a commit by the bot: true, false, or null when its commits could not be read
     bool? HasBotAuthoredCommit(IssuePathRequest request, string number);
+
+    // fetch_issue_json: gh issue view tried the request's number of times, or null when every try failed
+    string? IssueJson(IssuePathRequest request);
+
+    // read_issue_fields: the Issue's state, title and whether it carries Blocked, or null (with its warning) when they
+    // could not be read
+    IssueFields? IssueFields(IssuePathRequest request, string issueJson);
+
+    // issue_standoff_verdict's read: "assigned" or "none", or null (with its warning) when it could not be told
+    string? IssueStandOff(IssuePathRequest request);
+
+    // get_trusted_logins' read of the collaborators: the trusted logins JSON, or null (or empty) when it failed
+    string? TrustedLogins(IssueEntryRequest entry);
+
+    // item_confirmed_not_blocked_live: whether a live read of the Issue's labels shows Blocked is gone
+    bool BlockedLabelIsGoneLive(IssuePathRequest request);
+
+    // save_issue_invocation_counts: whether the tool wrote them
+    bool SaveInvocationCounts(IssuePathRequest request, int total, int idle);
+
+    // Whether the closed-takeover-checked marker is a file ([ -f ])
+    bool ClosedTakeoverChecked(IssuePathRequest request);
+
+    // mkdir -p of the session directory and touch of the closed-takeover-checked marker: whether the touch worked
+    bool MarkClosedTakeoverChecked(IssuePathRequest request);
+
+    // tag_pr_closed_issue: whether any of its labels or its comment landed on pull request number
+    bool TagClosedIssuePullRequest(IssuePathRequest request, string number);
+
+    // fetch_board_approved_items for the Issue: true when a page lists it with optionId, false when every page was read
+    // and none did, null when a page could not be read before one did
+    bool? ApprovedOnBoard(IssueEntryRequest entry, string optionId);
+
+    // fetch_board_item_statuses: every key and option id the pages read set, in order, up to a page that failed
+    IReadOnlyList<(string Key, string OptionId)> BoardListing(IssueEntryRequest entry);
+
+    // _wf_lookup_item_on_board: the Issue's card presence (present, absent or unknown) and its option id
+    (string Presence, string OptionId) BoardCard(IssueEntryRequest entry);
 }

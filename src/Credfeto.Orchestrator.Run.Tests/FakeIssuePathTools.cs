@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
@@ -48,6 +49,38 @@ internal sealed class FakeIssuePathTools : IIssuePathTools
 
     // The pull requests the bot has a commit on; any other has none; null for commits that cannot be read
     public HashSet<string>? BotPullRequests { get; set; } = [with(StringComparer.Ordinal)];
+
+    // The entry's answers: the Issue, its fields, its assignees' stand-off and the trusted logins
+    public string? Json { get; set; } = IssuePaths.NO_PLAN;
+
+    public IssueFields? Fields { get; set; } = new(State: "OPEN", Title: "T", Blocked: false);
+
+    public string? Assignees { get; set; } = "none";
+
+    public string? Logins { get; set; } = """["owner","helper-app"]""";
+
+    // The markers other than plan-block, by kind; any other is absent
+    public Dictionary<string, bool?> Markers { get; } = [with(StringComparer.Ordinal)];
+
+    // The markers a clear cannot remove
+    public HashSet<string> KeptMarkers { get; } = [with(StringComparer.Ordinal)];
+
+    public bool GoneLive { get; set; } = true;
+
+    public bool Saves { get; set; } = true;
+
+    public bool TakeoverChecked { get; set; }
+
+    public bool TakeoverMarks { get; set; } = true;
+
+    public bool Tags { get; set; } = true;
+
+    // The board's answers: the Approved listing, the item listing and the Issue's card
+    public bool? Approved { get; set; } = false;
+
+    public List<(string Key, string OptionId)> Listing { get; } = [];
+
+    public (string Presence, string OptionId) Card { get; set; } = ("absent", "");
 
     public void Info(string message)
     {
@@ -111,7 +144,11 @@ internal sealed class FakeIssuePathTools : IIssuePathTools
 
     public bool? Marked(IssuePathRequest request, string kind)
     {
-        return this.Record(name: "marker " + kind, answer: this.PlanBlock);
+        bool? answer = StringComparer.Ordinal.Equals(x: kind, y: "plan-block")
+            ? this.PlanBlock
+            : this.Markers.GetValueOrDefault(key: kind, defaultValue: false);
+
+        return this.Record(name: "marker " + kind, answer: answer);
     }
 
     public bool Mark(IssuePathRequest request, string kind)
@@ -121,7 +158,7 @@ internal sealed class FakeIssuePathTools : IIssuePathTools
 
     public bool Clear(IssuePathRequest request, string kind)
     {
-        return this.Record(name: "clear " + kind, answer: true);
+        return this.Record(name: "clear " + kind, answer: !this.KeptMarkers.Contains(kind));
     }
 
     public string SavedFingerprint(IssuePathRequest request)
@@ -179,6 +216,69 @@ internal sealed class FakeIssuePathTools : IIssuePathTools
         this.Calls.Add("commits " + number);
 
         return this.BotPullRequests?.Contains(number);
+    }
+
+    public string? IssueJson(IssuePathRequest request)
+    {
+        return this.Record(name: "issue-view", answer: this.Json);
+    }
+
+    public IssueFields? IssueFields(IssuePathRequest request, string issueJson)
+    {
+        return this.Record(name: "issue-fields", answer: this.Fields);
+    }
+
+    public string? IssueStandOff(IssuePathRequest request)
+    {
+        return this.Record(name: "issue-standoff", answer: this.Assignees);
+    }
+
+    public string? TrustedLogins(IssueEntryRequest entry)
+    {
+        return this.Record(name: "trusted-logins", answer: this.Logins);
+    }
+
+    public bool BlockedLabelIsGoneLive(IssuePathRequest request)
+    {
+        return this.Record(name: "Blocked gone live?", answer: this.GoneLive);
+    }
+
+    public bool SaveInvocationCounts(IssuePathRequest request, int total, int idle)
+    {
+        string counts =
+            total.ToString(CultureInfo.InvariantCulture) + " " + idle.ToString(CultureInfo.InvariantCulture);
+
+        return this.Record(name: "save-invocations " + counts, answer: this.Saves);
+    }
+
+    public bool ClosedTakeoverChecked(IssuePathRequest request)
+    {
+        return this.Record(name: "closed-takeover-checked?", answer: this.TakeoverChecked);
+    }
+
+    public bool MarkClosedTakeoverChecked(IssuePathRequest request)
+    {
+        return this.Record(name: "touch closed-takeover-checked", answer: this.TakeoverMarks);
+    }
+
+    public bool TagClosedIssuePullRequest(IssuePathRequest request, string number)
+    {
+        return this.Record(name: "tag " + number, answer: this.Tags);
+    }
+
+    public bool? ApprovedOnBoard(IssueEntryRequest entry, string optionId)
+    {
+        return this.Record(name: "approved-items " + optionId, answer: this.Approved);
+    }
+
+    public IReadOnlyList<(string Key, string OptionId)> BoardListing(IssueEntryRequest entry)
+    {
+        return this.Record(name: "item-statuses", answer: this.Listing);
+    }
+
+    public (string Presence, string OptionId) BoardCard(IssueEntryRequest entry)
+    {
+        return this.Record(name: "item-card", answer: this.Card);
     }
 
     private T Record<T>(string name, T answer)

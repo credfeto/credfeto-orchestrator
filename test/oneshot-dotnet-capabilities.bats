@@ -105,32 +105,17 @@ _warnings() {
     git init -q -b main "${repo}"
     git -C "${repo}" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m one
     REPO_WORK_DIR="${repo}"
-    printf 'git head-sha\n' > "${TEST_TMP}/lacks"
+    printf 'git commits-behind\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     check_orchestrator_cmd_capabilities 2> "${TEST_TMP}/check-stderr"
 
-    run --separate-stderr checkout_head_sha
+    run --separate-stderr git_commits_behind "${repo}" HEAD origin/main
 
     [ "${status}" -eq 1 ]
     [ "${output}" = "" ]
-    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd git head-sha gave no answer (exit 2)"* ]]
+    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd git commits-behind gave no answer (exit 2)"* ]]
     [[ "${stderr}" != *Usage* ]]
-    [ "$(cat "${TEST_TMP}/calls")" = "--capabilities"$'\n'"git head-sha --repo ${repo}" ]
-}
-
-@test "a plan-approval predicate the self-installed binary lacks is still asked, and with no answer it is unknown, never false and never jq (#252)" {
-    printf 'predicate issue-has-plan-comment\n' > "${TEST_TMP}/lacks"
-    _install_stand_in
-    check_orchestrator_cmd_capabilities 2> "${TEST_TMP}/check-stderr"
-    make_stub jq 'printf "jq ran\n" >> "${TEST_TMP}/jq_ran"; exit 0'
-
-    run --separate-stderr issue_json_has_plan_comment '{"comments":[{"body":"## Implementation Plan"}]}'
-    [ "${status}" -eq 2 ]
-    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd predicate issue-has-plan-comment gave no answer (exit 2); taking its answer as unknown" ]]
-    [[ "${stderr}" != *Usage* ]]
-    [ ! -s "${TEST_TMP}/check-stderr" ]
-    [ ! -e "${TEST_TMP}/jq_ran" ]
-    [ "$(grep -c '^predicate issue-has-plan-comment$' "${TEST_TMP}/calls")" -eq 1 ]
+    [ "$(cat "${TEST_TMP}/calls")" = "--capabilities"$'\n'"git commits-behind --repo ${repo} --ref HEAD --upstream origin/main" ]
 }
 
 @test "orchestrator_cmd_supports lets every command through until a binary was checked (#2095)" {
@@ -154,94 +139,28 @@ _warnings() {
     grep -qxF 'predicate issue-has-human-plan-approval' "${CAPABILITIES_FILE}"
 }
 
-@test "a podman query, text heuristic or Claude result read the self-installed binary lacks is still asked, and with no answer it fails closed (#252)" {
-    local file="${TEST_TMP}/result.json"
-    printf '%s' '{"type":"result","result":"Done."}' > "${file}"
-    printf 'podman background-stall\npodman container-exists\npodman result-text\npodman result-type-check\n' \
-        > "${TEST_TMP}/lacks"
+@test "a podman query the self-installed binary lacks is still asked, and with no answer it fails closed (#252)" {
+    printf 'podman container-exists\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     check_orchestrator_cmd_capabilities 2> "${TEST_TMP}/check-stderr"
 
-    run --separate-stderr claude_result_indicates_background_stall "I'll continue automatically once it completes."
-
-    [ "${status}" -eq 2 ]
-    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman background-stall failed (exit 2); taking its answer as unknown"* ]]
-    [[ "${stderr}" != *Usage* ]]
     run --separate-stderr agent_container_exists orchestrator-org
     [ "${status}" -eq 2 ]
     [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman container-exists failed (exit 2); taking its answer as unknown"* ]]
-    run --separate-stderr claude_result_read result-text "${file}"
-    [ "${status}" -eq 2 ]
-    [ "${output}" = "" ]
-    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman result-text failed (exit 2); taking its answer as unknown"* ]]
-    run --separate-stderr claude_result_is_result_type "${file}"
-    [ "${status}" -eq 2 ]
-    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman result-type-check failed (exit 2); taking its answer as unknown"* ]]
     [[ "${stderr}" != *Usage* ]]
-    [ "$(grep -c '^podman background-stall --ctype ' "${TEST_TMP}/calls")" -eq 1 ]
     [ "$(grep -cx 'podman container-exists --name orchestrator-org' "${TEST_TMP}/calls")" -eq 1 ]
-    [ "$(grep -cx "podman result-text --result ${file}" "${TEST_TMP}/calls")" -eq 1 ]
-    [ "$(grep -cx "podman result-type-check --result ${file}" "${TEST_TMP}/calls")" -eq 1 ]
-}
-
-# One run's worth of a plan-approval predicate: the once-a-run check, then issue_json_has_plan_comment of an Issue with
-# a plan and of one without, each in a subshell, printing one line per Issue: its name and the predicate's status. The
-# stand-in binary exits 0 for any command it lists, so a tool answer shows as 0 for both; for one it lacks it exits 2
-# (a usage error), which shows as 2, unknown, for both.
-_run_predicate_cycle() {
-    local name json status
-    check_orchestrator_cmd_capabilities
-    for name in planned unplanned; do
-        json='{"comments":[{"body":"hello"}]}'
-        [ "${name}" = unplanned ] || json='{"comments":[{"body":"## Implementation Plan"}]}'
-        status=0
-        (issue_json_has_plan_comment "${json}") || status=$?
-        printf '%s %s\n' "${name}" "${status}"
-    done
-}
-
-@test "a plan-approval predicate is asked of a self-installed binary that lacks it, or predates --capabilities, and is unknown for each Issue, logging no lacks line (#252)" {
-    local kind
-    for kind in listed old; do
-        printf 'predicate issue-has-plan-comment\n' > "${TEST_TMP}/lacks"
-        rm -f "${TEST_TMP}/calls"
-        _install_stand_in "${kind}"
-
-        run --separate-stderr _run_predicate_cycle
-
-        [ "${status}" -eq 0 ]
-        [ "${output}" = $'planned 2\nunplanned 2' ]
-        [ "$(_warnings | grep -c 'gave no answer (exit 2); taking its answer as unknown')" -eq 2 ]
-        [ "$(_warnings | wc -l)" -eq 2 ]
-        [[ "${stderr}" != *Usage* ]]
-        [[ "${stderr}" != *"run in bash"* ]]
-        [ "$(grep -c "^predicate issue-has-plan-comment" "${TEST_TMP}/calls")" -eq 2 ]
-    done
-}
-
-@test "a self-installed binary that lists the plan-approval predicates is asked them, and nothing is logged (#2095)" {
-    _install_stand_in
-
-    run --separate-stderr _run_predicate_cycle
-
-    [ "${status}" -eq 0 ]
-    [ -z "${stderr}" ]
-    # The tool answered both (the stand-in says yes to anything)
-    [ "${output}" = $'planned 0\nunplanned 0' ]
-    [ "$(head -n 1 "${TEST_TMP}/calls")" = "--capabilities" ]
-    [ "$(grep -c "^predicate issue-has-plan-comment" "${TEST_TMP}/calls")" -eq 2 ]
 }
 
 @test "an ORCHESTRATOR_CMD the environment set is never probed and is asked as before (#2095)" {
-    printf 'predicate issue-has-plan-comment\n' > "${TEST_TMP}/lacks"
+    printf 'predicate pr-has-failed-required-check\n' > "${TEST_TMP}/lacks"
     _install_stand_in
     ORCHESTRATOR_CMD_FROM_ENVIRONMENT=1
 
-    run --separate-stderr _run_predicate_cycle
+    check_orchestrator_cmd_capabilities
+    run --separate-stderr pr_json_has_failed_required_check '{"statusCheckRollup":[]}'
 
-    [ "${status}" -eq 0 ]
     [ "$(grep -c -- '--capabilities' "${TEST_TMP}/calls")" -eq 0 ]
-    [ "$(grep -c '^predicate issue-has-plan-comment' "${TEST_TMP}/calls")" -eq 2 ]
+    [ "$(grep -c '^predicate pr-has-failed-required-check' "${TEST_TMP}/calls")" -eq 1 ]
 }
 
 @test "a binary that predates --capabilities logs nothing, and gets no option line (#252)" {
@@ -307,8 +226,8 @@ _run_predicate_cycle() {
 
 @test "the podman writes are asked of a self-installed binary that lacks them, never named in its lacks line, and with no answer fail (#252)" {
     make_stub podman 'printf "%s\n" "$*" >> "${TEST_TMP}/podman_args"'
-    printf '%s\n' 'podman pull-image' 'podman create-secret' 'podman remove-container' 'podman prune-images' \
-        'podman remove-secrets' 'podman run-container' 'predicate issue-has-plan-comment' > "${TEST_TMP}/lacks"
+    printf '%s\n' 'podman pull-image' 'podman remove-container' 'podman prune-images' \
+        'podman remove-secrets' 'podman run-container' > "${TEST_TMP}/lacks"
     _install_stand_in
 
     run --separate-stderr check_orchestrator_cmd_capabilities
@@ -318,13 +237,8 @@ _run_predicate_cycle() {
     run --separate-stderr pull_image img:latest
     [ "${status}" -eq 1 ]
     [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman pull-image failed (exit 2); the pull not done"* ]]
-    printf 'not-a-real-secret' > "${TEST_TMP}/secret"
-    run --separate-stderr create_secret claude-oauth-org < "${TEST_TMP}/secret"
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman create-secret failed (exit 2); the secret's creation not done"* ]]
     [ ! -e "${TEST_TMP}/podman_args" ]
     [ "$(grep -cx 'podman pull-image --image img:latest' "${TEST_TMP}/calls")" -eq 1 ]
-    [ "$(grep -cx 'podman create-secret --name claude-oauth-org' "${TEST_TMP}/calls")" -eq 1 ]
     run --separate-stderr remove_container orchestrator-org quiet
     [ "${status}" -eq 1 ]
     [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd podman remove-container failed (exit 2); the removal not done"* ]]
@@ -346,18 +260,14 @@ _run_predicate_cycle() {
     [ "$(grep -c '^podman run-container --timeout 60 ' "${TEST_TMP}/calls")" -eq 1 ]
 }
 
-@test "the git writes with no bash version are asked of a self-installed binary that lacks them, never named in its lacks line, and with no answer fail, running no git (#252)" {
+@test "the git writes the shell still runs are asked of a self-installed binary that lacks them, never named in its lacks line, and with no answer fail, running no git (#252)" {
     local repo="${TEST_TMP}/repo" command
     git init -q -b main "${repo}"
     git -C "${repo}" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m one
     REPO_WORK_DIR="${repo}"
-    OWNER=org
-    REPO=repo
-    for command in reset-origin-remote fetch-prune checkout-branch rebase-onto checkout-tracking-branch stash-push \
-        stash-drop clone pull-ff-only checkout-detached push-with-lease clean-ignored restore-checkout; do
+    for command in checkout-detached restore-checkout; do
         printf 'git %s\n' "${command}" >> "${TEST_TMP}/lacks"
     done
-    printf 'predicate issue-has-plan-comment\n' >> "${TEST_TMP}/lacks"
     _install_stand_in
 
     run --separate-stderr check_orchestrator_cmd_capabilities
@@ -365,41 +275,13 @@ _run_predicate_cycle() {
     [ -z "${stderr}" ]
     check_orchestrator_cmd_capabilities 2> /dev/null
     make_stub git 'printf "%s\n" "$*" >> "${TEST_TMP}/git_args"'
-    run --separate-stderr reset_origin_remote
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd git reset-origin-remote failed (exit 2); the origin remote's reset not done"* ]]
-    run --separate-stderr fetch_origin_prune
-    [ "${status}" -eq 1 ]
-    run --separate-stderr checkout_branch main
-    [ "${status}" -eq 1 ]
-    run --separate-stderr rebase_onto_origin_main abort
-    [ "${status}" -eq 1 ]
-    run --separate-stderr checkout_tracking_branch main
-    [ "${status}" -eq 1 ]
-    run --separate-stderr stash_push_checkout message
-    [ "${status}" -eq 1 ]
-    run --separate-stderr drop_stash 'stash@{0}'
-    [ "${status}" -eq 1 ]
-    run --separate-stderr clone_repository git@github.com:org/repo.git "${TEST_TMP}/clone"
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd git clone failed (exit 2); the clone not done"* ]]
-    run --separate-stderr pull_fast_forward "${repo}"
-    [ "${status}" -eq 1 ]
     run --separate-stderr checkout_detached HEAD
     [ "${status}" -eq 1 ]
-    run --separate-stderr push_with_lease
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd git push-with-lease failed (exit 2); the push not done"* ]]
-    run --separate-stderr clean_ignored_files
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd git clean-ignored failed (exit 2); the clean not done"* ]]
     run --separate-stderr restore_checkout main
     [ "${status}" -eq 1 ]
     [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd git restore-checkout failed (exit 2); the restore not done"* ]]
     [ ! -e "${TEST_TMP}/git_args" ]
-    [ ! -e "${TEST_TMP}/clone" ]
-    for command in reset-origin-remote fetch-prune checkout-branch rebase-onto checkout-tracking-branch stash-push \
-        stash-drop clone pull-ff-only checkout-detached push-with-lease clean-ignored restore-checkout; do
+    for command in checkout-detached restore-checkout; do
         grep -q "^git ${command} " "${TEST_TMP}/calls"
     done
 }
@@ -428,10 +310,10 @@ _run_predicate_cycle() {
     [ "$(cat "${TEST_TMP}/calls")" = "--capabilities"$'\n'"state project-cache --session-dir ${SESSION_BASE_DIR} --repo owner/repo --cache-version 2 --ttl 3600 --now 1700000100" ]
 }
 
-@test "a counter, marker, digest, project cache or record write the self-installed binary lacks is still asked, and with no answer it is taken as not made, nothing written in bash (#252)" {
+@test "a digest, project cache or record write the self-installed binary lacks is still asked, and with no answer it is taken as not made, nothing written in bash (#252)" {
     OWNER=owner
     REPO_FULL=owner/repo
-    printf 'state save-project-cache\nstate mark\nstate save-digest-marker\nstate save-infra-failures\nstate save-precheck-result\n' \
+    printf 'state save-project-cache\nstate save-digest-marker\nstate save-precheck-result\n' \
         > "${TEST_TMP}/lacks"
     _install_stand_in
     check_orchestrator_cmd_capabilities 2> "${TEST_TMP}/check-stderr"
@@ -442,16 +324,9 @@ _run_predicate_cycle() {
     run --separate-stderr save_project_cache
     [ "${status}" -eq 0 ]
     [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd state save-project-cache failed (exit 2); taking the state change as not made"* ]]
-    run --separate-stderr mark_background_stall PullRequest 7
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd state mark failed (exit 2); taking the state change as not made"* ]]
     run --separate-stderr save_daily_digest_marker owner 2026-11-29
     [ "${status}" -eq 1 ]
     [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd state save-digest-marker failed (exit 2); taking the state change as not made"* ]]
-    run --separate-stderr save_infra_failure_count PullRequest 7 1
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"Failed to write infra-failure guard file: ${SESSION_BASE_DIR}/PullRequest_7.infra-failures"* ]]
-    [[ "${stderr}" != *"in bash instead"* ]]
     run --separate-stderr save_precheck_result PullRequest_7 abc pass
     [ "${status}" -eq 0 ]
     [[ "${stderr}" == *"Credfeto.Orchestrator.Cmd state save-precheck-result failed (exit 2); taking the state change as not made"* ]]
@@ -459,11 +334,7 @@ _run_predicate_cycle() {
     [ ! -e "${SESSION_BASE_DIR}/PullRequest_7.precheck" ]
     [ "$(grep -c '^state save-precheck-result --session-dir ' "${TEST_TMP}/calls")" -eq 1 ]
     [ ! -e "$(project_cache_file_path)" ]
-    [ ! -e "${SESSION_BASE_DIR}/PullRequest_7.background-stall" ]
-    [ ! -e "${SESSION_BASE_DIR}/PullRequest_7.infra-failures" ]
     [ ! -e "${ORCHESTRATOR_STATE_DIR}/owner/last-digest-sent" ]
     [ "$(grep -c '^state save-project-cache --session-dir ' "${TEST_TMP}/calls")" -eq 1 ]
-    [ "$(grep -c '^state mark --session-dir ' "${TEST_TMP}/calls")" -eq 1 ]
     [ "$(grep -c '^state save-digest-marker --state-dir ' "${TEST_TMP}/calls")" -eq 1 ]
-    [ "$(grep -c '^state save-infra-failures --session-dir ' "${TEST_TMP}/calls")" -eq 1 ]
 }

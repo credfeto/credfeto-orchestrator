@@ -126,7 +126,7 @@ public sealed partial class IssuePath
 
     // mark_capped_block_for_forgiveness Issue: the runaway-blocked marker for an Issue at either cap, so a human
     // clearing Blocked hands it a fresh budget; counters that cannot be read leave it unwritten
-    private void MarkCappedForForgiveness(IssuePathRequest request)
+    internal void MarkCappedForForgiveness(IssuePathRequest request)
     {
         (int Total, int Idle)? counts = this._tools.InvocationCounts(request);
 

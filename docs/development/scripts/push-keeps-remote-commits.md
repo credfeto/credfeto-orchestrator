@@ -32,7 +32,7 @@ Anything else is refused, including a remote head this clone does not have at al
 
 Exits 0 when every ref is let through and 1 when any is refused; git then aborts the whole push. Each refused ref prints one line on stderr naming the branch and the remote head, and tells the agent how to recover: stash, `git fetch origin`, `git rebase origin/<branch>`, check the result, push again, and not to block the item.
 
-`oneshot`'s own push after a non-agentic rebase applies the same rule on the host, in `force_push_keeps_remote_commits` (`lib/git`).
+The orchestrator's own push after a non-agentic rebase applies the same rule on the host; since slice 127 of 128 of #252 that rebase and its check are the .NET tool's (`run work-prepare`), no longer bash.
 
 ## Tests
 

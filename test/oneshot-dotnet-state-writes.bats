@@ -4,14 +4,10 @@
 # shellcheck disable=SC2329  # stand-in functions are called by the lib/state functions under test
 # shellcheck disable=SC2016  # stub bodies are expanded by the stub, not here
 
-# The lib/state writes and the .NET tool (#252). Since slice 86 of ~108 the counters (save_infra_failure_count,
-# save_pr_invocation_counts, save_issue_invocation_counts, save_env_unblock_attempts), the rate limit (save_rate_limit,
-# clear_owner_rate_limit), the item markers (every mark_* and clear_* below), the daily digest's marker and prune, since
-# slice 87 the records (save_precheck_result, save_last_diagnostic, record_pull_duration, record_preflight_failure,
-# append_session_denials_line) and since slice 88 the per-item directories (ensure_item_state_dir,
-# link_pivot_pr_item_dir) always ask ORCHESTRATOR_CMD state (no switch, capability check or bash fallback): a write the
-# tool does not make warns and is taken as not made, each caller failing closed. the shell parity tests (deleted)
-# checks what the tool and bash leave behind.
+# The lib/state writes and the .NET tool (#252). Since slice 86 of ~108 the counters (save_pr_invocation_counts,
+# save_issue_invocation_counts, save_env_unblock_attempts), the rate limit's clear (clear_owner_rate_limit), the item
+# markers (every mark_* and clear_* below), the daily digest's marker and prune, since slice 87 the records
+# (save_precheck_result, record_pull_duration) and since slice 88 the per-item directories (ensure_item_state_dir,
 
 bats_require_minimum_version 1.5.0
 
@@ -53,72 +49,8 @@ _log_capability_checks() {
     }
 }
 
-# The counter and rate-limit writes, which always ask the tool (slice 86 of ~108), with their arguments
-COUNTER_WRITES=("save_infra_failure_count PullRequest 7 2" "save_pr_invocation_counts 7 5 3"
-    "save_issue_invocation_counts 9 6 0" "save_env_unblock_attempts 7 1" "save_rate_limit 1764000000")
-
-# Each argument list the counter writes hand the tool, one a line
-expected_counter_writes() {
-    local s="${SESSION_BASE_DIR}"
-    printf '%s\n' \
-        "state save-infra-failures --session-dir ${s} --type PullRequest --id 7 --count 2" \
-        "state save-invocations --session-dir ${s} --type PullRequest --id 7 --total 5 --idle 3" \
-        "state save-invocations --session-dir ${s} --type Issue --id 9 --total 6 --idle 0" \
-        "state save-env-unblock-attempts --session-dir ${s} --id 7 --total 1" \
-        "state save-rate-limit --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --reset 1764000000"
-}
-
-# Runs the counter writes, each in its own subshell (they die when the tool does not write), printing each one's
-# status a line
-run_counter_writes() {
-    local write
-    for write in "${COUNTER_WRITES[@]}"; do
-        # shellcheck disable=SC2086  # the words of the write
-        (${write} < /dev/null)
-        printf '%s\n' "$?"
-    done
-}
-
-@test "the counter and rate-limit writes ask ORCHESTRATOR_CMD state with no capability check or bash write (#252)" {
-    make_state_writes_stub
-    make_write_state
-    _log_capability_checks
-    rm -rf "${ORCHESTRATOR_STATE_DIR}" "${TEST_TMP}/cmd_args"
-    run --separate-stderr run_counter_writes
-    [ "${status}" -eq 0 ]
-    [ "${output}" = $'0\n0\n0\n0\n0' ]
-    [ "${stderr}" = "" ]
-    [ "$(recorded_state_changes)" = "$(expected_counter_writes)" ]
-    # Nothing on stdin, and the stand-in writes nothing: bash wrote nothing either
-    [ ! -s "${TEST_TMP}/cmd_stdin" ]
-    [ ! -e "${ORCHESTRATOR_STATE_DIR}" ]
-    [ ! -e "${TEST_TMP}/supports" ]
-}
-
-@test "a counter or rate-limit write the tool does not make warns and dies with its message, writing nothing in bash (#252)" {
-    local tool_status
-    make_write_state
-    for tool_status in 1 2 3 125 127; do
-        rm -rf "${ORCHESTRATOR_STATE_DIR}" "${TEST_TMP}/cmd_args"
-        make_state_writes_stub
-        printf '%s' "${tool_status}" > "${TEST_TMP}/status"
-        [ "${tool_status}" != 127 ] || ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
-        run --separate-stderr run_counter_writes
-        [ "${status}" -eq 0 ]
-        [ "${output}" = $'1\n1\n1\n1\n1' ]
-        [ "$(grep -c "state save-[a-z-]* failed (exit ${tool_status}); taking the state change as not made" <<< "${stderr}")" -eq 5 ]
-        [[ "${stderr}" == *"Failed to write infra-failure guard file: ${SESSION_BASE_DIR}/PullRequest_7.infra-failures"* ]]
-        [[ "${stderr}" == *"Failed to write invocation guard file: ${SESSION_BASE_DIR}/PullRequest_7.invocations"* ]]
-        [[ "${stderr}" == *"Failed to write invocation guard file: ${SESSION_BASE_DIR}/Issue_9.invocations"* ]]
-        [[ "${stderr}" == *"Failed to write env-unblock-attempts guard file: ${SESSION_BASE_DIR}/PullRequest_7.env-unblocks"* ]]
-        [[ "${stderr}" == *"Failed to write rate-limit file: ${ORCHESTRATOR_STATE_DIR}/owner/rate-limit"* ]]
-        [[ "${stderr}" != *"in bash instead"* ]]
-        [ ! -e "${ORCHESTRATOR_STATE_DIR}" ]
-    done
-}
-
-# The writes of the third slice (#252): the markers, the removals, the pull-duration history, the session-denials line
-# and the pre-flight record. A stand-in like make_state_writes_stub, except that ${TEST_TMP}/status-<command> overrides
+# The writes of the third slice (#252): the markers, the removals, the pull-duration history and the pre-check record.
+# A stand-in like make_state_writes_stub, except that ${TEST_TMP}/status-<command> overrides
 # the status for that state command and ${TEST_TMP}/stdout-<command> is what it prints, whatever its status.
 make_state_changes_stub() {
     make_stub_multiline fake-orchestrator \
@@ -132,11 +64,8 @@ make_state_changes_stub() {
     export ORCHESTRATOR_CMD=fake-orchestrator
 }
 
-# The state files the removals below remove, each holding "x"
-STATE_CHANGE_FILES=(PullRequest_7.infra-failures PullRequest_7.preflight-failure PullRequest_7.runaway-blocked
-    PullRequest_7.env-unblocks PullRequest_7.env-unblock-cap-notified Issue_9.blocked-replan
-    Issue_9.background-stall Issue_9.last-diagnostic Issue_9.blocked Issue_9.closed-takeover-checked
-    Issue_9.closed-pr-tagged)
+# The state file the removal below removes, holding "x"
+STATE_CHANGE_FILES=(PullRequest_7.preflight-failure)
 
 make_state_change_files() {
     local file
@@ -147,11 +76,9 @@ make_state_change_files() {
     printf '5\n' > "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit"
 }
 
-# The marks and clears, which always ask the tool (slice 86 of ~108), each with the status it returns
-MARKER_CHANGES=("mark_issue_blocked_replan 9" "mark_background_stall PullRequest 7" "mark_env_unblock_cap_notified 7"
-    "clear_infra_failure_count PullRequest 7" "clear_preflight_failure PullRequest 7"
-    "clear_runaway_blocked_marker PullRequest 7" "reset_env_unblock_attempts 7" "clear_issue_blocked_replan_marker 9" "clear_background_stall_marker Issue 9" "clear_last_diagnostic Issue 9"
-    "clear_blocked_marker Issue 9" "rearm_closed_issue_markers 9" "clear_owner_rate_limit")
+# The clear left in bash, which always asks the tool (slice 86 of ~108; the other marks and clears are the tool's own
+# since slice 127 of 128), with the status it returns
+MARKER_CHANGES=("clear_preflight_failure PullRequest 7")
 
 # Runs each mark and clear once, printing its status, one a line
 run_every_marker_change() {
@@ -166,23 +93,9 @@ run_every_marker_change() {
 
 # Each argument list the marks and clears hand the tool, one a line, "state" first
 expected_marker_changes() {
-    local s="${SESSION_BASE_DIR}" d="${ORCHESTRATOR_STATE_DIR}"
+    local s="${SESSION_BASE_DIR}"
     printf '%s\n' \
-        "state mark --session-dir ${s} --type Issue --id 9 --kind blocked-replan" \
-        "state mark --session-dir ${s} --type PullRequest --id 7 --kind background-stall" \
-        "state mark --session-dir ${s} --type PullRequest --id 7 --kind env-unblock-cap-notified" \
-        "state clear --session-dir ${s} --type PullRequest --id 7 --kind infra-failures" \
-        "state clear --session-dir ${s} --type PullRequest --id 7 --kind preflight-failure" \
-        "state clear --session-dir ${s} --type PullRequest --id 7 --kind runaway-blocked" \
-        "state clear --session-dir ${s} --type PullRequest --id 7 --kind env-unblocks" \
-        "state clear --session-dir ${s} --type PullRequest --id 7 --kind env-unblock-cap-notified" \
-        "state clear --session-dir ${s} --type Issue --id 9 --kind blocked-replan" \
-        "state clear --session-dir ${s} --type Issue --id 9 --kind background-stall" \
-        "state clear --session-dir ${s} --type Issue --id 9 --kind last-diagnostic" \
-        "state clear --session-dir ${s} --type Issue --id 9 --kind blocked" \
-        "state clear --session-dir ${s} --type Issue --id 9 --kind closed-takeover-checked" \
-        "state clear --session-dir ${s} --type Issue --id 9 --kind closed-pr-tagged" \
-        "state clear-rate-limit --state-dir ${d} --owner owner"
+        "state clear --session-dir ${s} --type PullRequest --id 7 --kind preflight-failure"
 }
 
 # Every state file under the owner's directory, each as its name then its content in printf %q form
@@ -206,7 +119,7 @@ print_changed_state() {
     rm -f "${TEST_TMP}/cmd_args"
     run --separate-stderr run_every_marker_change
     [ "${status}" -eq 0 ]
-    [ "${output}" = "$(printf '0\n%.0s' {1..13})" ]
+    [ "${output}" = "0" ]
     [ "${stderr}" = "" ]
     [ "$(recorded_state_changes)" = "$(expected_marker_changes)" ]
     # The stand-in changes nothing, and nor does bash
@@ -226,58 +139,24 @@ print_changed_state() {
         [ "${tool_status}" != 127 ] || ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
         run --separate-stderr run_every_marker_change
         [ "${status}" -eq 0 ]
-        # The blocked-replan and cap-notice marks, the runaway-blocked clear and the rate-limit clear say so: their
-        # callers act on it (fail closed); the rest return 0, as the bash did, their callers carrying on
-        [ "${output}" = "1
-0
-1
-0
-0
-1
-0
-0
-0
-0
-0
-0
-1" ]
-        [ "$(grep -c "state [a-z-]* failed (exit ${tool_status}); taking the state change as not made" <<< "${stderr}")" -eq 15 ]
-        [[ "${stderr}" == *"Failed to write blocked-replan marker for Issue #9: it is not re-invoked to plan this tick"* ]]
-        [[ "${stderr}" == *"Failed to write background-stall marker for PullRequest #7"* ]]
-        [[ "${stderr}" == *"Failed to write the env auto-unblock cap notice marker for PR #7: the cap comment is not posted this tick"* ]]
+        # The pre-flight clear returns 0, as the bash did, its caller carrying on
+        [ "${output}" = "0" ]
+        [ "$(grep -c "state [a-z-]* failed (exit ${tool_status}); taking the state change as not made" <<< "${stderr}")" -eq 1 ]
         [[ "${stderr}" != *"in bash instead"* ]]
         [ "$(print_changed_state)" = "${before}" ]
-        [ ! -e "${SESSION_BASE_DIR}/PullRequest_7.background-stall" ]
     done
 }
 
-# The records, which always ask the tool (slice 87 of ~108): each run once, with the day, the time and the image SHA
-# pinned, printing each one's status and the pre-flight record's output; record_pull_duration in a subshell, as it dies
-# when the tool does not record the pull
+# The records, which always ask the tool (slice 87 of ~108): each run once, printing each one's status;
+# record_pull_duration in a subshell, as it dies when the tool does not record the pull
 run_every_record_write() {
     local status
-    orchestrator_today() { printf '2026-11-28\n'; }
-    date() { printf '2026-11-28T10:11:12+00:00\n'; }
-    current_agent_image_sha() { printf 'sha-image\n'; }
-    SESSION_DENIAL_COUNT=1
-    SESSION_TOOL_DENIED_QUIT=0
-    SESSION_DENIED_COMMANDS=curl
     status=0
     save_precheck_result PullRequest_7 abc pass || status=$?
     printf 'precheck %s\n' "${status}"
     status=0
-    save_last_diagnostic PullRequest 7 $'two\nlines\n' || status=$?
-    printf 'diagnostic %s\n' "${status}"
-    status=0
     (record_pull_duration 30) || status=$?
     printf 'pull %s\n' "${status}"
-    status=0
-    append_session_denials_line PullRequest 7 1 || status=$?
-    printf 'denials %s\n' "${status}"
-    status=0
-    printf '[%s]\n' "$(record_preflight_failure PullRequest 7 abc)"
-    record_preflight_failure PullRequest 7 "" > /dev/null || status=$?
-    printf 'preflight %s\n' "${status}"
 }
 
 # Each argument list the records hand the tool, one a line, "state" first
@@ -285,11 +164,7 @@ expected_record_writes() {
     local s="${SESSION_BASE_DIR}" d="${ORCHESTRATOR_STATE_DIR}"
     printf '%s\n' \
         "state save-precheck-result --session-dir ${s} --key PullRequest_7 --sha abc --status pass" \
-        "state save-last-diagnostic --session-dir ${s} --type PullRequest --id 7" \
-        "state record-pull-duration --state-dir ${d} --owner owner --duration 30 --history-size 10" \
-        "state append-session-denials --state-dir ${d} --owner owner --day 2026-11-28 --time 2026-11-28T10:11:12+00:00 --repo owner/repo --type PullRequest --id 7 --denials 1 --stalled 1 --quit 0 --commands curl" \
-        "state record-preflight-failure --session-dir ${s} --type PullRequest --id 7 --image sha-image --head abc" \
-        "state record-preflight-failure --session-dir ${s} --type PullRequest --id 7 --image sha-image --head -"
+        "state record-pull-duration --state-dir ${d} --owner owner --duration 30 --history-size 10"
 }
 
 @test "the records ask ORCHESTRATOR_CMD state with no capability check or bash write (#252)" {
@@ -299,41 +174,17 @@ expected_record_writes() {
     make_state_change_files
     printf '10\n20\n' > "${ORCHESTRATOR_STATE_DIR}/owner/pull-durations"
     before=$(print_changed_state)
-    printf 'tool-image 9' > "${TEST_TMP}/stdout-record-preflight-failure"
     _log_capability_checks
     rm -f "${TEST_TMP}/cmd_args" "${TEST_TMP}/cmd_stdin"
     run --separate-stderr run_every_record_write
     [ "${status}" -eq 0 ]
     [ "${output}" = "precheck 0
-diagnostic 0
-pull 0
-denials 0
-[tool-image 9]
-preflight 0" ]
+pull 0" ]
     [ "${stderr}" = "" ]
     [ "$(recorded_state_changes)" = "$(expected_record_writes)" ]
     # The stand-in changes nothing, and nor does bash
     [ "$(print_changed_state)" = "${before}" ]
     [ ! -e "${TEST_TMP}/supports" ]
-}
-
-@test "only the last diagnostic gives the tool a stdin: the text and the newline its here-string adds (#252)" {
-    make_stub_multiline fake-orchestrator \
-        '{ printf "%s\n" "$@"; printf -- "---\n"; } >> "${TEST_TMP}/cmd_args"' \
-        'cat > "${TEST_TMP}/stdin-$2"'
-    export ORCHESTRATOR_CMD=fake-orchestrator
-    make_write_state
-    run --separate-stderr run_every_record_write
-    [ "${status}" -eq 0 ]
-    [ "$(
-        cat "${TEST_TMP}/stdin-save-last-diagnostic"
-        printf x
-    )" = $'two\nlines\n\nx' ]
-    local command
-    for command in save-precheck-result record-pull-duration append-session-denials record-preflight-failure; do
-        [ -f "${TEST_TMP}/stdin-${command}" ]
-        [ ! -s "${TEST_TMP}/stdin-${command}" ]
-    done
 }
 
 @test "a record the tool does not make warns, nothing is written in bash, and each caller is told as designed (#252)" {
@@ -346,94 +197,19 @@ preflight 0" ]
         printf '10\n20\n' > "${ORCHESTRATOR_STATE_DIR}/owner/pull-durations"
         before=$(print_changed_state)
         printf '%s' "${tool_status}" > "${TEST_TMP}/status"
-        # The last diagnostic's clear works: the stale marker it removes is the only change
-        printf '0' > "${TEST_TMP}/status-clear"
-        # What a failing tool prints is never passed on as a record
-        printf 'tool-image 9' > "${TEST_TMP}/stdout-record-preflight-failure"
         [ "${tool_status}" != 127 ] || ORCHESTRATOR_CMD="${TEST_TMP}/no-such-tool"
         run --separate-stderr run_every_record_write
         [ "${status}" -eq 0 ]
-        # The pre-check record, the last diagnostic and the session-denials line are best effort (0, as the bash
-        # returned); the pull duration dies; the pre-flight record returns 1 with nothing printed
+        # The pre-check record is best effort (0, as the bash returned); the pull duration dies
         [ "${output}" = "precheck 0
-diagnostic 0
-pull 1
-denials 0
-[]
-preflight 1" ]
-        # A missing tool cannot clear the last diagnostic either, and says so too
+pull 1" ]
         [ "$(grep -c "state [a-z-]* failed (exit ${tool_status}); taking the state change as not made" <<< "${stderr}")" \
-            -eq "$([ "${tool_status}" = 127 ] && printf 7 || printf 6)" ]
+            -eq 2 ]
         [[ "${stderr}" == *"Failed to cache the pre-check result for PullRequest_7 at abc; the next session on it runs the check again"* ]]
-        [[ "${stderr}" == *"Failed to write last-diagnostic marker for PullRequest #7 - a later Blocked comment will not include it"* ]]
         [[ "${stderr}" == *"Failed to write pull-duration file: ${ORCHESTRATOR_STATE_DIR}/owner/pull-durations"* ]]
-        [[ "${stderr}" == *"Failed to append the session outcome for PullRequest #7 to ${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-28: the daily digest will not count it"* ]]
         [[ "${stderr}" != *"in bash instead"* ]]
         [ "$(print_changed_state)" = "${before}" ]
-        if [ "${tool_status}" != 127 ]; then
-            # The failed diagnostic has the item's stale marker removed (asked of the tool, which the stand-in only logs)
-            [ "$(recorded_state_changes | grep -A 1 '^state save-last-diagnostic ')" = "state save-last-diagnostic --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7
-state clear --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --kind last-diagnostic" ]
-        fi
     done
-}
-
-@test "a last diagnostic the tool does not write removes the earlier session's marker, so it is not presented as the latest (#252)" {
-    make_write_state
-    mkdir -p "${SESSION_BASE_DIR}"
-    printf 'earlier session' > "${SESSION_BASE_DIR}/Issue_9.last-diagnostic"
-    # The tool refuses the diagnostic; the tool stub removes the marker as rm -f did
-    tool_stub_answer 3 '' state save-last-diagnostic
-    run --separate-stderr save_last_diagnostic Issue 9 'this session'
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"state save-last-diagnostic failed (exit 3); taking the state change as not made"* ]]
-    [[ "${stderr}" == *"Failed to write last-diagnostic marker for Issue #9"* ]]
-    [ ! -e "${SESSION_BASE_DIR}/Issue_9.last-diagnostic" ]
-    [ "$(tool_stub_calls | tail -n 1)" = "state clear --session-dir ${SESSION_BASE_DIR} --type Issue --id 9 --kind last-diagnostic" ]
-    # A clear that fails too is warned about and still returns 0: the session's work is done
-    printf 'earlier session' > "${SESSION_BASE_DIR}/Issue_9.last-diagnostic"
-    tool_stub_answer 1 '' state clear
-    run --separate-stderr save_last_diagnostic Issue 9 'this session'
-    [ "${status}" -eq 0 ]
-    [[ "${stderr}" == *"state clear failed (exit 1); taking the state change as not made"* ]]
-}
-
-@test "the pre-flight record is not asked for when the image SHA cannot be read, and prints only what the tool printed on success (#252)" {
-    make_state_changes_stub
-    make_write_state
-    current_agent_image_sha() { return 1; }
-    run --separate-stderr record_preflight_failure Issue 9 abc
-    [ "${status}" -eq 1 ]
-    [ "${output}" = "" ]
-    [ ! -e "${TEST_TMP}/cmd_args" ]
-    current_agent_image_sha() { printf 'sha-image\n'; }
-    printf 'sha-image 3' > "${TEST_TMP}/stdout-record-preflight-failure"
-    run --separate-stderr record_preflight_failure Issue 9 abc
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "sha-image 3" ]
-    [ "${stderr}" = "" ]
-}
-
-@test "the session-denials line is given the day and the time worked out once (#252)" {
-    make_state_changes_stub
-    make_write_state
-    printf '0' > "${TEST_TMP}/date-calls"
-    orchestrator_today() { printf '2026-11-28\n'; }
-    # A different time each call: the tool must be given the first
-    date() {
-        local calls
-        calls=$(($(cat "${TEST_TMP}/date-calls") + 1))
-        printf '%s' "${calls}" > "${TEST_TMP}/date-calls"
-        printf '2026-11-28T10:00:0%s+00:00\n' "${calls}"
-    }
-    SESSION_DENIAL_COUNT=0
-    SESSION_TOOL_DENIED_QUIT=0
-    SESSION_DENIED_COMMANDS=""
-    printf '1' > "${TEST_TMP}/status"
-    append_session_denials_line Issue 9 0 2> /dev/null
-    [ "$(cat "${TEST_TMP}/date-calls")" = 1 ]
-    [ "$(recorded_state_changes)" = "state append-session-denials --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --day 2026-11-28 --time 2026-11-28T10:00:01+00:00 --repo owner/repo --type Issue --id 9 --denials 0 --stalled 0 --quit 0 --commands -" ]
-    [ ! -e "${ORCHESTRATOR_STATE_DIR}/owner/session-denials.2026-11-28" ]
 }
 
 @test "the capped-block marker is only asked for at a cap, after the counts are read (#252)" {
@@ -461,28 +237,6 @@ state mark --session-dir ${SESSION_BASE_DIR} --type PullRequest --id 7 --kind ru
     [[ "${stderr}" == *"fake-orchestrator state mark failed (exit 1); taking the state change as not made"* ]]
     [[ "${stderr}" == *"Failed to write runaway-blocked marker for PullRequest #7 in owner/repo: invocation budget will not auto-reset once a human clears the Blocked label"* ]]
     [ ! -e "${SESSION_BASE_DIR}/PullRequest_7.runaway-blocked" ]
-}
-
-@test "a stale rate-limit file the tool reports is removed through the tool, and kept, with a warning, when the tool does not remove it (#252)" {
-    make_state_changes_stub
-    make_write_state
-    mkdir -p "${ORCHESTRATOR_STATE_DIR}/owner"
-    printf '5\n' > "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit"
-    printf '4' > "${TEST_TMP}/status-rate-limit"
-    LC_ALL=C.UTF-8
-    run --separate-stderr is_owner_rate_limited
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" != *"failed (exit"* ]]
-    [ "$(recorded_state_changes)" = "state rate-limit --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner --ctype C.UTF-8 --collate C.UTF-8
-state clear-rate-limit --state-dir ${ORCHESTRATOR_STATE_DIR} --owner owner" ]
-    [ -f "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
-    # Not removed, it is still stale: not rate-limited, and found stale again on the next tick
-    printf '1' > "${TEST_TMP}/status-clear-rate-limit"
-    run --separate-stderr is_owner_rate_limited
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" == *"state clear-rate-limit failed (exit 1); taking the state change as not made"* ]]
-    [[ "${stderr}" != *"in bash instead"* ]]
-    [ -f "${ORCHESTRATOR_STATE_DIR}/owner/rate-limit" ]
 }
 
 # The daily digest's state (#252): the first day due from the digest marker (which always asks the tool since slice
@@ -804,33 +558,4 @@ l 777 ./transcripts/PullRequest_12:Issue_5"
         [ "${tool_status}" = 127 ] || [ "$(recorded_state_changes | wc -l)" -eq 1 ]
         [ ! -e "${ORCHESTRATOR_STATE_DIR}" ]
     done
-}
-
-@test "the CodeGraph mount fails closed: no mount when the tool does not make the index directory, the tool's stderr hidden (#252)" {
-    local tool_status index_dir
-    make_write_state
-    mkdir -p "${SESSION_BASE_DIR}"
-    checkout_tracks_codegraph() { return 1; }
-    index_dir="${SESSION_BASE_DIR}/codegraph/PullRequest_7"
-    for tool_status in 1 3 125; do
-        make_state_changes_stub
-        printf '%s' "${tool_status}" > "${TEST_TMP}/status"
-        PODMAN_RUN_ARGS=()
-        add_codegraph_index_podman_args PullRequest 7 2> "${TEST_TMP}/stderr"
-        [ "${#PODMAN_RUN_ARGS[@]}" -eq 0 ]
-        [ "$(grep -c "Failed to create CodeGraph index directory: ${index_dir} - this session's index will not be kept" "${TEST_TMP}/stderr")" -eq 1 ]
-        ! grep -q 'tool stderr' "${TEST_TMP}/stderr"
-        if [ "${tool_status}" = 1 ]; then
-            [ "$(grep -c '^! ' "${TEST_TMP}/stderr")" -eq 1 ]
-        else
-            grep -q "fake-orchestrator state ensure-item-dir failed (exit ${tool_status}); taking the state change as not made" "${TEST_TMP}/stderr"
-        fi
-        [ ! -e "${index_dir}" ]
-    done
-    # Made: mounted
-    rm -f "${TEST_TMP}/status"
-    mkdir -p "${index_dir}"
-    PODMAN_RUN_ARGS=()
-    add_codegraph_index_podman_args PullRequest 7
-    [ "${PODMAN_RUN_ARGS[*]}" = "--volume ${index_dir}:${CONTAINER_REPO_PATH}/.codegraph:rw" ]
 }
