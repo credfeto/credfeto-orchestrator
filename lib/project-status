@@ -2,7 +2,7 @@
 # The Workflow board's status field: the project's built-in "Status" single-select field,
 # carrying the ten workflow states (#1519). Holds the one definition of those states and the
 # in-place conversion of a board that still uses the old custom "Workflow Status" field.
-# Sourced by create-project and by oneshot (through lib/workflow-board). Needs only lib/core
+# Sourced by create-project. Needs only lib/core
 # (warn/info), `gh` and the .NET tool, ORCHESTRATOR_CMD (credfeto-orchestrator when unset), which
 # reads every JSON and builds every request body (`discovery project-status-field` and
 # `project-status-conversion`, #252); there is no jq here. cfwf is copied into the container image
@@ -86,7 +86,7 @@ _PS_JSON_ARRAY_LINE=$'^\\[[^\n]*\\]\n$'
 # given on stdin. Prints the answer, its trailing newline kept, and returns 0 when the tool exits 0 with an answer
 # matching the pattern (the third). Otherwise it warns once, naming the read, the field and the exit status, and
 # returns 1, printing nothing: there is no other reader, so the caller treats the read as failed. It needs nothing but
-# lib/core, since create-project sources this file without lib/workflow-board.
+# lib/core.
 _ps_tool_read() {
     local read="$1" field="$2" pattern="$3" input="$4" cmd="${ORCHESTRATOR_CMD:-credfeto-orchestrator}" text status
     # The tool's exit status after a dot keeps the answer's own trailing newlines, which $(...) would drop
@@ -299,7 +299,7 @@ _ps_item_mismatches() {
     _ps_conversion_read mismatches "${_PS_JSON_ARRAY_LINE}" "${input}"
 }
 
-# The reads project_status_convert and the discovery (lib/workflow-board) take from a board shape (the first argument),
+# The reads project_status_convert takes from a board shape (the first argument),
 # each through _ps_read: the Status field as compact JSON (nothing when absent; null when absent for the node read),
 # its id, the Workflow Status field's id, and the id of the enabled "Pull request linked to issue" Default Workflow.
 _ps_board_status() {
@@ -479,7 +479,7 @@ _ps_delete_workflow() {
 # Status field is then left in place, so no value is lost.
 project_status_convert() {
     local project_id="$1" project="${2:-}" status legacy workflow_id
-    # shellcheck disable=SC2034  # read by create-project and lib/workflow-board after sourcing
+    # shellcheck disable=SC2034  # read by create-project after sourcing
     PROJECT_STATUS_FAILED_STEP=""
     PROJECT_STATUS_FIELD=""
     # A caller that has just read the project (the orchestrator's discovery) passes the shape in, so
@@ -548,6 +548,6 @@ project_status_convert() {
         info "Deleted the \"${PROJECT_STATUS_REMOVED_WORKFLOW}\" Default Workflow" >&2
     fi
 
-    # shellcheck disable=SC2034  # read by create-project and lib/workflow-board after sourcing
+    # shellcheck disable=SC2034  # read by create-project after sourcing
     PROJECT_STATUS_FIELD="${status}"
 }

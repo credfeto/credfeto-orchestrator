@@ -2,7 +2,7 @@
 
 [Back to Local Instructions Index](index.md)
 
-> Load when: adding, removing, or changing which fields `fingerprint_issue_json` or `fingerprint_pr_json` (`lib/fingerprints`) hash, or when investigating why an Issue/PR is stuck as "unchanged".
+> Load when: adding, removing, or changing which fields the tool's Issue or PR fingerprint (`Credfeto.Orchestrator.Fingerprints`) hashes, or when investigating why an Issue/PR is stuck as "unchanged".
 
 For a plain-English explanation of what fingerprinting is and why it exists, see [docs/fingerprinting.md](../../docs/fingerprinting.md).
 
@@ -35,15 +35,15 @@ An explicit version makes the invalidation decision visible in the diff and inde
 
 ### If you forget
 
-If a schema field changes without a version bump, the practical symptom is that some already-cached Issues/PRs never notice the new field's effect until something else about them changes, potentially staying stuck for days. There is no automated check for this (see [debugging.instructions.md](debugging.instructions.md) for how to recognise and investigate the symptom on a live host) - reviewers must check for a version bump whenever a PR touches the hashed field list in `lib/fingerprints`.
+If a schema field changes without a version bump, the practical symptom is that some already-cached Issues/PRs never notice the new field's effect until something else about them changes, potentially staying stuck for days. There is no automated check for this (see [debugging.instructions.md](debugging.instructions.md) for how to recognise and investigate the symptom on a live host) - reviewers must check for a version bump whenever a PR touches the hashed field list in `Credfeto.Orchestrator.Fingerprints`.
 
 ## What Gets Hashed
 
-Keep this section in sync with `fingerprint_issue_json`/`fingerprint_pr_json`'s actual field lists (`lib/fingerprints`) - if you add a field there, add it here too, in the same PR.
+Keep this section in sync with the tool's actual field lists (`Credfeto.Orchestrator.Fingerprints`) - if you add a field there, add it here too, in the same PR.
 
 Make the same change to the .NET port (`FingerprintCalculator` in `src/Credfeto.Orchestrator.Fingerprints`, and `FingerprintSchema.Version` for a version bump) and update the golden fingerprints in `test/fixtures/fingerprint-parity.json` in the same PR, because the shell parity tests (deleted) and `Credfeto.Orchestrator.Fingerprints.Tests` both check against that file and fail until the shell version, the .NET port and the fixture agree.
 
-- **Issue**: title, body, state, labels (sorted), trusted-filtered comments (count + timestamp/body pairs), assignees, milestone title, plan-approval status (whether this item's card on the Workflow board currently reads "Approved", matched by the Approved option's id rather than by field name, so which field carries the board's workflow is not part of what is hashed; see `fetch_board_approved_items`, `lib/workflow-board`).
+- **Issue**: title, body, state, labels (sorted), trusted-filtered comments (count + timestamp/body pairs), assignees, milestone title, plan-approval status (whether this item's card on the Workflow board currently reads "Approved", matched by the Approved option's id rather than by field name, so which field carries the board's workflow is not part of what is hashed; see the tool's board reads).
 - **PR**: title, body, draft state, labels (sorted), head commit SHA, base branch, trusted-filtered comments, trusted-filtered reviews (state, latest timestamp, body pairs), review decision, review requests, assignees, milestone title, trusted-filtered inline review comments, status check rollup (each check's name plus its `.conclusion`, falling back to `.status`, falling back to `.state` for legacy StatusContext checks that have neither), mergeable/mergeStateStatus, whether auto-merge is enabled.
 
 Plan-approval status is the one field sourced from somewhere other than the Issue/PR object itself (a separate GitHub Project board) - see [docs/fingerprinting.md](../../docs/fingerprinting.md) for why that makes it easy to miss.

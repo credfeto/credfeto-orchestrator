@@ -47,10 +47,10 @@ moves its card to Complete. The "Pull request linked to issue" Default Workflow 
 would move a card back to Development whenever it fired again after the agent had moved the card on
 (the agent sets Development itself when it opens the PR).
 
-The state list is written in three places: `lib/project-status` (used by `oneshot` and
-`create-project`), `_WF_STATUS_ORDER` in `lib/globals` (the order the PR mirror below compares), and
-`cfwf`, which is copied alone into a container image and cannot source `lib/`.
-`test/status-mapping-parity.bats` fails if they ever disagree. Neither `oneshot` nor
+The state list is written in three places: `lib/project-status` (used by `create-project`), the
+tool (the order the PR mirror below compares), and `cfwf`, which is copied alone into a container
+image and cannot source `lib/`. `test/status-mapping-parity.bats` fails if `cfwf` and
+`lib/project-status` ever disagree. Neither `oneshot` nor
 `cfwf workflow-status --set` reads a value back after writing it, since the API can lag behind a write
 by seconds. `cfwf workflow-status --check` prints the state name alone, for example `Development`.
 
@@ -157,7 +157,7 @@ Issue-workflow's Approved gate (which does not apply once a PR already exists - 
 `agent-roles.instructions.md`), and blocked instead of finishing the deferred implementation
 ([#1276](https://github.com/credfeto/credfeto-orchestrator/issues/1276)).
 
-`sync_pr_workflow_status_from_linked_issues` (`lib/workflow-board`) fixes this by mirroring
+The tool's tick (`run tick`) fixes this by mirroring
 every PR's linked issue's Status onto the PR's own card, every tick (not just on first touch),
 so an already-stuck PR self-heals without a human having to intervene:
 
