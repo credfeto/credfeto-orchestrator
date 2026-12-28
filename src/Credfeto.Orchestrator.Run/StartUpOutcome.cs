@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 
 namespace Credfeto.Orchestrator.Run;
@@ -19,6 +20,12 @@ public sealed record StartUpOutcome(int? StopStatus, ReadOnlyMemory<byte> Cgroup
 
     // The number of items in the work queue's answer (slice 118 of ~123), over which run exec drives oneshot's loop
     public int ItemCount { get; init; }
+
+    // The .env's settings the checks read (slice 128 of 128 of #252), for the tool's run tick
+    public EnvSettings Settings { get; init; } = EnvSettings.None;
+
+    // The work queue's answer records (slice 128 of 128 of #252), for the tool's run tick; none when it was not read
+    public IReadOnlyList<byte[]> WorkQueueAnswer { get; init; } = [];
 
     public static StartUpOutcome Stopped(int status)
     {
