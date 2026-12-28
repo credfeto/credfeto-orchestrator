@@ -132,7 +132,11 @@ public sealed class WorkQueueStep
 
     private static WorkQueueOutcome Passed(WorkQueueOutcome outcome, ReadOnlyMemory<byte> login, int descriptor)
     {
-        return WorkQueueOutcome.Passed(login: login, descriptor: descriptor) with { ItemCount = outcome.ItemCount };
+        return WorkQueueOutcome.Passed(login: login, descriptor: descriptor) with
+        {
+            ItemCount = outcome.ItemCount,
+            Answer = outcome.Answer,
+        };
     }
 
     // answer_file=$(mktemp) || return 3: the file's name, or null when mktemp failed (having said why)
@@ -284,6 +288,7 @@ public sealed class WorkQueueStep
             return WorkQueueOutcome.Passed(login: ReadOnlyMemory<byte>.Empty, descriptor: -1) with
             {
                 ItemCount = count,
+                Answer = answer,
             };
         }
 
