@@ -14,9 +14,6 @@ namespace Credfeto.Orchestrator.Run;
 // _WF_OPTION_IDS, in bash's order, with that id, else "Unknown"
 internal sealed class BlockedNoticeBoard
 {
-    // ChildProcess's status for a command bash did not find
-    private const int NOT_FOUND = 127;
-
     private static readonly byte[] ListingWarning = "fetch_board_item_statuses: "u8.ToArray();
 
     private static readonly byte[] ListingQuery = (
@@ -151,14 +148,8 @@ internal sealed class BlockedNoticeBoard
     // gh api graphql of the listing's page after cursor (none for the first), stdout read and stderr /dev/null
     private ChildOutput Page(byte[] cursor)
     {
-        if (this._run.Plan.GitHub is not { } gitHub)
-        {
-            return new(Status: NOT_FOUND, Started: false, Output: ReadOnlyMemory<byte>.Empty);
-        }
-
         IReadOnlyList<ReadOnlyMemory<byte>> arguments =
         [
-            "gh"u8.ToArray(),
             "api"u8.ToArray(),
             "graphql"u8.ToArray(),
             "-f"u8.ToArray(),
@@ -170,7 +161,7 @@ internal sealed class BlockedNoticeBoard
                 : (ReadOnlyMemory<byte>[])["-f"u8.ToArray(), (byte[])[.. "cursor="u8, .. cursor]],
         ];
 
-        return this._run.Tools.Capture(path: gitHub, arguments: arguments, environment: this._run.Environment(gitHub));
+        return this._run.GitHub(arguments);
     }
 
     // One page's answer as the group's reads take it: whether more follow, the next cursor; the pull request's entries
@@ -210,16 +201,7 @@ internal sealed class BlockedNoticeBoard
     // _wf_lookup_item_on_board's read of the card: its option id, null when it has none or could not be read
     private (byte[]? Option, bool Refuse) Card()
     {
-        if (this._run.Plan.GitHub is not { } gitHub)
-        {
-            return (null, false);
-        }
-
-        ChildOutput output = this._run.Tools.Capture(
-            path: gitHub,
-            arguments: this.CardArguments(),
-            environment: this._run.Environment(gitHub)
-        );
+        ChildOutput output = this._run.GitHub(this.CardArguments());
 
         if (BlockedNoticeRun.HasNul(output.Output.Span))
         {
@@ -252,7 +234,6 @@ internal sealed class BlockedNoticeBoard
 
         return
         [
-            "gh"u8.ToArray(),
             "api"u8.ToArray(),
             "graphql"u8.ToArray(),
             "-f"u8.ToArray(),

@@ -103,6 +103,21 @@ github pr-issue-comments
 github pr-review-comments
 github repo-invitations
 github whoami
+github-api api graphql
+github-api api rest
+github-api invitation accept
+github-api issue comment
+github-api issue create
+github-api issue edit
+github-api issue list
+github-api issue view
+github-api label create
+github-api pr comment
+github-api pr edit
+github-api pr merge
+github-api pr view
+github-api repo edit
+github-api repo view
 podman background-stall
 podman clean-review
 podman container-exists

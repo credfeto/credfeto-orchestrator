@@ -158,6 +158,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): the tool builds the no-work notice's title; no answer sends no notice
 - .NET rewrite (#252): the tool judges whether a session stalled, for the digest and alert
 - Remove em and en dashes from the repository so the no-em-dashes lint passes
+- The tick makes no gh calls: GitHub goes via the cfwf MCP server or the tool's REST/GraphQL (#2348)
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): the bash tick, pinned exec and the .NET test-bed switch are deleted

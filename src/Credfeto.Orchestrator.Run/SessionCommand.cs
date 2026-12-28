@@ -60,7 +60,7 @@ public static class SessionCommand
             return RunCommandRunner.Usage;
         }
 
-        SessionTools tools = new(args[3]);
+        SessionTools tools = new(answer: args[3], command: request.Command, mcpEndpoint: request.Text("CFWF_MCP_URL"));
         Session session = new(tools: tools, fingerprints: new FingerprintCalculator());
         using PosixSignalRegistration terminate = OnSignal(
             signal: PosixSignal.SIGTERM,

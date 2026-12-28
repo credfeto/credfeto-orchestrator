@@ -19,7 +19,7 @@ public sealed class PullRequestBlockedTests : TestBase
     private const string MARKER = "read " + STATE + "marker" + ITEM + " --kind runaway-blocked";
 
     private const string LABELS =
-        "pipeline /bin/gh gh pr view 5 --repo acme/r1 --json labels --jq [.labels[].name] | index(\"Blocked\") != null"
+        "pipeline /opt/tool /opt/tool github-api pr view 5 --repo acme/r1 --json labels --jq [.labels[].name] | index(\"Blocked\") != null"
         + " | /bin/grep grep -q ^false$";
 
     private const string CLEAR_MARKER = "run " + STATE + "clear" + ITEM + " --kind runaway-blocked";
@@ -73,17 +73,6 @@ public sealed class PullRequestBlockedTests : TestBase
 
         Assert.Equal(expected: @"blocked\0still-blocked\0", actual: Take(tools: tools, request: Request()));
         Assert.Equal(expected: [MARKER, LABELS], actual: tools.Calls);
-    }
-
-    // bash's own not-found message for gh goes to the 2>/dev/null of the call: grep reads nothing
-    [Fact]
-    public static void AMissingGhIsAnEmptyLeftSide()
-    {
-        FakePullRequestBlockedTools tools = new() { Marker = 0 };
-        tools.Found.Remove("gh");
-
-        Assert.Equal(expected: @"blocked\0still-blocked\0", actual: Take(tools: tools, request: Request()));
-        Assert.Equal(expected: "pipeline - | /bin/grep grep -q ^false$", actual: tools.Calls[1]);
     }
 
     [Theory]
@@ -211,7 +200,7 @@ public sealed class PullRequestBlockedTests : TestBase
         _ = Take(tools: tools, request: Request());
 
         Assert.Equal(expected: ["A=1", "_=/opt/tool", "B=2"], actual: Texts(tools.Environments[0]));
-        Assert.Equal(expected: ["A=1", "_=/bin/gh", "B=2"], actual: Texts(tools.Environments[1]));
+        Assert.Equal(expected: ["A=1", "_=/opt/tool", "B=2"], actual: Texts(tools.Environments[1]));
         Assert.Equal(expected: ["A=1", "_=/bin/grep", "B=2"], actual: Texts(tools.Environments[2]));
         Assert.All(collection: tools.Environments.Skip(3), action: static e =>
             Assert.Equal(expected: ["A=1", "_=/opt/tool", "B=2"], actual: Texts(e))

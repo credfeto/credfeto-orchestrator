@@ -13,9 +13,9 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// The notice end to end with real processes (slice 122 of ~128): stand-ins for gh and the tool, the real curl and mkdir,
-// and a local fake webhook server for both targets of the list, which gets the payload the tool printed, as
-// _discord_post's curl sends it
+// The notice end to end with real processes (slice 122 of ~128): a stand-in for the tool (its github-api too), the
+// real curl and mkdir, and a local fake webhook server for both targets of the list, which gets the payload the tool
+// printed, as _discord_post's curl sends it
 [SupportedOSPlatform("linux")]
 public sealed class PullRequestBlockedNoticePostTests : TestBase
 {
@@ -29,14 +29,9 @@ public sealed class PullRequestBlockedNoticePostTests : TestBase
             "discord slice") cat ;;
             "checks priority-for-labels") printf 'High\n' ;;
             "discord payload") cat "${0%/*}/payload"; printf '\n' ;;
+            "github-api "*) printf '{"title":"t"}\n' ;;
             *) exit 9 ;;
         esac
-
-        """;
-
-    private const string GH = """
-        #!/bin/sh
-        printf '{"title":"t"}\n'
 
         """;
 
@@ -53,12 +48,6 @@ public sealed class PullRequestBlockedNoticePostTests : TestBase
                 directory: directory,
                 name: "tool",
                 text: TOOL,
-                cancellationToken: this.CancellationToken()
-            );
-            _ = await ScriptAsync(
-                directory: directory,
-                name: "gh",
-                text: GH,
                 cancellationToken: this.CancellationToken()
             );
             await File.WriteAllTextAsync(

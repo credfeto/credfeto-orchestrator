@@ -72,6 +72,16 @@ internal sealed class BlockedNoticeRun
         this._held.Add(message);
     }
 
+    // What gh printed for these arguments and its status: the tool's github-api (#2348), stdin /dev/null
+    public ChildOutput GitHub(IReadOnlyList<ReadOnlyMemory<byte>> arguments)
+    {
+        return this.Tools.Capture(
+            path: this.Plan.Command,
+            arguments: [this.Request.Command, "github-api"u8.ToArray(), .. arguments],
+            environment: this.Environment(this.Plan.Command)
+        );
+    }
+
     // The environment bash gave the command at path
     public IReadOnlyList<ReadOnlyMemory<byte>> Environment(byte[] path)
     {
@@ -205,18 +215,12 @@ internal sealed class BlockedNoticeRun
         return this.Slice(length: "240", text: kept);
     }
 
-    // item_json=$(gh pr view <number> --repo "${REPO_FULL}" --json title,labels,comments 2>/dev/null): empty when bash
-    // did not find gh (its message on the /dev/null); null to refuse a NUL
+    // item_json=$(gh pr view <number> --repo "${REPO_FULL}" --json title,labels,comments 2>/dev/null), the tool's
+    // github-api since #2348; null to refuse a NUL
     private byte[]? ItemJson()
     {
-        if (this.Plan.GitHub is not { } gitHub)
-        {
-            return [];
-        }
-
         IReadOnlyList<ReadOnlyMemory<byte>> arguments =
         [
-            "gh"u8.ToArray(),
             "pr"u8.ToArray(),
             "view"u8.ToArray(),
             this.Request.Number,
@@ -225,11 +229,7 @@ internal sealed class BlockedNoticeRun
             "--json"u8.ToArray(),
             "title,labels,comments"u8.ToArray(),
         ];
-        ChildOutput output = this.Tools.Capture(
-            path: gitHub,
-            arguments: arguments,
-            environment: this.Environment(gitHub)
-        );
+        ChildOutput output = this.GitHub(arguments);
 
         return HasNul(output.Output.Span) ? null : CommandSubstitution.Text(output.Output.Span);
     }

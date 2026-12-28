@@ -12,12 +12,15 @@ using Xunit;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // The whole of run tick, end to end: the built tool run in a child process with a clean environment (no variable of
-// this test host's), stand-ins for gh, podman and gpg, a local priorities feed and GitHub status page, and a
-// checkout of one commit. Nothing reaches the network: the cfwf MCP URL is not https, so every read through it
-// fails at once, as do the gh stand-in's answers, which takes each item down its error path.
+// this test host's) and no gh on its PATH, stand-ins for podman and gpg, a local server for the priorities feed, the
+// GitHub status page and the GitHub API the tool's github-api calls (#2348), and a checkout of one commit. Nothing
+// reaches the network: the cfwf MCP URL is not https, so every read through it fails at once, and the fake GitHub API
+// answers every call with GitHub's 404, which takes each item down its error path.
 [SupportedOSPlatform("linux")]
 public sealed class WholeTickTests : TestBase
 {
+    private const string GITHUB = "/github";
+
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(2);
 
     private const string PRIORITIES = """
@@ -54,11 +57,13 @@ public sealed class WholeTickTests : TestBase
             cancellationToken: cancellationToken
         );
         string head = await sandbox.ShortHeadAsync(cancellationToken);
+        Assert.False(condition: sandbox.OnPath("gh"), userMessage: "gh is on the tick's PATH");
 
         (int status, string output, string error) = await RunTickAsync(
             sandbox: sandbox,
             tool: tool,
             statusUrl: feed.BaseUrl + "/status",
+            gitHubUrl: feed.BaseUrl + GITHUB,
             cancellationToken: cancellationToken
         );
 
@@ -77,7 +82,10 @@ public sealed class WholeTickTests : TestBase
             collection: await sandbox.CallsAsync(name: "tool", cancellationToken: cancellationToken),
             filter: static call => call.StartsWith(value: "discovery work-queue --url ", StringComparison.Ordinal)
         );
-        AssertTheGitHubCalls(await sandbox.CallsAsync(name: "gh", cancellationToken: cancellationToken));
+        AssertTheGitHubCalls(
+            tool: await sandbox.CallsAsync(name: "tool", cancellationToken: cancellationToken),
+            requests: [.. feed.Requests]
+        );
     }
 
     private static void AssertTheLog(IReadOnlyList<string> output, string head, string transcript)
@@ -126,17 +134,30 @@ public sealed class WholeTickTests : TestBase
         }
     }
 
-    // The PR path asked gh for PR 7's state, the Issue path for repo-c's board; the skipped and unusable items
-    // reached gh not at all
-    private static void AssertTheGitHubCalls(IReadOnlyList<string> gh)
+    // The PR path asked the tool's github-api for PR 7's state (a GraphQL query), the Issue path for repo-c's board
+    // (a REST read of the repository); the skipped and unusable items reached GitHub not at all
+    private static void AssertTheGitHubCalls(IReadOnlyList<string> tool, IReadOnlyList<string> requests)
     {
-        Assert.Contains(collection: gh, filter: static call =>
-            call.StartsWith(value: "gh pr view 7 --repo smoke-owner/repo-b ", StringComparison.Ordinal)
+        Assert.Contains(collection: tool, filter: static call =>
+            call.StartsWith(value: "github-api pr view 7 --repo smoke-owner/repo-b ", StringComparison.Ordinal)
         );
-        Assert.Contains(collection: gh, filter: static call =>
-            call.StartsWith(value: "gh repo view smoke-owner/repo-c ", StringComparison.Ordinal)
+        Assert.Contains(collection: tool, filter: static call =>
+            call.StartsWith(value: "github-api repo view smoke-owner/repo-c ", StringComparison.Ordinal)
         );
-        Assert.DoesNotContain(collection: gh, filter: static call =>
+        Assert.Contains(collection: requests, filter: static request =>
+            request.StartsWith(value: "POST " + GITHUB + "/graphql ", StringComparison.Ordinal)
+            && request.Contains(value: "\"repo\":\"repo-b\"", StringComparison.Ordinal)
+            && request.Contains(value: "\"number\":7", StringComparison.Ordinal)
+        );
+        Assert.Contains(
+            expected: "GET " + GITHUB + "/repos/smoke-owner/repo-c ",
+            collection: requests,
+            comparer: StringComparer.Ordinal
+        );
+        IEnumerable<string> gitHub = tool.Where(static call =>
+            call.StartsWith(value: "github-api ", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(collection: [.. gitHub, .. requests], filter: static call =>
             call.Contains(value: "skipme", StringComparison.Ordinal)
             || call.Contains(value: "repo-a", StringComparison.Ordinal)
         );
@@ -159,6 +180,7 @@ public sealed class WholeTickTests : TestBase
         WholeTickSandbox sandbox,
         (string Host, string Assembly) tool,
         string statusUrl,
+        string gitHubUrl,
         CancellationToken cancellationToken
     )
     {
@@ -172,13 +194,14 @@ public sealed class WholeTickTests : TestBase
         };
         info.Environment.Clear();
         info.Environment["HOME"] = sandbox.Home;
-        info.Environment["PATH"] = sandbox.Bin + ":/usr/local/bin:/usr/bin:/bin";
+        info.Environment["PATH"] = sandbox.Bin + ":" + sandbox.Programs;
         info.Environment["LANG"] = "C.UTF-8";
         info.Environment["XDG_PROJECTS_DIR"] = sandbox.Work;
         info.Environment["GH_TOKEN"] = "fake-token";
         info.Environment["ORCHESTRATOR_CMD"] = sandbox.Tool;
         info.Environment["ORCHESTRATOR_CFWF_MCP_URL"] = "http://127.0.0.1:1/mcp";
         info.Environment["GITHUB_STATUS_URL"] = statusUrl;
+        info.Environment["ORCHESTRATOR_GITHUB_API_URL"] = gitHubUrl;
 
         foreach (string retry in new[] { "GH_USER", "PRIORITIES_FETCH", "GH_ITEM_FETCH", "GH_COLLABORATORS" })
         {

@@ -13,13 +13,12 @@ internal sealed class FakePullRequestReadTools : IPullRequestReadTools
     public Dictionary<string, string> Found { get; } =
         new(StringComparer.Ordinal)
         {
-            ["gh"] = "/bin/gh",
             ["sleep"] = "/bin/sleep",
             ["mktemp"] = "/bin/mktemp",
             ["rm"] = "/bin/rm",
         };
 
-    // gh's answers in turn (then failure, status 1)
+    // The github-api pr view answers in turn (then failure, status 1)
     public Queue<ChildOutput> GitHub { get; } = [];
 
     public ChildOutput Sleep { get; set; } = Output(status: 0, output: string.Empty);

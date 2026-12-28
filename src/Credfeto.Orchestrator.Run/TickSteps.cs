@@ -98,7 +98,11 @@ public sealed class TickSteps : ITickSteps
         CancellationToken cancellationToken
     )
     {
-        SessionTools tools = new(answerFile);
+        SessionTools tools = new(
+            answer: answerFile,
+            command: request.Command,
+            mcpEndpoint: request.Text("CFWF_MCP_URL")
+        );
         Session session = new(tools: tools, fingerprints: new FingerprintCalculator());
         string container = "orchestrator-" + request.Owner;
 
