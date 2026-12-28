@@ -142,43 +142,17 @@ STUBEOF
     [ "${status}" -eq 0 ]
 }
 
-@test "a trusted App never approves a plan: the Issue path hands the tool the trusted people alone as approvers (#2181)" {
-    TRUSTED_APPS=review-app
-    local trusted='["copilot-pull-request-reviewer","credfeto","github-advanced-security[bot]","review-app"]' call
-    local count_unchanged=0 count_human_driven=0 count_error=0 issue_fp="" issue_idle_advance=0
-    local -a item_status_log=() fields=()
-    issue_path_for_item 7 org/repo '{"comments":[]}' "${trusted}" false false || true
-    call=$(tool_stub_calls | grep -n '^run issue-path ' | tail -n 1 | cut -d: -f1)
-    mapfile -d '' -t fields < <(tool_stub_stdin "${call}")
-    # The trusted logins (field 15) keep the Apps for the fingerprint; the approvers (field 16) never do
-    [ "${fields[14]}" = "${trusted}" ]
-    [[ "${fields[15]}" == *'"credfeto"'* ]]
-    [[ "${fields[15]}" != *review-app* ]]
-    [[ "${fields[15]}" != *copilot-pull-request-reviewer* ]]
-}
-
-@test "a trusted App never adopts a dependency PR, a TRUSTED_APPS App without [bot] included (#2181)" {
-    TRUSTED_APPS=review-app
-    local trusted='["credfeto","review-app","copilot-pull-request-reviewer","github-advanced-security[bot]"]'
-    # The caller has just read the pull request's fields (a depends/ branch)
-    read_pr_fields '{"headRefName":"depends/x"}'
-    run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"review-app"}]}' "${trusted}" testuser
-    [ "${status}" -eq 1 ]
-    run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"credfeto"},{"login":"Review-App"}]}' "${trusted}" testuser
-    [ "${status}" -eq 1 ]
-    run pr_json_is_owner_adopted_dependency_pr '{"headRefName":"depends/x","assignees":[{"login":"credfeto"}]}' "${trusted}" testuser
-    [ "${status}" -eq 0 ]
-}
-
-@test "a trusted App never adopts a dependency PR: the stand-off is asked about the trusted users only (#2181)" {
+@test "a trusted App never approves a plan: the Issue path hands the tool the trusted Apps to leave out (#2181)" {
     TRUSTED_APPS=review-app
     _GH_ME=testuser
-    local trusted='["credfeto","review-app"]'
-    local pr='{"headRefName":"depends/x","author":{"login":"someone"},"labels":[],"assignees":[{"login":"review-app"}]}'
-    pr_standoff_verdict "${pr}" "${trusted}"
-    [ "${_PR_STANDOFF}" = assigned ]
-    [ "$(tool_stub_calls | tail -n 1)" = 'discovery pr-standoff --me testuser --creator prpixie --trusted-users ["credfeto"]' ]
-    pr='{"headRefName":"depends/x","author":{"login":"someone"},"labels":[],"assignees":[{"login":"credfeto"}]}'
-    pr_standoff_verdict "${pr}" "${trusted}"
-    [ "${_PR_STANDOFF}" = none ]
+    local count_unchanged=0 count_human_driven=0 count_error=0 count_not_open=0 count_blocked=0 issue_fp=""
+    local issue_idle_advance=0 trusted_logins="" plan_approved_or_later="" call
+    local -a item_status_log=() fields=()
+    issue_path_for_item 7 org/repo || true
+    call=$(tool_stub_calls | grep -n '^run issue-path ' | tail -n 1 | cut -d: -f1)
+    mapfile -d '' -t fields < <(tool_stub_stdin "${call}")
+    # The tool leaves the Apps (field 23, get_trusted_apps) out of the approvers itself (TrustedUsersTests)
+    [ "${fields[18]}" = review-app ]
+    [ "$(jq -c . <<< "${fields[22]}")" = "$(get_trusted_apps | jq -c .)" ]
+    [[ "${fields[22]}" == *'"review-app"'* ]]
 }

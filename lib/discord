@@ -175,7 +175,7 @@ build_discord_work_item_payload() {
 # or e.g. "Waiting on CI"/"Waiting on human review" for msg_type=waiting - #1375), overall_text
 # (optional "N / cap" invocation-count text for the Overall field; omitted entirely when empty -
 # #1375), comments_json (optional - the PR's own already-fetched .comments array, e.g. from
-# fetch_pr_json/pr_json; forwarded to enrich_substatus_with_round_progress so its round count is
+# the pr_json run pr-path read; forwarded to enrich_substatus_with_round_progress so its round count is
 # read from data the caller already has in hand instead of count_pr_comments_matching issuing its
 # own redundant `gh pr view` call every tick a round-tracked PR is touched, including ticks whose
 # resulting payload the dedup latch above will just discard unsent. Omit for an Issue, or when the
@@ -197,8 +197,8 @@ build_discord_work_item_payload() {
 # later, genuinely new waiting episode that happens to reproduce the exact same content hash as an
 # earlier, already-notified one (e.g. round-tripping back through the same substatus/progress/
 # priority after an intervening review cycle) would otherwise compare equal to the stale hash and
-# silently never notify - the same problem notify_discord_blocked_item avoids via
-# clear_blocked_marker on its own observed-open-and-unblocked path.
+# silently never notify - the same problem notify_discord_blocked_item avoids by having its
+# marker cleared (the tool's paths) once the item is observed open and un-blocked.
 notify_discord_work_item() {
     [ -n "${DISCORD_WEBHOOK_URL}" ] || return 0
     local msg_type="$1" item_type="$2" item_id="$3" item_title="$4" priority_rank="${5:-}" branch_name="${6:-}" progress_state="${7:-Running}" overall_text="${8:-}" comments_json="${9:-}"
@@ -240,7 +240,7 @@ notify_discord_work_item() {
 
     if [ "${msg_type}" != "waiting" ]; then
         # A start/resume observation means the item is no longer parked, the same "episode
-        # boundary" signal notify_discord_blocked_item's clear_blocked_marker call sites use to
+        # boundary" signal the tool's paths use to clear notify_discord_blocked_item's marker and
         # re-arm that latch - so the waiting latch below must not stay keyed off content from a
         # now-closed episode: a later, genuinely new waiting episode that happens to reproduce the
         # exact same substatus+progress+priority text (e.g. round-tripping back to "Human Review"/
@@ -266,28 +266,6 @@ notify_discord_work_item() {
     fi
 
     _discord_post "${payload}" "${DISCORD_WEBHOOK_URL}" || true
-}
-
-# Sends a msg_type=waiting notify_discord_work_item notification for a PullRequest, deriving
-# title/branch_name/comments from the caller's already-fetched pr_json rather than each of
-# oneshot's four "PR parked waiting on something external" call sites re-deriving title and
-# headRefName via their own inline `jq` expressions (#1375 review) - title+branch_name are
-# extracted in a single jq call (rather than one each) since both are plain scalars; comments
-# stays a separate call so its JSON array output is never squeezed through @tsv's row format.
-# Arguments: item_id, pr_json, item_priority (the priorities feed's own numeric rank - passed
-# straight through to notify_discord_work_item, same as its own priority_rank argument),
-# progress_text (free text for the Progress field, e.g. "Waiting on CI"/"Waiting on human
-# review"). Also runs discover_or_create_workflow_project first, idempotent/cached, same as every
-# other call site in this codebase that needs _WF_PROJECT_ID populated before a Discord
-# notification can report a real Sub-status instead of "Unknown" (#1136).
-notify_discord_pr_waiting() {
-    local item_id="$1" pr_json="$2" item_priority="$3" progress_text="$4"
-    local title branch_name
-    IFS=$'\t' read -r title branch_name < <(discord_item_field waiting-fields "${pr_json}")
-    discover_or_create_workflow_project
-    notify_discord_work_item "waiting" "PullRequest" "${item_id}" \
-        "${title}" "${item_priority}" "${branch_name}" "${progress_text}" "" \
-        "$(discord_item_field comments "${pr_json}")"
 }
 
 # Builds the markdown item-breakdown for notify_discord_no_work's embed description: one line
@@ -453,7 +431,7 @@ _discord_dedup_allowed() {
 # "blocked_pr" (#2167) try DISCORD_WEBHOOK_URL_BLOCKED_ISSUE / _BLOCKED_PR first, then DISCORD_WEBHOOK_URL_BLOCKED,
 # then DISCORD_WEBHOOK_URL, so a setup with only the shared blocked webhook routes both as before. Sets the
 # variable directly (relying on bash's dynamic scoping, same convention as
-# require_trusted_logins/set_pr_has_unaddressed_comment elsewhere in this codebase) rather than
+# require_trusted_logins elsewhere in this codebase) rather than
 # printing + capturing via $(...): every notify_discord_* caller runs this unconditionally
 # before its own "is Discord configured at all" guard, so a per-call subshell fork here would
 # cost every idle tick, regardless of whether Discord ends up configured (#1456 review). This
@@ -788,8 +766,6 @@ notify_discord_priorities_unreachable() {
     _discord_send_and_record "${payload}" "${state_file}" "${now}"
 }
 
-# blocked_marker_file_path and clear_blocked_marker are declared in lib/state.
-
 # Prints the blocked-item payload notify_discord_blocked_item posts, built from the values it hands to jq, in
 # this order: title, url, repo, type, priority, substatus, reason. The tool
 # builds it (_discord_payload_from_tool).
@@ -808,8 +784,8 @@ build_discord_blocked_item_payload() {
 # Sends a Discord embed notification when an item is found to be blocked.
 # Arguments: item_type (Issue|PullRequest), item_id, reason (optional)
 # Notifies only on the transition into the blocked state: a per-item marker file
-# suppresses repeat notifications while the item stays blocked. clear_blocked_marker
-# re-arms it once the item is observed un-blocked.
+# suppresses repeat notifications while the item stays blocked. The tool's paths clear it
+# (state clear) once the item is observed un-blocked.
 # Routed via DISCORD_WEBHOOK_URL_BLOCKED_PR for a PullRequest and DISCORD_WEBHOOK_URL_BLOCKED_ISSUE for an Issue
 # (#2167), then DISCORD_WEBHOOK_URL_BLOCKED, then DISCORD_WEBHOOK_URL (see _discord_webhook_for, #1456); silent
 # when the resolved list is empty, logs a warning for each target that fails.
@@ -823,8 +799,8 @@ build_discord_blocked_item_payload() {
 # callers that already know why (oneshot's own blocking paths) pass it explicitly; callers that
 # only OBSERVE a label already applied (e.g. by the agent's own session on a prior tick) fall
 # back to the item's most recent comment as a best-effort excerpt - reliable so long as the
-# agent follows the "always explain a block in the same turn" mandatory rule in build_issue_
-# claude_md/build_pr_claude_md, since that comment is then the last thing posted before the
+# agent follows the "always explain a block in the same turn" mandatory rule in the session's
+# CLAUDE.md (the tool's run work-prompts), since that comment is then the last thing posted before the
 # label landed (#1140).
 notify_discord_blocked_item() {
     local webhook_url
@@ -900,8 +876,8 @@ build_discord_blocked_issue_replanning_payload() {
         --url "${url}"
 }
 
-# Sends a Discord embed notification when a Blocked Issue with no plan is re-invoked to plan
-# (issue_blocked_without_plan_needs_replan, lib/github-status). No dedup of its own: the caller's
+# Sends a Discord embed notification when a Blocked Issue with no plan is re-invoked to plan (the tool's run
+# issue-path decides it, lib/github issue_path_for_item sends this). No dedup of its own: the tool's
 # blocked-replan marker already limits it to once per Blocked spell. Routed like
 # notify_discord_blocked_item; silent when the resolved URL is empty, logs a warning on curl failure.
 notify_discord_blocked_issue_replanning() {
@@ -917,66 +893,6 @@ notify_discord_blocked_issue_replanning() {
         || { warn "Discord: failed to build blocked-replan payload for Issue #${item_id}"; return 0; }
 
     _discord_post "${payload}" "${webhook_url}" || true
-}
-
-# Prints the pr-needs-approval payload notify_discord_pr_needs_approval posts, built from the values it hands to
-# jq, in this order: title, url, repo. The tool builds it
-# (_discord_payload_from_tool).
-build_discord_pr_needs_approval_payload() {
-    local title="$1" url="$2" repo="$3"
-    _discord_payload_from_tool pr-needs-approval \
-        --title "${title}" \
-        --url "${url}" \
-        --repository "${repo}"
-}
-
-# Sends a Discord embed notification when a PR is settled (auto-merge armed, nothing
-# failed/pending - see pr_json_is_terminal) but reviewDecision is REVIEW_REQUIRED: the PR is
-# mergeable in every way except a missing human approval, whether that approval was dismissed by
-# a later force-push or never requested at all. Without this the PR sits invisibly "complete"
-# indefinitely - oneshot correctly declines to waste an agent invocation on it, but nothing tells
-# a human it is waiting (#1278).
-# Arguments: item_id, pr_json (the pre-fetched PR JSON, so the title is extracted here rather
-# than by every caller - see below)
-# Uses the REPO_FULL global (set by set_repo_context) for both the URL and the Repository field,
-# matching every other per-item notifier in this file (e.g. notify_discord_blocked_item).
-# Deduplicates like notify_discord_low_disk_space/notify_discord_priorities_unreachable: at most
-# one notification per hour. Scoped per-repo-and-PR (not per-owner) so two different PRs, or the
-# same PR number in two different repos, never suppress each other's alert. Checked before the
-# title is extracted, so a `jq` fork over pr_json is only ever paid on ticks that actually send -
-# every other tick this fires on (Discord unconfigured, or the once-an-hour dedup window not yet
-# open) returns early with no extra work (#1278 review).
-# Routed via DISCORD_WEBHOOK_URL_AWAITING_APPROVAL if set, else DISCORD_WEBHOOK_URL (see
-# _discord_webhook_for, #1456); silent when the resolved URL is empty, logs a warning on curl
-# failure.
-notify_discord_pr_needs_approval() {
-    local webhook_url
-    _discord_webhook_for awaiting_approval
-    webhook_url="${DISCORD_RESOLVED_WEBHOOK_URL}"
-    [ -n "${webhook_url}" ] || return 0
-    local item_id="$1" pr_json="$2"
-
-    local state_file now
-    state_file=$(_discord_dedup_state_file pr_needs_approval "${REPO_FULL}/${item_id}")
-    now=$(date +%s)
-    _discord_dedup_allowed "${state_file}" "${now}" || return 0
-
-    local item_title url payload
-    item_title=$(discord_item_field title "${pr_json}" 2>/dev/null)
-    [ -n "${item_title}" ] || item_title="PullRequest #${item_id}"
-    # Same codepoint-aware slicing/reasoning as notify_discord_blocked_item's item_title, and for
-    # the same reason: an embed title over Discord's 256-char cap makes curl --fail reject the
-    # whole payload (#1140 review).
-    item_title=$(discord_text_slice 240 "${item_title}" 2>/dev/null)
-    url="$(build_item_url "PullRequest" "${item_id}")"
-
-    payload=$(build_discord_pr_needs_approval_payload \
-        "Needs Approval: ${item_title}" \
-        "${url}" \
-        "${REPO_FULL}") \
-        || { warn "Discord: failed to build pr-needs-approval payload for PR #${item_id}"; return 0; }
-
-    _discord_send_and_record "${payload}" "${state_file}" "${now}" "${webhook_url}"
 }
 
 # Sends a Discord embed notification when Claude returns an application-level error.
@@ -999,12 +915,12 @@ build_discord_permission_denials_payload() {
 }
 
 # Sends a Discord embed notification listing tool calls Claude Code denied during a run
-# (parsed from the result JSON's permission_denials array by handle_claude_permission_denials
+# (parsed from the result JSON's permission_denials array by the tool's session run
 # in lib/podman - see that function's own comment for what can currently produce a denial).
 # Arguments: item_type (Issue|PullRequest|empty), item_id (numeric|empty),
 #            summary (multi-line "- tool: detail" text, already built by the caller),
 #            denials_count (total number of denials the summary was built from)
-# Deduplicates like notify_discord_pr_needs_approval: at most one notification per repo per
+# Deduplicates like the needs-approval notice (run pr-path): at most one notification per repo per
 # hour. Deliberate noise trade-off, not an oversight - a run that denies the same command
 # repeatedly (e.g. a stuck retry loop) would otherwise flood the channel with one near-identical
 # embed per invocation. A distinct denial arriving inside that same hour is still visible in
@@ -1037,7 +953,7 @@ notify_discord_permission_denials() {
     truncated_summary=$(truncate_for_display "${summary}" 2>/dev/null) \
         || { warn "Discord: failed to build permission-denials payload"; return 0; }
 
-    # Same 240-char title cap as notify_discord_blocked_item/notify_discord_pr_needs_approval,
+    # Same 240-char title cap as notify_discord_blocked_item and the needs-approval notice,
     # for the same reason: an embed title over Discord's 256-char limit makes curl --fail reject
     # the whole payload. REPO_FULL is always a short owner/repo slug in practice, but the cap
     # costs nothing and keeps this function honouring the same defensive pattern as its siblings.
@@ -1068,7 +984,7 @@ build_discord_session_stalled_payload() {
         --message "${message}"
 }
 
-# Sends a Discord embed notification for a session that stalled (see session_outcome_verdict
+# Sends a Discord embed notification for a session that stalled (see the tool's session run
 # in lib/state): it quit believing a tool was denied, or hit denials and made no progress.
 # Arguments: item_type (Issue|PullRequest|empty), item_id (numeric|empty), denial_count,
 #            command_names (comma-separated names only, never full command lines),

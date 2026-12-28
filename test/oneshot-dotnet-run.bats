@@ -83,7 +83,7 @@ load oneshot_dotnet_run_helper
     [ "${check#run check }" = "${exec#run exec }" ]
     [[ "${check}" =~ ^run\ check\ --oneshot\ (.*)\ --ignored-signals\ [0-9a-f]{16}\ --blocked-signals\ [0-9a-f]{16}\ --open-files\ ([0-9]+|unlimited)\ (--start-up\ .*)\ --\ --owner\ acme$ ]]
     [ "${BASH_REMATCH[1]}" = "$0" ]
-    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --owner acme --path ${PATH} --home ${HOME} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --pr-standoff --pr-rest" ]
+    [ "${BASH_REMATCH[3]}" = "--start-up --command ${ORCHESTRATOR_CMD} --env-file ${XDG_CONFIG_HOME}/orchestrator/.env --oneshot-dir ${ONESHOT_DIR} --checkout-dir ${ORCHESTRATOR_CHECKOUT_DIR} --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --owner acme --path ${PATH} --home ${HOME} --child --loop" ]
     [ "$(cat "${TEST_TMP}/exec-env")" = "mark=$$" ]
 }
 
@@ -157,7 +157,7 @@ load oneshot_dotnet_run_helper
 
 @test "a tool that lacks any one option an earlier slice added is never asked, and the tick runs in bash" {
     local option lacks
-    for option in start-up state-dir config-dir work retention-days loop pr-blocked pr-blocked-side pr-blocked-notice pr-standoff pr-rest; do
+    for option in start-up state-dir config-dir work retention-days loop; do
         for lacks in "run check --${option}" "run exec --${option}" "run check --${option}"$'\n'"run exec --${option}"; do
             printf '%s\n' "${lacks}" > "${TEST_TMP}/lacks"
             _checked
@@ -285,7 +285,7 @@ load oneshot_dotnet_run_helper
     [ "${status}" -eq 0 ]
     local line
     for line in "$(_run_calls | sed -n 1p)" "$(_run_calls | sed -n 2p)"; do
-        [[ "${line}" == *" --home ${HOME} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --pr-standoff --pr-rest -- --owner acme --child" ]]
+        [[ "${line}" == *" --home ${HOME} --child --loop -- --owner acme --child" ]]
         [ "$(grep -o -- ' --child' <<< "${line}" | wc -l)" -eq 2 ]
         [ "$(grep -o -- ' --loop' <<< "${line}" | wc -l)" -eq 1 ]
     done
@@ -392,7 +392,7 @@ load oneshot_dotnet_run_helper
     export SSH_AUTH_SOCK="${TEST_TMP}/agent sock"
     run exec_oneshot_through_tool ""
     line=$(_run_calls | sed -n 1p)
-    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --pr-standoff --pr-rest --" ]]
+    [[ "${line}" == *" --user $(id -un) --state-dir ${ORCHESTRATOR_STATE_DIR} --config-dir ${XDG_CONFIG_HOME} --work ${WORK} --retention-days 30 $(_github_step_arguments) --path ${PATH} --home ${HOME} --ssh-auth-sock ${SSH_AUTH_SOCK} --child --loop --" ]]
 
     _checked
     SSH_AUTH_SOCK=""
@@ -403,7 +403,7 @@ load oneshot_dotnet_run_helper
         exec_oneshot_through_tool ""'
     line=$(_run_calls | sed -n 1p)
     [[ "${line}" == *" --env-file /x/orchestrator/.env "* ]]
-    [[ "${line}" == *" --path ${PATH} --child --loop --pr-read --pr-blocked --pr-blocked-side --pr-blocked-notice --pr-standoff --pr-rest --" ]]
+    [[ "${line}" == *" --path ${PATH} --child --loop --" ]]
     [[ "${line}" != *" --home "* ]]
     [[ "${line}" != *" --ssh-auth-sock "* ]]
 }
@@ -1081,8 +1081,7 @@ load oneshot_dotnet_run_helper
         | grep -q '^ *\[ "\${ONESHOT_RUN_GITHUB_DONE}" = 1 \] || resolve_gh_me || warn "Fetching priorities without the user parameter";$'
     [ "$(grep -c 'github_health_gate' <<< "${body}")" -eq 1 ]
     [ "$(grep -c 'accept_owner_repo_invitations' <<< "${body}")" -eq 1 ]
-    # (resolve_gh_me's other call is an item's, later in the loop)
-    [ "$(grep -c 'resolve_gh_me' <<< "${body}")" -eq 2 ]
+    [ "$(grep -c 'resolve_gh_me' <<< "${body}")" -eq 1 ]
     [ "$(grep -c 'ONESHOT_RUN_GITHUB_DONE' <<< "${body}")" -eq 3 ]
 }
 

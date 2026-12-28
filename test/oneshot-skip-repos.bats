@@ -19,23 +19,12 @@ setup_skip_main() {
     _GH_ME="testuser"
     ITEM_JSON="[{\"id\":5,\"itemType\":\"${item_type}\",\"repository\":\"${repo}\",\"priority\":1,\"status\":\"Open\",\"isOnHold\":false}]"
     priorities_feed_stub() { printf '%s\n' "${ITEM_JSON}"; }
-    fetch_pr_json() {
-        printf 'fetch_pr_json\n' >> "${CALLS}"
-        printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","headRefName":"feat/5-thing","comments":[],"reviews":[],"statusCheckRollup":[],"files":[{"path":"a.cs"}],"isCrossRepository":false,"assignees":[]}\n'
-    }
-    fingerprint_pr_json() { printf 'fp-new\n'; }
-    load_pr_fingerprint() { printf 'fp-old\n'; }
-    pr_json_has_blocked_label() { return 1; }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() {
         printf 'fetch_issue_json\n' >> "${CALLS}"
         printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
     }
     issue_json_has_blocked_label() { return 1; }
-    invoke_claude() {
-        printf 'invoke_claude %s %s\n' "$2" "$3" >> "${CALLS}"
-        return 0
-    }
+    tool_stub_session_log "${CALLS}" 'session %s %s\n' ITEM_TYPE ITEM_ID
 }
 
 @test "ORCHESTRATOR_SKIP_REPOS defaults to empty" {
@@ -72,7 +61,7 @@ setup_skip_main() {
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"listed in ORCHESTRATOR_SKIP_REPOS"* ]]
     [[ "${output}" == *"Found actionable Issue #5"* ]]
-    grep -qx 'invoke_claude Issue 5' "${CALLS}"
+    grep -qx 'session Issue 5' "${CALLS}"
 }
 
 @test "main works items as before when ORCHESTRATOR_SKIP_REPOS is unset" {
@@ -84,7 +73,7 @@ setup_skip_main() {
     [ "${status}" -eq 0 ]
     [[ "${output}" != *"listed in ORCHESTRATOR_SKIP_REPOS"* ]]
     [[ "${output}" == *"Found actionable PullRequest #5"* ]]
-    grep -qx 'invoke_claude PullRequest 5' "${CALLS}"
+    grep -qx 'session PullRequest 5' "${CALLS}"
 }
 
 @test "load_env_config reads ORCHESTRATOR_SKIP_REPOS from .env" {

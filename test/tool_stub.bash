@@ -40,9 +40,37 @@
 #   predicate <any other>                  prints nothing, exit 3 (false)
 #   fingerprint <kind> ...                 prints 2:stub-<sha256 of its arguments, stdin and files>, exit 0,
 #                                          so a fingerprint changes exactly when what it was given changes
-#   run issue-path --answer <f>            compares the stand-in fingerprint of the Issue it was given with the saved one:
-#                                          unchanged answers skip (with the unchanged line), else work, exit 0. The path
-#                                          is tested in C# (IssuePathTests)
+#   run issue-path --answer <f>            a minimal Issue path: fetches the Issue with gh issue view (a failure skips it),
+#                                          or reads it from TOOL_STUB_ISSUE_JSON_FILE when set (a missing file is a
+#                                          failed fetch), skips one not OPEN, one with a label named blocked in any case
+#                                          or TOOL_STUB_ISSUE_BLOCKED=true (with the blocked notice) and one assigned
+#                                          to anyone but the login sent; then takes the
+#                                          trusted logins sent, else asks the stub's discovery trusted-logins, and
+#                                          compares the stand-in fingerprint of the Issue (plan not approved: the board
+#                                          is never read) with the saved one: unchanged answers skip (with the unchanged
+#                                          line), else work, exit 0, answering plan approved or later as
+#                                          TOOL_STUB_ISSUE_OR_LATER (default false). The path is tested in C#
+#                                          (IssueEntry*Tests, IssuePath*Tests)
+#   run pr-path --answer <f>               answers no-pr for the pivot (work for the pull request tool_stub_pivot_pr
+#                                          gave), and work for a pull request from the work queue, with the pull request
+#                                          tool_stub_pr_json gave (an open one by default), exit 0. The path is tested in
+#                                          C# (PullRequestPathTests)
+#   run work-prepare|work-ready|work-start|work-prompts --answer <f>
+#                                          a minimal Work block (slice 127): prepare finds a clean checkout already on
+#                                          the item's branch (main, or a PR's own head branch) and answers its head, a
+#                                          BEHIND or DIRTY PR's rebase logged to rebase-attempts and conflicting unless
+#                                          rebase-ok is there (then its idle budget is reset and it is skipped); ready
+#                                          finds the checkout's or the rules clone's .ai-instructions (else answers
+#                                          no-instructions); start asks the stub's own state invocations,
+#                                          runaway-backstop and marker; prompts asks the stub's own prompt <kind>-launch
+#                                          and <kind>-claude-md with the records it was given. Each prints the lines the
+#                                          step prints on its usual path, exit 0. After setup_main_mocks
+#                                          (test/oneshot_helper.bash) the checkout has no head, the .ai-instructions are
+#                                          /mock/.ai-instructions and the texts mock-<kind>-prompt and -claude-md. The
+#                                          steps are tested in C# (Work*Tests)
+#   run session --answer <f>               answers a completed session (slice 127), after appending to the file
+#                                          tool_stub_session_log named what it asked of the request, exit 0. The
+#                                          session and the steps after it are tested in C# (SessionTests)
 #   discord payload <kind> --<o> <v> ...   prints {"stub": "discord payload <kind>", "<o>": "<v>", ...} as jq
 #                                          prints it, exit 0: a stand-in payload holding exactly the values given
 #   discord truncate|slice                 prints its stdin unchanged (nothing to cut), exit 0
@@ -77,7 +105,7 @@
 #                                          --jq filter for the gh reads), as a minimal tool would, exit 0; exit 3 when
 #                                          jq cannot read it. The reads themselves are tested in C#
 #                                          (test/fixtures/board-*-parity.json, github-responses-parity.json)
-#   discovery work-list, work-items, item-gates, work-queue, queued-items, standoff-candidates, priorities,
+#   discovery work-list, work-items, item-gates, work-queue, queued-items, priorities,
 #   trusted-logins and github-incident     answer with the jq programs and checks lib/github and lib/github-health ran
 #                                          before the tool did (priorities and github-incident read their URL with
 #                                          curl, trusted-logins asks gh for the collaborators), exit 3 where jq fails
@@ -97,11 +125,6 @@
 #                                          of pr_json_assigned_to_another (assignees only, #1745), exit 0; exit 3
 #                                          when the input is not one JSON object or null. The decision itself is tested in C#
 #                                          (test/fixtures/discovery-parity.json, prStandOff)
-#   discovery issue-standoff --me <login>  prints assigned or none and a newline, worked out with the jq -e test main's
-#                                          Issue stand-off ran before the tool did (the Issue has assignees and --me is
-#                                          not one of them), exit 0; exit 3 when the input is not one JSON object or
-#                                          null. The decision itself is tested in C# (test/fixtures/discovery-parity.json,
-#                                          issueStandOff)
 #   discovery pr-ci-gate --state-file <f> [--head-sha <oid>] --now <s> --timeout-minutes <m>
 #                                          asks the stub itself `predicate pr-has-pending-ci-checks` with its stdin (so a
 #                                          test's answer for that predicate decides pending) and prints clear when it
@@ -340,6 +363,35 @@ for ((i = 0; i + 1 < ${#args[@]}; i++)); do
         --*-file) cat -- "${args[i + 1]}" > "${TOOL_STUB_DIR}/file.${n}.${args[i]#--}" 2> /dev/null ;;
     esac
 done
+# The jq definitions the discovery fields stand-ins share
+# shellcheck disable=SC2016
+stub_jq_common='def s: if type == "string" then . else tojson end;
+    def e: if . == null or . == false then "" else s end;
+    def b: if . then "true" else "false" end;
+    def blocked: [(.labels // [])[] | .name | strings | ascii_downcase] | any(. == "blocked");'
+# discovery pr-fields' answer (read_pr_fields' 20 fields, 21 with $2 1 and the login $1) for the pull request JSON in
+# file $3; returns 1 when jq cannot read it
+stub_pr_fields() {
+    local me="$1" hasme="$2"
+    # shellcheck disable=SC2016
+    jq -j --arg me "${me}" --arg hasme "${hasme}" "${stub_jq_common}"'
+        [(.state | s), ((.isDraft // false) | s), ((.mergeStateStatus // "UNKNOWN") | s), (.headRefName | e),
+            (.title | e), (.headRefOid | e), ((.isCrossRepository == true) | b), ((.comments // []) | tojson),
+            (try (((.headRefName // "") | test("^(depends|dependabot)/")) and ((.isCrossRepository // false) | not))
+                catch false | b),
+            (try ([(.labels // [])[] | .name | ascii_downcase] | any(contains("dependencies"))) catch false | b),
+            (try blocked catch false | b),
+            ((.autoMergeRequest == null) | b),
+            ((.reviewDecision == "REVIEW_REQUIRED" or .reviewDecision == "APPROVED") | b),
+            (.baseRefName | e),
+            ((.reviewDecision == "CHANGES_REQUESTED") | b), ((.reviewDecision == "REVIEW_REQUIRED") | b),
+            ((.mergeStateStatus == "DIRTY" or .mergeStateStatus == "BEHIND") | b),
+            (try ((.files // []) | any(.[]; .path == ".deleteme.now")) catch false | b),
+            "true", (try ([(.labels // [])[] | .name] | join("\n")) catch "")]
+        + (if $hasme == "1" then [try ([(.assignees // [])[] | .login // "" | ascii_downcase] as $l
+            | ($l | length > 0) and ($l | index($me | ascii_downcase) == null)) catch false | b] else [] end)
+            | .[] | . + "\u0000"' "$3" 2> /dev/null
+}
 # discovery item-gates' answer for the list in file $1 (the skip-repos option and the fields program are the caller's),
 # which discovery work-queue's answer holds too; returns 1 when jq cannot read the list
 stub_item_gates() {
@@ -587,19 +639,229 @@ case "$1 ${2:-}" in
         ;;
     predicate\ *) exit 3 ;;
     "run issue-path")
-        # A minimal Issue path (slice 126): the stand-in fingerprint below of what fingerprint_issue_json gave it,
-        # against the saved one: unchanged is skipped, anything else worked. The path itself is tested in C#
+        # A minimal Issue path (slices 126 and 127): the Issue read with gh, a closed, Blocked or assigned one skipped, then
+        # the stand-in fingerprint below of what fingerprint_issue_json gave it against the saved one: unchanged is
+        # skipped, anything else worked. The path itself is tested in C#
         mapfile -d '' -t fields < "${stdin_file}"
+        _issue_answer() {
+            printf '%s\0' issue "$1" "$2" 0 "$3" "$4" "" "" "${state:-}" "${title:-}" "${trusted:-}" "${fetched:-}" \
+                "$5" 0 "$6" "$7" > "${args[3]}"
+            exit 0
+        }
+        if [ -n "${TOOL_STUB_ISSUE_JSON_FILE:-}" ]; then
+            json=$(cat "${TOOL_STUB_ISSUE_JSON_FILE}" 2> /dev/null) || json=""
+            [ -f "${TOOL_STUB_ISSUE_JSON_FILE}" ] || json=""
+        else
+            json=$(gh issue view "${fields[0]}" --repo "${fields[1]}" \
+                --json title,body,state,labels,comments,assignees,milestone 2> /dev/null) || json=""
+        fi
+        if [ -z "${json}" ]; then
+            printf '\n! Failed to fetch state for Issue #%s in %s - skipping this item for now\n' "${fields[0]}" "${fields[1]}" >&2
+            _issue_answer skip "" error "failed to fetch issue state - skipping this item for now" "" 0 0
+        fi
+        state=$(jq -r '.state // empty' <<< "${json}" 2> /dev/null)
+        title=$(jq -r '.title // empty' <<< "${json}" 2> /dev/null)
+        if [ "${state}" != OPEN ]; then
+            printf '\n\342\206\222 Issue #%s in %s is no longer open - skipping\n' "${fields[0]}" "${fields[1]}"
+            _issue_answer skip "" not-open "no longer open - skipping" "" 0 0
+        fi
+        blocked="${TOOL_STUB_ISSUE_BLOCKED:-}"
+        if [ -z "${blocked}" ]; then
+            blocked=false
+            ! jq -e '[.labels[]?.name | ascii_downcase] | index("blocked")' <<< "${json}" > /dev/null 2>&1 || blocked=true
+        fi
+        if [ "${blocked}" = true ]; then
+            printf '\n\342\206\222 Issue #%s in %s is blocked - skipping\n' "${fields[0]}" "${fields[1]}"
+            _issue_answer skip "" blocked "blocked - skipping" "" 1 0
+        fi
+        if jq -e --arg me "${fields[10]}" '(.assignees // []) | length > 0 and (map(.login) | index($me) | not)' \
+            <<< "${json}" > /dev/null 2>&1; then
+            printf '\n\342\206\222 Issue #%s in %s is assigned to another user - standing off\n' "${fields[0]}" "${fields[1]}"
+            _issue_answer skip "" human-driven "assigned to another user - standing off" "" 0 0
+        fi
+        trusted="${fields[21]}"
+        if [ -z "${trusted}" ]; then
+            trusted=$(ORCHESTRATOR_CFWF_MCP_URL="${fields[11]}" "$0" discovery trusted-logins --repo "${fields[1]}" \
+                --owner "${fields[16]}" --whitelist "${fields[17]}" --creator "${fields[12]}" \
+                --attempts "${fields[19]}" --delay-secs "${fields[20]}" < /dev/null) || trusted=""
+            fetched="${trusted}"
+        fi
+        if [ -z "${trusted}" ]; then
+            printf '\n! Failed to fetch trusted collaborators for %s - skipping this item for now\n' "${fields[1]}" >&2
+            _issue_answer skip "" error "" "" 0 0
+        fi
         hash=$({
-            printf '%s\0' fingerprint issue --schema-version "${fields[7]}" --trusted-file "" --plan-approved "${fields[11]}"
-            printf '%s%s' "${fields[18]}" "${fields[14]}"
+            printf '%s\0' fingerprint issue --schema-version "${fields[7]}" --trusted-file "" --plan-approved false
+            printf '%s%s' "${json}" "${trusted}"
         } | sha256sum)
         if [ "$(cat "${fields[4]}/Issue_${fields[0]}.fingerprint" 2> /dev/null)" = "2:stub-${hash%% *}" ]; then
             printf '\n\342\206\222 Issue #%s in %s unchanged - skipping\n' "${fields[0]}" "${fields[1]}"
-            printf '%s\0' issue skip "" 0 unchanged "unchanged - skipping" "" "" > "$4"
-        else
-            printf '%s\0' issue work "2:stub-${hash%% *}" 0 "" "" "" "" > "$4"
+            _issue_answer skip "" unchanged "unchanged - skipping" "${TOOL_STUB_ISSUE_OR_LATER:-false}" 0 1
         fi
+        _issue_answer work "2:stub-${hash%% *}" "" "" "${TOOL_STUB_ISSUE_OR_LATER:-false}" 0 1
+        ;;
+    "run session")
+        # A completed session (slice 127), its request's values logged as tool_stub_session_log asked. The session
+        # itself is tested in C#
+        declare -A request=()
+        while IFS= read -r -d '' field; do
+            request["${field%%=*}"]="${field#*=}"
+        done < "${stdin_file}"
+        if [ -f "${TOOL_STUB_DIR}/session.log" ]; then
+            values=()
+            while IFS= read -r name; do
+                values+=("${request[${name}]:-}")
+            done < "${TOOL_STUB_DIR}/session.names"
+            # shellcheck disable=SC2059  # the format is the test's
+            printf "$(cat "${TOOL_STUB_DIR}/session.format")" "${values[@]+"${values[@]}"}" \
+                >> "$(cat "${TOOL_STUB_DIR}/session.log")"
+        fi
+        printf '%s\0' session completed 0 "" "" "" "" 0 "" "" "" "" 0 "" "" "" "" 0 "" "" "" > "$4"
+        exit 0
+        ;;
+    "run work-prepare" | "run work-ready" | "run work-start" | "run work-prompts")
+        # A minimal Work block (slice 127): a clean checkout already on the item's branch, the item's files found, its
+        # counters, backstop and prompts asked of the stub itself (so those calls are logged and answered as before),
+        # every step's lines printed. The steps themselves are tested in C# (Work*Tests)
+        declare -A rec=()
+        declare -a extra=()
+        while IFS= read -r -d '' record; do
+            case "${record%%=*}" in
+                board-record | review-record) extra+=("${record#*=}") ;;
+                *) rec["${record%%=*}"]="${record#*=}" ;;
+            esac
+        done < "${stdin_file}"
+        named="${rec[type]} #${rec[id]} in ${rec[repo]}"
+        values=()
+        verdict=continue status_line=() head=() message="" unmark=""
+        case "$2" in
+            work-prepare)
+                printf '\n\342\206\222 Found actionable %s - preparing...\n' "${named}"
+                merge="" branch="" item_branch=main
+                if [ "${rec[type]}" = PullRequest ]; then
+                    merge="${rec[merge-state]:-UNKNOWN}" branch="${rec[head-branch]:-}"
+                    [ -z "${branch}" ] || [ "${rec[cross-repository]:-}" = true ] || item_branch="${branch}"
+                fi
+                head_sha=""
+                [ -f "${TOOL_STUB_DIR}/main-mocks" ] || head_sha=$(git -C "${rec[checkout]}" rev-parse HEAD 2> /dev/null)
+                values=("${merge}" "${branch}" "" "${item_branch}" "${head_sha}" "${rec[incident-state]}"
+                    "${rec[incident-name]}" "${rec[container]}" "")
+                # The non-agentic rebase of a BEHIND or DIRTY pull request with no unaddressed trusted comment: each
+                # attempt's branch logged to rebase-attempts; it has conflicts (handed to the agent) unless a test made
+                # rebase-ok, when the idle budget is reset through the stub's own state and the item is skipped
+                if [ -n "${branch}" ] && { [ "${merge}" = BEHIND ] || [ "${merge}" = DIRTY ]; } \
+                    && [ "${rec[unaddressed]:-}" != true ]; then
+                    printf '%s\n' "${branch}" >> "${TOOL_STUB_DIR}/rebase-attempts"
+                    pr="PR #${rec[id]} in ${rec[repo]}"
+                    if [ -f "${TOOL_STUB_DIR}/rebase-ok" ]; then
+                        printf '\n\342\206\222 %s rebased non-agentically - updating fingerprint\n' "${pr}"
+                        read -r total _ < <("$0" state invocations --session-dir "${rec[sessions]}" --type PullRequest \
+                            --id "${rec[id]}"; printf '\n')
+                        "$0" state save-invocations --session-dir "${rec[sessions]}" --type PullRequest --id "${rec[id]}" \
+                            --total "${total}" --idle 0
+                        printf '\n\342\206\222 %s rebased non-agentically - idle budget reset\n' "${pr}"
+                        verdict=skip unmark=always
+                    else
+                        printf '\n\342\206\222 Non-agentic rebase of %s had conflicts - handing off to agent\n' "${pr}"
+                    fi
+                fi
+                ;;
+            work-ready)
+                if [ -f "${TOOL_STUB_DIR}/main-mocks" ]; then
+                    values=(/mock/.ai-instructions)
+                elif [ -f "${rec[checkout]}/.ai-instructions" ]; then
+                    values=("${rec[checkout]}/.ai-instructions")
+                elif [ -f "${rec[rules]}/.ai-instructions" ]; then
+                    values=("${rec[rules]}/.ai-instructions")
+                else
+                    printf '\n! Skipping %s: no .ai-instructions found - marking as blocked\n' "${named}" >&2
+                    verdict=no-instructions values=("No .ai-instructions file was found for this repository (checked both the repo checkout and the rules clone), so the automation cannot determine what rules to follow. Blocking until this is resolved.")
+                fi
+                ;;
+            work-start)
+                read -r total idle < <("$0" state invocations --session-dir "${rec[sessions]}" --type "${rec[type]}" \
+                    --id "${rec[id]}"; printf '\n')
+                max="${rec[max-issue-total]}"
+                [ "${rec[type]}" != PullRequest ] || max="${rec[max-pr-total]}"
+                backstop=$("$0" state runaway-backstop --session-dir "${rec[sessions]}" --type "${rec[type]}" \
+                    --id "${rec[id]}" --total "${total}" --max "${max}")
+                printf '\n\342\206\222 Starting fresh single-phase session for %s\n' "${named}"
+                container="${rec[ai-instructions]}"
+                case "${container}" in
+                    "${rec[checkout]}"/*) container="${rec[container-repo]}/${container#"${rec[checkout]}"/}" ;;
+                    "${rec[rules]}"/*) container="${rec[container-rules]}/${container#"${rec[rules]}"/}" ;;
+                esac
+                stall=false
+                ! "$0" state marker --session-dir "${rec[sessions]}" --type "${rec[type]}" --id "${rec[id]}" \
+                    --kind background-stall || stall=true
+                first=false
+                [ "${rec[type]}:${backstop}" != PullRequest:first-touch ] || first=true
+                values=("${total}" "${idle}" "${total} / ${max}" "${container}" "${stall}" "${first}" "")
+                if [ "${backstop}" = runaway ]; then
+                    verdict=runaway head=(0 0 1) status_line=("used ${total} agent invocations without converging - marking Blocked")
+                    message="${named%% in *} in ${rec[repo]} used ${total} agent invocations without converging - marking Blocked"
+                    [ "${rec[type]}" != PullRequest ] || message="PR #${message#*#}"
+                    values[6]="runaway reason"
+                fi
+                ;;
+            work-prompts)
+                kind=issue
+                [ "${rec[type]}" != PullRequest ] || kind=pr
+                prompt=$(printf '%s\0' "repo-full=${rec[repo]}" "item=${rec[id]}" "repo-path=${rec[container-repo]}" \
+                    | "$0" prompt "${kind}-launch")
+                claude=$(printf '%s\0' "${extra[@]}" "item=${rec[id]}" "ai-instructions=${rec[container-ai-instructions]}" \
+                    "repo-path=${rec[container-repo]}" "dirty-branch=${rec[dirty-branch]}" \
+                    "background-stall=${rec[background-stall]}" "precheck-section=${rec[precheck-section]}" \
+                    "trusted-logins=${rec[trusted]}" | "$0" prompt "${kind}-claude-md")
+                if [ -f "${TOOL_STUB_DIR}/main-mocks" ]; then
+                    prompt="mock-${kind}-prompt" claude="mock-${kind}-claude-md"
+                fi
+                first=0
+                if [ -z "$(cat "${rec[sessions]}/Issue_${rec[id]}.fingerprint" 2> /dev/null)" ] \
+                    && [ ! -f "${rec[sessions]}/Issue_${rec[id]}.infra-failures" ]; then
+                    first=1
+                fi
+                values=("${prompt}" "${claude}" "" "${first}")
+                ;;
+        esac
+        [ "${#head[@]}" -eq 3 ] || head=(0 0 0)
+        printf '%s\0' "$2" "${verdict}" "${head[@]}" "${unmark}" "${message}" "${values[@]}" \
+            "${status_line[@]+"${status_line[@]}"}" > "$4"
+        exit 0
+        ;;
+    "run pr-path")
+        # A minimal pull-request path (slice 127): the pivot finds no pull request the bot is driving (or the one
+        # tool_stub_pivot_pr gave), and a pull request from the work queue, or the pivot's, goes on to the Work block
+        # as the pull request tool_stub_pr_json gave (an open one with nothing pending by default), its fields the
+        # discovery pr-fields stand-in's. The path itself is tested in C# (PullRequestPathTests)
+        mapfile -d '' -t fields < "${stdin_file}"
+        number="${fields[1]}" pivot="" issue=""
+        if [ "${fields[0]}" = pivot ]; then
+            if [ ! -f "${TOOL_STUB_DIR}/pivot-pr" ]; then
+                printf '%s\0' pr-path no-pr "" Issue "${number}" "" 0 "" "" "" "" "" "" "" 0 > "$4"
+                exit 0
+            fi
+            number=$(cat "${TOOL_STUB_DIR}/pivot-pr")
+            pivot="${number}"
+            issue='{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}'
+        fi
+        json="${TOOL_STUB_DIR}/pr-json.${number}"
+        [ -f "${json}" ] || json="${TOOL_STUB_DIR}/pr-json"
+        [ -f "${json}" ] || printf '%s' '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}' > "${json}"
+        mapfile -d '' -t read < <(stub_pr_fields "" 0 "${json}")
+        {
+            printf '%s\0' pr-path work "" PullRequest "${number}" "" 1 "" "" "" "" "${pivot}" "${issue}" "$(cat "${json}")" \
+                "${#read[@]}" "${read[@]}"
+            # The rest's records: pr_json, the comments, the required checks, the fingerprints, draft and merge state,
+            # no unaddressed comment, no idle advance or next phase, no counters, caches or listing
+            rest=("$(cat "${json}")" "[]" "[]" "" "" false "stub-pr-fp" "" "${read[1]}" "${read[2]}" false "" 0 \
+                "" "" "" "" "" "")
+            # A record tool_stub_pr_rest gave replaces the default
+            for at in "${!rest[@]}"; do
+                [ ! -f "${TOOL_STUB_DIR}/pr-rest.${at}" ] || rest[at]=$(cat "${TOOL_STUB_DIR}/pr-rest.${at}")
+            done
+            printf '%s\0' "${rest[@]}"
+        } > "$4"
         exit 0
         ;;
     fingerprint\ *)
@@ -802,11 +1064,7 @@ case "$1 ${2:-}" in
             me="${4:-}"
             hasme=1
         fi
-        # shellcheck disable=SC2016
-        common='def s: if type == "string" then . else tojson end;
-            def e: if . == null or . == false then "" else s end;
-            def b: if . then "true" else "false" end;
-            def blocked: [(.labels // [])[] | .name | strings | ascii_downcase] | any(. == "blocked");'
+        common="${stub_jq_common}"
         if [ "$2" = issue-fields ]; then
             # shellcheck disable=SC2016
             jq -j --arg me "${me}" --arg hasme "${hasme}" "${common}"'
@@ -817,24 +1075,7 @@ case "$1 ${2:-}" in
                 | .[] | . + "\u0000"' "${stdin_file}" 2> /dev/null || exit 3
             exit 0
         fi
-        # shellcheck disable=SC2016
-        jq -j --arg me "${me}" --arg hasme "${hasme}" "${common}"'
-            [(.state | s), ((.isDraft // false) | s), ((.mergeStateStatus // "UNKNOWN") | s), (.headRefName | e),
-                (.title | e), (.headRefOid | e), ((.isCrossRepository == true) | b), ((.comments // []) | tojson),
-                (try (((.headRefName // "") | test("^(depends|dependabot)/")) and ((.isCrossRepository // false) | not))
-                    catch false | b),
-                (try ([(.labels // [])[] | .name | ascii_downcase] | any(contains("dependencies"))) catch false | b),
-                (try blocked catch false | b),
-                ((.autoMergeRequest == null) | b),
-                ((.reviewDecision == "REVIEW_REQUIRED" or .reviewDecision == "APPROVED") | b),
-                (.baseRefName | e),
-                ((.reviewDecision == "CHANGES_REQUESTED") | b), ((.reviewDecision == "REVIEW_REQUIRED") | b),
-                ((.mergeStateStatus == "DIRTY" or .mergeStateStatus == "BEHIND") | b),
-                (try ((.files // []) | any(.[]; .path == ".deleteme.now")) catch false | b),
-                "true", (try ([(.labels // [])[] | .name] | join("\n")) catch "")]
-            + (if $hasme == "1" then [try ([(.assignees // [])[] | .login // "" | ascii_downcase] as $l
-                | ($l | length > 0) and ($l | index($me | ascii_downcase) == null)) catch false | b] else [] end)
-            | .[] | . + "\u0000"' "${stdin_file}" 2> /dev/null || exit 3
+        stub_pr_fields "${me}" "${hasme}" "${stdin_file}" || exit 3
         exit 0
         ;;
     "discovery pr-standoff")
@@ -865,21 +1106,6 @@ case "$1 ${2:-}" in
             verdict=assigned
         fi
         printf '%s\n' "${verdict}"
-        exit 0
-        ;;
-    "discovery issue-standoff")
-        # A stand-in of the jq -e test main's Issue stand-off ran before the tool did (slice 104 of ~110), so the main
-        # loop's tests can run; the decision itself is tested in C# (DiscoveryParityTests, test/fixtures/discovery-parity.json)
-        me=""
-        [ "${3:-}" != --me ] || me="${4:-}"
-        jq -s -e 'length == 1 and (.[0] | type == "object" or type == "null")' "${stdin_file}" > /dev/null 2>&1 || exit 3
-        # shellcheck disable=SC2016
-        if jq -e --arg me "${me}" '((.assignees // []) | length > 0) and ([(.assignees // [])[].login] | index($me) == null)' \
-            "${stdin_file}" > /dev/null 2>&1; then
-            printf 'assigned\n'
-        else
-            printf 'none\n'
-        fi
         exit 0
         ;;
     "discovery pr-ci-gate")
@@ -1022,7 +1248,7 @@ case "$1 ${2:-}" in
         exit 0
         ;;
     "discovery work-list" | "discovery work-items" | "discovery item-gates" | "discovery queued-items" \
-        | "discovery standoff-candidates" | "discovery priorities" | "discovery trusted-logins" \
+        | "discovery priorities" | "discovery trusted-logins" \
         | "discovery github-incident" | "discovery github-gate" | "discovery work-queue")
         # These stand-ins answer as a minimal tool would, with the jq programs and checks the shell ran before the tool
         # did, so the main loop's tests can run; the reads themselves are tested in C#
@@ -1112,22 +1338,6 @@ case "$1 ${2:-}" in
                 jq -r --arg repo "${opt[repo]:-}" '.[] | select(.repository == $repo)
                     | [.itemType, (.id | tostring), ((.isOnHold // false) | tostring)] | @tsv' "${stdin_file}" \
                     2> /dev/null || exit 3
-                exit 0
-                ;;
-            standoff-candidates)
-                jq -r --arg me "${opt[me]:-}" --arg creator "${opt[creator]:-}" --argjson trusted "${opt[trusted]:-null}" \
-                    --arg n "${opt[issue]:-}" --arg pattern "^[A-Za-z]+/${opt[issue]:-}([^0-9]|$)" '
-                    def own_pr_author: ((.author.login // "") | ascii_downcase) as $login
-                        | ($login == ($me | ascii_downcase) or $login == ($creator | ascii_downcase));
-                    .[] | select(
-                        (own_pr_author or ((.author.login // "") as $author | ($trusted | index($author)) != null))
-                        and (
-                            (((.closingIssuesReferences // []) | length) > 0
-                                and ([(.closingIssuesReferences // [])[] | .number | tostring] | index($n) != null))
-                            or (((.closingIssuesReferences // []) | length) == 0
-                                and ((.headRefName // "") | test($pattern)))
-                        )
-                    ) | .number' "${stdin_file}" 2> /dev/null || exit 3
                 exit 0
                 ;;
             priorities)
@@ -2122,6 +2332,52 @@ tool_stub_answer_run() {
     printf '%s\n' "${body}" > "${TOOL_STUB_ANSWER}/run"
 }
 
+# tool_stub_session_log <file> <format> [<name>...]: each run session call appends printf <format> of its request's
+# values for the names (ITEM_TYPE, ITEM_ID and the like) to file, then answers a completed session as it always does.
+tool_stub_session_log() {
+    printf '%s' "$1" > "${TOOL_STUB_DIR}/session.log"
+    printf '%s' "$2" > "${TOOL_STUB_DIR}/session.format"
+    : > "${TOOL_STUB_DIR}/session.names"
+    [ "$#" -lt 3 ] || printf '%s\n' "${@:3}" > "${TOOL_STUB_DIR}/session.names"
+}
+
+# tool_stub_pr_json <json> [<number>]: the pull request run pr-path's stand-in hands back for pull request #number,
+# or for any other one when no number is given
+tool_stub_pr_json() {
+    printf '%s' "$1" > "${TOOL_STUB_DIR}/pr-json${2:+.$2}"
+}
+
+# tool_stub_pr_rest <record> <value>: run pr-path's stand-in hands back value for one of the rest's records, by name:
+# pr_json, review_comments, issue_comments, required_checks, base_requires_checks, lookup_failed, fp, saved_fp,
+# is_draft, merge_state, has_unaddressed_comment, review_pipeline_finished, idle_advance, next_phase, counters (set
+# hands back the next two), total or idle
+tool_stub_pr_rest() {
+    local -a names=(pr_json review_comments issue_comments required_checks base_requires_checks lookup_failed fp
+        saved_fp is_draft merge_state has_unaddressed_comment review_pipeline_finished idle_advance next_phase counters
+        total idle)
+    local at
+    for at in "${!names[@]}"; do
+        if [ "${names[at]}" = "$1" ]; then
+            printf '%s' "$2" > "${TOOL_STUB_DIR}/pr-rest.${at}"
+            return 0
+        fi
+    done
+    printf 'tool_stub_pr_rest: no record %s\n' "$1" >&2
+    return 1
+}
+
+# tool_stub_pivot_pr <number>: run pr-path's stand-in pivots an Issue to that pull request
+tool_stub_pivot_pr() {
+    printf '%s' "$1" > "${TOOL_STUB_DIR}/pivot-pr"
+}
+
+# tool_stub_pr_path_answer <field>...: run pr-path answers the fields given, each ended by a NUL, exit 0
+tool_stub_pr_path_answer() {
+    local body
+    printf -v body '%q ' "$@"
+    tool_stub_answer_run "printf '%s\\0' ${body} > \"\$4\"" run pr-path
+}
+
 # Makes the stub the oldest published tool this checkout must still work with (see the header): it lists no option
 # line in --capabilities and refuses, with a usage error (exit 2), any state option that tool does not accept.
 tool_stub_as_published() {
@@ -2147,6 +2403,21 @@ tool_stub_call_count() {
 # tool_stub_stdin <n>: prints what call n (1-based) got on stdin.
 tool_stub_stdin() {
     cat "${TOOL_STUB_DIR}/stdin.$1"
+}
+
+# tool_stub_record <words> <name>: prints the value of the <name>=<value> record (NUL-ended, as the Work block's steps
+# take them, slice 127) on the stdin of the last call that started with the words; returns 1 when there is none
+tool_stub_record() {
+    local n record
+    n=$(awk -v w="$1" '$0 == w || index($0, w " ") == 1 { n = NR } END { print n }' "${TOOL_STUB_DIR}/calls")
+    [ -n "${n}" ] || return 1
+    while IFS= read -r -d '' record; do
+        if [ "${record%%=*}" = "$2" ]; then
+            printf '%s\n' "${record#*=}"
+            return 0
+        fi
+    done < "${TOOL_STUB_DIR}/stdin.${n}"
+    return 1
 }
 
 # tool_stub_file <n> <option>: prints the content of the file call n's --<option> pointed at (option without --).

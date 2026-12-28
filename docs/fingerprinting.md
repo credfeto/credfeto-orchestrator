@@ -42,8 +42,9 @@ parts of an Issue or PR that actually matter for deciding whether to act:
   commit, its target branch, code reviews, review requests, CI check results,
   and whether it's mergeable.
 
-The code that does this lives in `lib/fingerprints` - the functions
-`fingerprint_issue_json` and `fingerprint_pr_json`. See
+The code that does this is the orchestrator's .NET tool: since slice 127 of 128
+of #252 its `run issue-path` and `run pr-path` compute the fingerprints
+(`lib/fingerprints` now only names the per-PR state files). See
 [fingerprinting.instructions.md](../ai/local/fingerprinting.instructions.md)
 for the exact, currently-maintained list of what's included.
 
@@ -101,8 +102,8 @@ right now" edge-trigger, not "has this ever been approved" - it needs to flip
 exactly once, at the moment of approval, so a later change to what it means
 would be indistinguishable from every other in-place fingerprint change and
 would need its own [version bump](#the-version-number-how-we-change-the-recipe-safely).
-A separate, ordinal-aware predicate (`issue_plan_approved_or_later`, see its
-header comment in `lib/workflow-board`) answers "at or past Approved" for
+A separate, ordinal-aware read (the tool's `run issue-path`, `IssueBoardRead`)
+answers "at or past Approved" for
 callers that need that instead. It does not feed the fingerprint at all, so
 introducing it required no schema version bump (#1321).
 
@@ -147,15 +148,15 @@ in `lib/github`):
   naming convention, with commits ahead of `main`) and then died before opening the draft pull
   request, the Issue's own fields never change again - the same blind spot that caused the
   board-approval bug above, but for "work is provably in flight" instead of "a human approved
-  this." `find_stale_issue_branch` (`lib/git`) detects the candidate branch from local git state
+  this." The tool detects the candidate branch from local git state
   alone (no extra network cost in the common case, since it's checked right after
   the orphaned-branch recovery, which already fetches whenever the checkout isn't already on
-  `main`); `resolve_resumable_issue_branch` (`lib/github`) wraps it with one `gh pr list --head
-  <branch> --state open` call - paid only when a candidate exists - to confirm no pull request
+  `main`), then makes one open-pull-request lookup for that head branch - paid only when a
+  candidate exists - to confirm no pull request
   already covers it, a check the bot-authorship-based stand-offs elsewhere can't make since they
   only ever see PRs the bot itself opened. Because this whole bypass only runs when the
   fingerprint is unchanged, the same resumable-branch check also re-runs unconditionally in the
-  work block right before the agent's `CLAUDE.md` is generated - a session that changed the Issue
+  work block (the tool's `run work-prompts`) right before the agent's `CLAUDE.md` is generated - a session that changed the Issue
   (e.g. posted a comment) after pushing the branch and dying would otherwise reach that point with
   no memory of the earlier check. Either way, the generated `CLAUDE.md` tells the agent to check
   out and continue the existing branch instead of creating a duplicate one.

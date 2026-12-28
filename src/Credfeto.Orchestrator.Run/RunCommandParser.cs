@@ -11,7 +11,7 @@ namespace Credfeto.Orchestrator.Run;
 //      --login-attempts <n> --login-delay <n> --priorities-url <url> --priorities-attempts <n>
 //      --priorities-delay <n> [--component <name>]... [--serious-impact <impact>]...
 //      [--outage-status <status>]... [--owner <owner>] [--path <PATH>] [--home <HOME>] [--ssh-auth-sock <path>]]
-//     [--child [--loop [--pr-read [--pr-blocked [--pr-blocked-side [--pr-blocked-notice]] [--pr-standoff [--pr-rest]]]]]]
+//     [--child [--loop]]
 //     -- <arg>...
 // run exec  (the same)
 // oneshot (lib/pinned-exec, exec_oneshot_through_tool) asks run check, which only answers "ready" for arguments run exec
@@ -29,17 +29,8 @@ namespace Credfeto.Orchestrator.Run;
 // PRIORITIES_URL, PRIORITIES_FETCH_RETRY_ATTEMPTS and PRIORITIES_FETCH_RETRY_DELAY_SECS the work queue is read with.
 // --child (slice 117 of ~123) takes no value: run exec then starts that oneshot as its child and waits for it, instead
 // of replacing itself with it. --loop (slice 118 of ~123) takes no value and needs --child and --start-up: run exec
-// then drives that oneshot's per-item loop over the work queue it read (LoopSkeleton). --pr-read (slice 119 of ~126)
-// takes no value and needs --loop: the run then also reads a pull request item's pull request for that loop
-// (PullRequestRead). --pr-blocked (slice 120 of ~127) takes no value and needs --pr-read: the run then also takes the
-// Blocked step of a pull request it read (PullRequestBlocked). --pr-blocked-side (slice 121 of ~128) takes no value and
-// needs --pr-blocked: the run then also takes the Blocked side of a pull request whose Blocked step it found Blocked
-// (PullRequestBlockedSide). --pr-blocked-notice (slice 122 of ~128) takes no value and needs --pr-blocked-side: the run
-// then also takes the Discord blocked notice of a pull request whose Blocked side it left Blocked
-// (PullRequestBlockedNotice). --pr-standoff (slice 123 of ~132) takes no value and needs --pr-blocked: the run then
-// also takes the stand-off check of a pull request whose Blocked step it answered unblocked (PullRequestStandOff).
-// --pr-rest (slice 124 of ~128) takes no value and needs --pr-standoff: the run then also takes the rest of the direct
-// pull-request path of a pull request whose stand-off check it answered none (PullRequestRest).
+// then drives that oneshot's per-item loop over the work queue it read (LoopSkeleton). The pull-request steps the
+// loop's run once took (slices 119 to 124) are oneshot's direct run pr-path since slice 127 of 128.
 // Bash hands the tick only to a tool that lists them.
 public static class RunCommandParser
 {
@@ -66,18 +57,6 @@ public static class RunCommandParser
     private const string CHILD = "--child";
 
     private const string LOOP = "--loop";
-
-    private const string PR_READ = "--pr-read";
-
-    private const string PR_BLOCKED = "--pr-blocked";
-
-    private const string PR_BLOCKED_SIDE = "--pr-blocked-side";
-
-    private const string PR_BLOCKED_NOTICE = "--pr-blocked-notice";
-
-    private const string PR_STANDOFF = "--pr-standoff";
-
-    private const string PR_REST = "--pr-rest";
 
     private const string COMMAND = "--command";
 
@@ -187,10 +166,7 @@ public static class RunCommandParser
     // oneshot hands the tick over only to a tool that lists run check and run exec with --start-up, --state-dir,
     // --config-dir, --work, --retention-days and (slice 115 of ~122) --status-url, --mcp-url, --login-attempts,
     // --login-delay, --component, --serious-impact and --outage-status, and (slice 116 of ~122) --priorities-url,
-    // --priorities-attempts and --priorities-delay, and (slice 117 of ~123) --child, and (slice 118 of ~123) --loop, and
-    // (slice 119 of ~126) --pr-read, and (slice 120 of ~127) --pr-blocked, and (slice 121 of ~128) --pr-blocked-side, and
-    // (slice 122 of ~128) --pr-blocked-notice, and (slice 123 of ~132) --pr-standoff, and
-    // (slice 124 of ~128) --pr-rest
+    // --priorities-attempts and --priorities-delay, and (slice 117 of ~123) --child, and (slice 118 of ~123) --loop
     public static IReadOnlyList<string> OptionNames { get; } =
     [
         Check + " " + CHILD,
@@ -205,12 +181,6 @@ public static class RunCommandParser
         Check + " " + PRIORITIES_ATTEMPTS,
         Check + " " + PRIORITIES_DELAY,
         Check + " " + PRIORITIES_URL,
-        Check + " " + PR_BLOCKED,
-        Check + " " + PR_BLOCKED_NOTICE,
-        Check + " " + PR_BLOCKED_SIDE,
-        Check + " " + PR_READ,
-        Check + " " + PR_REST,
-        Check + " " + PR_STANDOFF,
         Check + " " + RETENTION_DAYS,
         Check + " " + SERIOUS_IMPACT,
         Check + " " + START_UP,
@@ -229,12 +199,6 @@ public static class RunCommandParser
         Exec + " " + PRIORITIES_ATTEMPTS,
         Exec + " " + PRIORITIES_DELAY,
         Exec + " " + PRIORITIES_URL,
-        Exec + " " + PR_BLOCKED,
-        Exec + " " + PR_BLOCKED_NOTICE,
-        Exec + " " + PR_BLOCKED_SIDE,
-        Exec + " " + PR_READ,
-        Exec + " " + PR_REST,
-        Exec + " " + PR_STANDOFF,
         Exec + " " + RETENTION_DAYS,
         Exec + " " + SERIOUS_IMPACT,
         Exec + " " + START_UP,
@@ -299,58 +263,17 @@ public static class RunCommandParser
     // The command with the options that take no value as given
     private static RunCommand WithFlags(RunCommand command, RunFlags flags)
     {
-        return command with
-        {
-            Child = flags.Child,
-            Loop = flags.Loop,
-            PrRead = flags.PrRead,
-            PrBlocked = flags.PrBlocked,
-            PrBlockedSide = flags.PrBlockedSide,
-            PrBlockedNotice = flags.PrBlockedNotice,
-            PrStandOff = flags.PrStandOff,
-            PrRest = flags.PrRest,
-        };
+        return command with { Child = flags.Child, Loop = flags.Loop };
     }
 
     // Why the options that take no value cannot be given together, or null when they can: --loop needs --child and
-    // --start-up, --pr-read needs --loop, --pr-blocked needs --pr-read, --pr-blocked-side needs --pr-blocked and
-    // --pr-blocked-notice needs --pr-blocked-side, --pr-standoff needs --pr-blocked and --pr-rest needs --pr-standoff
+    // --start-up
     private static string? Needs(RunFlags flags)
     {
-        if (flags.Loop && !(flags.Child && flags.StartUp))
-        {
-            return $"{LOOP} needs {CHILD} and {START_UP}";
-        }
-
-        bool readWithoutLoop = flags.PrRead && !flags.Loop;
-        bool blockedWithoutRead = flags.PrBlocked && !flags.PrRead;
-        bool sideWithoutBlocked = flags.PrBlockedSide && !flags.PrBlocked;
-        bool noticeWithoutSide = flags.PrBlockedNotice && !flags.PrBlockedSide;
-        bool standOffWithoutBlocked = flags.PrStandOff && !flags.PrBlocked;
-        bool restWithoutStandOff = flags.PrRest && !flags.PrStandOff;
-
-        (bool Read, bool Blocked, bool Side, bool Notice, bool StandOff, bool Remainder) needs = (
-            readWithoutLoop,
-            blockedWithoutRead,
-            sideWithoutBlocked,
-            noticeWithoutSide,
-            standOffWithoutBlocked,
-            restWithoutStandOff
-        );
-
-        return needs switch
-        {
-            (true, _, _, _, _, _) => $"{PR_READ} needs {LOOP}",
-            (false, true, _, _, _, _) => $"{PR_BLOCKED} needs {PR_READ}",
-            (false, false, true, _, _, _) => $"{PR_BLOCKED_SIDE} needs {PR_BLOCKED}",
-            (false, false, false, true, _, _) => $"{PR_BLOCKED_NOTICE} needs {PR_BLOCKED_SIDE}",
-            (false, false, false, false, true, _) => $"{PR_STANDOFF} needs {PR_BLOCKED}",
-            (false, false, false, false, false, true) => $"{PR_REST} needs {PR_STANDOFF}",
-            _ => null,
-        };
+        return flags.Loop && !(flags.Child && flags.StartUp) ? $"{LOOP} needs {CHILD} and {START_UP}" : null;
     }
 
-    // Reads the options before "--" into values (and lists, for those given any number of times) and the seven that take
+    // Reads the options before "--" into values (and lists, for those given any number of times) and the three that take
     // no value into flags: where "--" is, or -1 with why not
     private static int ReadOptions(
         IReadOnlyList<string> args,
@@ -426,54 +349,9 @@ public static class RunCommandParser
             given = flags.Loop;
             flags.Loop = true;
         }
-        else if (StringComparer.Ordinal.Equals(x: option, y: PR_READ))
-        {
-            given = flags.PrRead;
-            flags.PrRead = true;
-        }
         else
         {
-            return TakeBlockedFlag(option: option, flags: flags);
-        }
-
-        return !given;
-    }
-
-    // TakeFlag for the options of the steps after the Blocked step's: --pr-blocked, --pr-blocked-side,
-    // --pr-blocked-notice, --pr-standoff and --pr-rest
-    private static bool? TakeBlockedFlag(string option, RunFlags flags)
-    {
-        bool given;
-
-        switch (option)
-        {
-            case PR_BLOCKED:
-                given = flags.PrBlocked;
-                flags.PrBlocked = true;
-
-                break;
-            case PR_BLOCKED_SIDE:
-                given = flags.PrBlockedSide;
-                flags.PrBlockedSide = true;
-
-                break;
-            case PR_BLOCKED_NOTICE:
-                given = flags.PrBlockedNotice;
-                flags.PrBlockedNotice = true;
-
-                break;
-            case PR_STANDOFF:
-                given = flags.PrStandOff;
-                flags.PrStandOff = true;
-
-                break;
-            case PR_REST:
-                given = flags.PrRest;
-                flags.PrRest = true;
-
-                break;
-            default:
-                return null;
+            return null;
         }
 
         return !given;

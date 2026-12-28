@@ -47,8 +47,10 @@ _discord_functions() {
     jq -s 'map(.functions) | add' "${DISCORD_FIXTURES[@]}"
 }
 
+# The bash builders: the needs-approval payload's kind is the tool's own since run pr-path (slice 127), with no bash
+# builder left
 _discord_builders() {
-    _discord_functions | jq -r 'keys[]'
+    _discord_functions | jq -r 'keys[] | select(. != "build_discord_pr_needs_approval_payload")'
 }
 
 # The argument builder $1 is given for each option: the Nth is N, a valid number and text alike, or null for an
@@ -282,24 +284,6 @@ _discord_text_calls() {
     [ "${output}" = "tool field" ]
     [ "$(cat "${TEST_TMP}/cmd_args")" = "$(printf '%s\n' discord item-field --field waiting-fields ---)" ]
     cmp "${TEST_TMP}/stdin-item-field" <(printf '{"title":"T","headRefName":"b"}\n')
-}
-
-@test "notify_discord_pr_needs_approval hands the tool the title it read and cut, and posts its payload (#252)" {
-    local payload_file="${TEST_TMP}/payload.json"
-    _make_discord_text_cmd_stub
-    printf 'Tool title\n' > "${TEST_TMP}/answer-item-field"
-    printf 'Tool cut\n' > "${TEST_TMP}/answer-slice"
-    printf 'the tool payload' > "${TEST_TMP}/answer-payload"
-    make_stub curl "while [ \"\$#\" -gt 0 ]; do if [ \"\$1\" = -d ]; then printf '%s' \"\$2\" > '${payload_file}'; fi; shift; done"
-    set_repo_context "org/repo"
-    DISCORD_WEBHOOK_URL="https://discord.example.com/hook"
-    run --separate-stderr notify_discord_pr_needs_approval 7 '{"title":"Bash title"}'
-    [ "${status}" -eq 0 ]
-    [ "$(cat "${payload_file}")" = "the tool payload" ]
-    [ "$(sed -n '/^payload$/,/^---$/p' "${TEST_TMP}/cmd_args")" = "$(printf '%s\n' payload pr-needs-approval \
-        --title 'Needs Approval: Tool cut' --url https://github.com/org/repo/pull/7 --repository org/repo ---)" ]
-    cmp "${TEST_TMP}/stdin-item-field" <(printf '{"title":"Bash title"}\n')
-    cmp "${TEST_TMP}/stdin-slice" <(printf 'Tool title\n')
 }
 
 @test "serialize_item_status_log with no entries prints [] without asking ORCHESTRATOR_CMD (#252)" {

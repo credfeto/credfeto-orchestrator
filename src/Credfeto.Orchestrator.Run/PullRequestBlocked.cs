@@ -43,8 +43,6 @@ public sealed class PullRequestBlocked
 
     private const int ABSENT = 1;
 
-    private const string ITEM_TYPE = "PullRequest";
-
     private const string LABELS_FILTER = "[.labels[].name] | index(\"Blocked\") != null";
 
     // The local variables of the functions bash runs the step through: _reset_invocation_counts_if_capped,
@@ -69,14 +67,40 @@ public sealed class PullRequestBlocked
         "total",
     ];
 
-    // The markers the re-arm clears, in its order
-    private static readonly string[] Rearmed = ["blocked", "env-unblocks", "env-unblock-cap-notified"];
+    // The markers the re-arm clears, in its order: a pull request's (clear_blocked_marker and
+    // reset_env_unblock_attempts), and an Issue's on oneshot's pivot (clear_blocked_marker,
+    // clear_issue_blocked_replan_marker and rearm_closed_issue_markers)
+    private static readonly string[] PullRequestRearmed = ["blocked", "env-unblocks", "env-unblock-cap-notified"];
 
+    private static readonly string[] IssueRearmed =
+    [
+        "blocked",
+        "blocked-replan",
+        "closed-takeover-checked",
+        "closed-pr-tagged",
+    ];
+
+    private readonly string _itemType;
+    private readonly byte[] _noun;
+    private readonly string[] _rearmed;
     private readonly IPullRequestBlockedTools _tools;
 
     public PullRequestBlocked(IPullRequestBlockedTools tools)
+        : this(tools: tools, itemType: "PullRequest", noun: "pr"u8.ToArray(), rearmed: PullRequestRearmed) { }
+
+    private PullRequestBlocked(IPullRequestBlockedTools tools, string itemType, byte[] noun, string[] rearmed)
     {
         this._tools = tools;
+        this._itemType = itemType;
+        this._noun = noun;
+        this._rearmed = rearmed;
+    }
+
+    // The same step for the Issue oneshot's pivot finds an open pull request for (slice 127 of 128 of #252):
+    // reset_issue_invocation_counts_if_capped and the Issue's re-arm
+    public static PullRequestBlocked ForIssue(IPullRequestBlockedTools tools)
+    {
+        return new(tools: tools, itemType: "Issue", noun: "issue"u8.ToArray(), rearmed: IssueRearmed);
     }
 
     public static byte[] RefusedAnswer => Answer(Refused);
@@ -146,7 +170,7 @@ public sealed class PullRequestBlocked
 
     private string Run(PullRequestBlockedRequest request, Plan plan)
     {
-        IReadOnlyList<ReadOnlyMemory<byte>> markerArguments = StateArguments(
+        IReadOnlyList<ReadOnlyMemory<byte>> markerArguments = this.StateArguments(
             request: request,
             command: "marker",
             values: ["--kind", "runaway-blocked"]
@@ -187,7 +211,7 @@ public sealed class PullRequestBlocked
         IReadOnlyList<ReadOnlyMemory<byte>> labels =
         [
             "gh"u8.ToArray(),
-            "pr"u8.ToArray(),
+            this._noun,
             "view"u8.ToArray(),
             request.Number,
             "--repo"u8.ToArray(),
@@ -231,7 +255,7 @@ public sealed class PullRequestBlocked
         if (!this.Cleared(request: request, plan: plan, kind: "runaway-blocked"))
         {
             this._tools.Warn([
-                .. "PullRequest #"u8,
+                .. Encoding.ASCII.GetBytes(this._itemType + " #"),
                 .. request.Number.Span,
                 .. request.Repository.IsEmpty ? [] : (byte[])[.. " in "u8, .. request.Repository.Span],
                 .. ": could not remove its runaway-blocked marker, "u8,
@@ -254,7 +278,7 @@ public sealed class PullRequestBlocked
     // clear_blocked_marker and reset_env_unblock_attempts: each marker asked whatever the one before did
     private string Rearm(PullRequestBlockedRequest request, Plan plan)
     {
-        foreach (string kind in Rearmed)
+        foreach (string kind in this._rearmed)
         {
             _ = this.Cleared(request: request, plan: plan, kind: kind);
         }
@@ -271,7 +295,7 @@ public sealed class PullRequestBlocked
     // _state_tool_write with its stdin /dev/null: whether the tool exited 0, else after its warning
     private bool Written(PullRequestBlockedRequest request, Plan plan, string command, IReadOnlyList<string> values)
     {
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments = StateArguments(
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments = this.StateArguments(
             request: request,
             command: command,
             values: values
@@ -303,8 +327,8 @@ public sealed class PullRequestBlocked
         this._tools.Warn(warning);
     }
 
-    // ORCHESTRATOR_CMD state <command> --session-dir <dir> --type PullRequest --id <number>, then the values
-    private static IReadOnlyList<ReadOnlyMemory<byte>> StateArguments(
+    // ORCHESTRATOR_CMD state <command> --session-dir <dir> --type <item type> --id <number>, then the values
+    private IReadOnlyList<ReadOnlyMemory<byte>> StateArguments(
         PullRequestBlockedRequest request,
         string command,
         IReadOnlyList<string> values
@@ -318,7 +342,7 @@ public sealed class PullRequestBlocked
             "--session-dir"u8.ToArray(),
             request.SessionDirectory,
             "--type"u8.ToArray(),
-            Encoding.ASCII.GetBytes(ITEM_TYPE),
+            Encoding.ASCII.GetBytes(this._itemType),
             "--id"u8.ToArray(),
             request.Number,
             .. values.Select(static value => (ReadOnlyMemory<byte>)Encoding.ASCII.GetBytes(value)),

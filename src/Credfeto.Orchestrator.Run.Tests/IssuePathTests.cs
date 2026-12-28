@@ -173,8 +173,8 @@ public sealed class IssuePathTests : TestBase
         IssuePathDecision decision = IssuePathDecision.Notified(counter: "unchanged", status: "s", notice: "why");
 
         Assert.Equal(
-            expected: "issue\0skip\0\00\0unchanged\0s\0why\0\0",
-            actual: Encoding.UTF8.GetString(IssuePath.Answer(decision))
+            expected: "issue\0skip\0\00\0unchanged\0s\0why\0\0\0\0\0\0\00\00\00\0",
+            actual: Encoding.UTF8.GetString(IssuePath.Answer(IssueEntryDecision.Early(decision)))
         );
     }
 

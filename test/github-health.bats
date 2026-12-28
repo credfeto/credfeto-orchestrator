@@ -49,14 +49,7 @@ setup_gate_main() {
         printf 'priorities_feed_stub\n' >>"${CALLS}"
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
-    invoke_claude() {
-        printf 'invoke_claude\n' >>"${CALLS}"
-        return 0
-    }
-    save_pr_invocation_counts() { printf 'save_pr_invocation_counts\n' >>"${CALLS}"; }
-    save_issue_invocation_counts() { printf 'save_issue_invocation_counts\n' >>"${CALLS}"; }
-    block_pr_for_idle_exhausted_no_progress() { printf 'block_pr_for_idle_exhausted_no_progress\n' >>"${CALLS}"; }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
+    tool_stub_session_log "${CALLS}" 'session\n'
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 0; }
 }
@@ -70,8 +63,8 @@ setup_gate_main() {
 
 @test "the test environment points GITHUB_STATUS_URL at a healthy fixture, never the network" {
     [[ "${GITHUB_STATUS_URL}" == file://* ]]
-    run github_incident_open
-    [ "${status}" -eq 1 ]
+    run github_health_gate
+    [ "${status}" -eq 0 ]
     [ -z "${output}" ]
 }
 

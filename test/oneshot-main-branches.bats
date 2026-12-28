@@ -50,429 +50,6 @@ declare -g OWNER REPO
     [[ "${output}" == *"not a git repository"* ]]
 }
 
-# --- ensure_repo_current: return to main before every item (#1909) -------------
-
-# Real git against a local bare remote. ensure_repo_current rewrites origin to the canonical SSH
-# URL before fetching, so a global insteadOf rule in the isolated HOME (the origin remote's reset
-# clears only --local rules) points that URL back at the local remote and the fetch stays offline.
-setup_ensure_repo_current_remote() {
-    local remote_dir
-    remote_dir=$(setup_local_git_remote)
-    git config --global "url.${remote_dir}.insteadOf" "git@github.com:${OWNER}/${REPO}.git"
-    printf '%s\n' "${remote_dir}"
-}
-
-@test "ensure_repo_current returns a clean checkout on a branch still live on origin to main (#1909)" {
-    local remote_dir
-    remote_dir=$(setup_ensure_repo_current_remote)
-    git -C "${REPO_WORK_DIR}" checkout -b feature/sdk-bump > /dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit --allow-empty -m "work" > /dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" push origin feature/sdk-bump > /dev/null 2>&1
-    advance_remote_main "${remote_dir}" 1
-
-    run ensure_repo_current
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"left on 'feature/sdk-bump'"* ]]
-
-    local current_branch
-    current_branch=$(git -C "${REPO_WORK_DIR}" branch --show-current)
-    [ "${current_branch}" = "main" ]
-    [ "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" = "$(git -C "${REPO_WORK_DIR}" rev-parse origin/main)" ]
-    # The live branch itself is untouched, locally and on origin.
-    git -C "${REPO_WORK_DIR}" rev-parse --verify refs/heads/feature/sdk-bump > /dev/null
-    git -C "${remote_dir}" rev-parse --verify refs/heads/feature/sdk-bump > /dev/null
-}
-
-@test "ensure_repo_current returns a clean checkout on a branch deleted from origin to main" {
-    local remote_dir
-    remote_dir=$(setup_ensure_repo_current_remote)
-    git -C "${REPO_WORK_DIR}" checkout -b feature/merged > /dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit --allow-empty -m "work" > /dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" push origin feature/merged > /dev/null 2>&1
-    git -C "${remote_dir}" branch -D feature/merged > /dev/null 2>&1
-
-    run ensure_repo_current
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"no longer exists on origin"* ]]
-
-    local current_branch
-    current_branch=$(git -C "${REPO_WORK_DIR}" branch --show-current)
-    [ "${current_branch}" = "main" ]
-}
-
-@test "ensure_repo_current returns a clean detached HEAD to main" {
-    setup_ensure_repo_current_remote > /dev/null
-    git -C "${REPO_WORK_DIR}" checkout -q --detach HEAD > /dev/null 2>&1
-
-    run ensure_repo_current
-    [ "${status}" -eq 0 ]
-
-    local current_branch
-    current_branch=$(git -C "${REPO_WORK_DIR}" branch --show-current)
-    [ "${current_branch}" = "main" ]
-}
-
-@test "ensure_repo_current still returns 1 and keeps a dirty checkout on its live branch (#1909)" {
-    setup_ensure_repo_current_remote > /dev/null
-    git -C "${REPO_WORK_DIR}" checkout -b feature/in-progress > /dev/null 2>&1
-    printf 'tracked\n' > "${REPO_WORK_DIR}/work.txt"
-    git -C "${REPO_WORK_DIR}" add work.txt > /dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -m "work" > /dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" push origin feature/in-progress > /dev/null 2>&1
-    printf 'unfinished\n' >> "${REPO_WORK_DIR}/work.txt"
-
-    DIRTY_BRANCH=""
-    local rc=0
-    ensure_repo_current || rc=$?
-    [ "${rc}" -eq 1 ]
-    [ "${DIRTY_BRANCH}" = "feature/in-progress" ]
-
-    local current_branch
-    current_branch=$(git -C "${REPO_WORK_DIR}" branch --show-current)
-    [ "${current_branch}" = "feature/in-progress" ]
-    [ "$(grep -c unfinished "${REPO_WORK_DIR}/work.txt")" -eq 1 ]
-}
-
-@test "ensure_repo_current still rebases a checkout already on main onto origin/main" {
-    local remote_dir
-    remote_dir=$(setup_ensure_repo_current_remote)
-    advance_remote_main "${remote_dir}" 2
-
-    run ensure_repo_current
-    [ "${status}" -eq 0 ]
-    [[ "${output}" != *"returning to main"* ]]
-
-    local current_branch
-    current_branch=$(git -C "${REPO_WORK_DIR}" branch --show-current)
-    [ "${current_branch}" = "main" ]
-    [ "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" = "$(git -C "${REPO_WORK_DIR}" rev-parse origin/main)" ]
-    [ "$(git -C "${REPO_WORK_DIR}" rev-list --count HEAD)" -eq 3 ]
-}
-
-@test "ensure_repo_current returns 3, not a die, when main cannot be rebased onto origin/main (#1914)" {
-    local remote_dir other
-    remote_dir=$(setup_ensure_repo_current_remote)
-    printf 'local\n' > "${REPO_WORK_DIR}/clash.txt"
-    git -C "${REPO_WORK_DIR}" add clash.txt > /dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -m "local" > /dev/null 2>&1
-    other="${TEST_TMP}/other-clone"
-    git clone -q "${remote_dir}" "${other}"
-    printf 'remote\n' > "${other}/clash.txt"
-    git -C "${other}" add clash.txt > /dev/null 2>&1
-    git -C "${other}" -c user.email=t@example.com -c user.name=T -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -m "remote" > /dev/null 2>&1
-    git -C "${other}" push -q origin main > /dev/null 2>&1
-
-    run ensure_repo_current
-    [ "${status}" -eq 3 ]
-    [[ "${output}" == *"Failed to rebase main with origin/main"* ]]
-    # The interrupted rebase is aborted, so the next tick starts from a usable checkout.
-    [ ! -d "$(git -C "${REPO_WORK_DIR}" rev-parse --absolute-git-dir)/rebase-merge" ]
-    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
-}
-
-# --- checkout_item_branch / dirty_branch_belongs_to_item (#1914) ----------------
-
-# Pushes branch (one commit ahead of main) to remote_dir from an independent clone, so the
-# checkout under test only sees it on origin once it fetches.
-push_remote_branch() {
-    local remote_dir="$1" branch="$2" clone_dir="${TEST_TMP}/branch-clone-${RANDOM}"
-    git clone -q "${remote_dir}" "${clone_dir}"
-    git -C "${clone_dir}" checkout -q -b "${branch}"
-    git -C "${clone_dir}" -c user.email=t@example.com -c user.name=T -c commit.gpgsign=false -c core.hooksPath=/dev/null \
-        commit -q --allow-empty -m "work on ${branch}"
-    git -C "${clone_dir}" push -q origin "${branch}" > /dev/null 2>&1
-}
-
-@test "checkout_item_branch puts a clean checkout on a PR's head branch, tracking origin (#1914)" {
-    local remote_dir
-    remote_dir=$(setup_ensure_repo_current_remote)
-    push_remote_branch "${remote_dir}" feature/sdk-bump
-    ensure_repo_current > /dev/null 2>&1
-
-    run checkout_item_branch feature/sdk-bump
-    [ "${status}" -eq 0 ]
-    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "feature/sdk-bump" ]
-    [ "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" = "$(git -C "${REPO_WORK_DIR}" rev-parse origin/feature/sdk-bump)" ]
-    [ "$(git -C "${REPO_WORK_DIR}" rev-parse --abbrev-ref 'feature/sdk-bump@{upstream}')" = "origin/feature/sdk-bump" ]
-}
-
-@test "checkout_item_branch resets a stale local copy of the head branch to origin's (#1914)" {
-    local remote_dir
-    remote_dir=$(setup_ensure_repo_current_remote)
-    # A local branch of the same name left behind at main's old tip by an earlier session.
-    git -C "${REPO_WORK_DIR}" branch feature/sdk-bump > /dev/null 2>&1
-    push_remote_branch "${remote_dir}" feature/sdk-bump
-    ensure_repo_current > /dev/null 2>&1
-    [ "$(git -C "${REPO_WORK_DIR}" rev-parse feature/sdk-bump)" != "$(git -C "${REPO_WORK_DIR}" rev-parse origin/feature/sdk-bump)" ]
-
-    run checkout_item_branch feature/sdk-bump
-    [ "${status}" -eq 0 ]
-    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "feature/sdk-bump" ]
-    [ "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" = "$(git -C "${REPO_WORK_DIR}" rev-parse origin/feature/sdk-bump)" ]
-}
-
-@test "checkout_item_branch fails, leaving the checkout on main, when the head branch is not on origin (#1914)" {
-    setup_ensure_repo_current_remote > /dev/null
-    ensure_repo_current > /dev/null 2>&1
-
-    run checkout_item_branch feature/gone
-    [ "${status}" -eq 1 ]
-    [[ "${output}" == *"Branch 'feature/gone' does not exist on origin"* ]]
-    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
-}
-
-@test "checkout_item_branch leaves an Issue's checkout on main (#1914)" {
-    setup_ensure_repo_current_remote > /dev/null
-    ensure_repo_current > /dev/null 2>&1
-
-    run checkout_item_branch main
-    [ "${status}" -eq 0 ]
-    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
-}
-
-@test "checkout_head_sha prints the commit the checkout is on (#1914)" {
-    setup_ensure_repo_current_remote > /dev/null
-    run checkout_head_sha
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "$(git -C "${REPO_WORK_DIR}" rev-parse HEAD)" ]
-}
-
-@test "dirty_branch_belongs_to_item matches a PR only on its own head branch (#1914)" {
-    dirty_branch_belongs_to_item PullRequest 5 feature/sdk-bump feature/sdk-bump
-    run dirty_branch_belongs_to_item PullRequest 5 feature/other feature/sdk-bump
-    [ "${status}" -eq 1 ]
-    run dirty_branch_belongs_to_item PullRequest 5 main feature/sdk-bump
-    [ "${status}" -eq 1 ]
-    run dirty_branch_belongs_to_item PullRequest 5 "" feature/sdk-bump
-    [ "${status}" -eq 1 ]
-}
-
-@test "dirty_branch_belongs_to_item matches an Issue on main or on a branch named for it (#1914)" {
-    dirty_branch_belongs_to_item Issue 42 main ""
-    dirty_branch_belongs_to_item Issue 42 fix/42-sdk ""
-    run dirty_branch_belongs_to_item Issue 42 fix/420-other ""
-    [ "${status}" -eq 1 ]
-    run dirty_branch_belongs_to_item Issue 42 feature/sdk-bump ""
-    [ "${status}" -eq 1 ]
-    # A detached HEAD belongs to no item.
-    run dirty_branch_belongs_to_item Issue 42 "" ""
-    [ "${status}" -eq 1 ]
-}
-
-# --- autostash_dirty_checkout / dirty_branch_owned_by_queued_item (#1917) -------
-
-# Leaves REPO_WORK_DIR on branch, live on origin, with an uncommitted change to a tracked file:
-# the state ensure_repo_current reports as a dirty checkout.
-make_dirty_branch_checkout() {
-    local remote_dir="$1" branch="$2"
-    push_remote_branch "${remote_dir}" "${branch}"
-    ensure_repo_current > /dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" checkout -q -B "${branch}" --track "origin/${branch}" > /dev/null 2>&1
-    printf 'tracked\n' > "${REPO_WORK_DIR}/work.txt"
-    git -C "${REPO_WORK_DIR}" add work.txt > /dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q -m "work" > /dev/null 2>&1
-    printf 'unfinished\n' >> "${REPO_WORK_DIR}/work.txt"
-}
-
-@test "autostash_dirty_checkout stashes a dirty checkout on a branch no item owns, and the checkout then returns to main (#1917)" {
-    local remote_dir rc=0 subject_regex
-    remote_dir=$(setup_ensure_repo_current_remote)
-    make_dirty_branch_checkout "${remote_dir}" feature/abandoned
-    DIRTY_BRANCH=""
-    ensure_repo_current > /dev/null 2>&1 || rc=$?
-    [ "${rc}" -eq 1 ]
-    [ "${DIRTY_BRANCH}" = "feature/abandoned" ]
-
-    run autostash_dirty_checkout "${DIRTY_BRANCH}"
-    [ "${status}" -eq 0 ]
-    [ "$(grep -cF "Stashed 1 uncommitted file(s) on 'feature/abandoned', which no queued item owns, for ${REPO_FULL} as stash@{0}" <<< "${output}")" -eq 1 ]
-    subject_regex='^On feature/abandoned: orchestrator-autostash feature/abandoned [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z: dirty tree on unowned branch$'
-    [[ "$(git -C "${REPO_WORK_DIR}" stash list --format='%gs')" =~ ${subject_regex} ]]
-    [ -z "$(git -C "${REPO_WORK_DIR}" status --porcelain --untracked-files=all)" ]
-    # Nothing is dropped: the change is kept in the stash.
-    [ "$(git -C "${REPO_WORK_DIR}" stash show -p 'stash@{0}' | grep -c '^+unfinished')" -eq 1 ]
-
-    # The normal branch switch for the next item now goes ahead.
-    ensure_repo_current > /dev/null 2>&1
-    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
-}
-
-@test "autostash_dirty_checkout includes untracked files in the stash (#1917)" {
-    local remote_dir
-    remote_dir=$(setup_ensure_repo_current_remote)
-    make_dirty_branch_checkout "${remote_dir}" feature/abandoned
-    printf 'new\n' > "${REPO_WORK_DIR}/untracked.txt"
-
-    run autostash_dirty_checkout feature/abandoned
-    [ "${status}" -eq 0 ]
-    [ "$(grep -cF "Stashed 2 uncommitted file(s) on 'feature/abandoned'" <<< "${output}")" -eq 1 ]
-    [ ! -e "${REPO_WORK_DIR}/untracked.txt" ]
-    [ "$(git -C "${REPO_WORK_DIR}" show 'stash@{0}^3:untracked.txt')" = "new" ]
-}
-
-@test "autostash_dirty_checkout stashes a dirty detached HEAD, and the checkout then returns to main (#1917)" {
-    local rc=0 subject_regex
-    setup_ensure_repo_current_remote > /dev/null
-    printf 'tracked\n' > "${REPO_WORK_DIR}/work.txt"
-    git -C "${REPO_WORK_DIR}" add work.txt > /dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q -m "work" > /dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" checkout -q --detach HEAD > /dev/null 2>&1
-    printf 'unfinished\n' >> "${REPO_WORK_DIR}/work.txt"
-    DIRTY_BRANCH="unset"
-    ensure_repo_current > /dev/null 2>&1 || rc=$?
-    [ "${rc}" -eq 1 ]
-    [ -z "${DIRTY_BRANCH}" ]
-
-    run autostash_dirty_checkout "${DIRTY_BRANCH}"
-    [ "${status}" -eq 0 ]
-    [ "$(grep -cF "Stashed 1 uncommitted file(s) on 'a detached HEAD', which no queued item owns" <<< "${output}")" -eq 1 ]
-    subject_regex='^On \(no branch\): orchestrator-autostash detached [0-9T:-]+Z: dirty tree on unowned branch$'
-    [[ "$(git -C "${REPO_WORK_DIR}" stash list --format='%gs')" =~ ${subject_regex} ]]
-
-    ensure_repo_current > /dev/null 2>&1
-    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = "main" ]
-}
-
-@test "autostash_dirty_checkout returns 1 when the stash fails (#1917)" {
-    setup_ensure_repo_current_remote > /dev/null
-    printf 'dirty\n' > "${REPO_WORK_DIR}/dirty.txt"
-    stash_push_checkout() { return 1; }
-
-    run autostash_dirty_checkout feature/abandoned
-    [ "${status}" -eq 1 ]
-    [[ "${output}" == *"Failed to stash the uncommitted changes on 'feature/abandoned'"* ]]
-    [[ "${output}" != *"Stashed"* ]]
-}
-
-@test "autostash_dirty_checkout returns 1 before stashing when the checkout's stash cannot be read (#1917, #252)" {
-    REPO_WORK_DIR="${TEST_TMP}/not-a-repo"
-    mkdir -p "${REPO_WORK_DIR}"
-
-    run autostash_dirty_checkout feature/abandoned
-    [ "${status}" -eq 1 ]
-    [[ "${output}" == *"Could not read the stash of the checkout for ${REPO_FULL}, so the uncommitted changes on 'feature/abandoned' are not stashed"* ]]
-    [[ "${output}" != *"Stashed"* ]]
-}
-
-@test "autostash_dirty_checkout keeps the newest AUTOSTASH_KEEP autostashes and never touches other stashes (#1917)" {
-    AUTOSTASH_KEEP=2
-    setup_ensure_repo_current_remote > /dev/null
-    printf 'tracked\n' > "${REPO_WORK_DIR}/work.txt"
-    git -C "${REPO_WORK_DIR}" add work.txt > /dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q -m "work" > /dev/null 2>&1
-    local name
-    for name in own a1 other a2 a3; do
-        printf '%s\n' "${name}" >> "${REPO_WORK_DIR}/work.txt"
-        case "${name}" in
-            own) git -C "${REPO_WORK_DIR}" stash push -q -m "a person's own work" ;;
-            other) git -C "${REPO_WORK_DIR}" stash push -q -m "orchestrator-autostash-lookalike, not an autostash" ;;
-            # Autostashes left by earlier runs, more than the limit allows.
-            *) git -C "${REPO_WORK_DIR}" stash push -q -m "orchestrator-autostash ${name} 2026-01-01T00:00:00Z: dirty tree on unowned branch" ;;
-        esac
-    done
-    printf 'a4\n' >> "${REPO_WORK_DIR}/work.txt"
-
-    # Newest first: a4, a3, a2, other, a1, own. a2 and a1 are beyond the newest two.
-    run autostash_dirty_checkout a4
-    [ "${status}" -eq 0 ]
-    [ "$(grep -c "Dropped old autostash" <<< "${output}")" -eq 2 ]
-    [[ "${output}" == *"Dropped old autostash stash@{4} for ${REPO_FULL} (keeping the newest 2): orchestrator-autostash a1 "* ]]
-    [[ "${output}" == *"Dropped old autostash stash@{2} for ${REPO_FULL} (keeping the newest 2): orchestrator-autostash a2 "* ]]
-    local remaining
-    remaining=$(git -C "${REPO_WORK_DIR}" stash list --format='%gs' | sed 's/^On [^:]*: //' | cut -d' ' -f1-2)
-    [ "${remaining}" = "$(printf '%s\n' 'orchestrator-autostash a4' 'orchestrator-autostash a3' 'orchestrator-autostash-lookalike, not' "a person's")" ]
-}
-
-@test "dirty_branch_owned_by_queued_item finds a queued Issue that owns main or its own branch, leaving out the current item (#1917)" {
-    local queue='[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":42,"itemType":"Issue","repository":"org/repo"},{"id":43,"itemType":"Issue","repository":"org/other"}]'
-    tool_stub_answer 0 "" github open-prs
-
-    run dirty_branch_owned_by_queued_item "${queue}" org/repo fix/42-sdk PullRequest 5
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "Issue #42" ]
-    run dirty_branch_owned_by_queued_item "${queue}" org/repo main PullRequest 5
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "Issue #42" ]
-    # An Issue queued in another repository owns nothing here.
-    run dirty_branch_owned_by_queued_item "${queue}" org/repo fix/43-other PullRequest 5
-    [ "${status}" -eq 1 ]
-    # The current item itself is left out.
-    run dirty_branch_owned_by_queued_item "${queue}" org/repo fix/42-sdk Issue 42
-    [ "${status}" -eq 1 ]
-}
-
-@test "dirty_branch_owned_by_queued_item finds a queued PR by its head branch (#1917)" {
-    local queue='[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":6,"itemType":"PullRequest","repository":"org/repo"}]'
-    tool_stub_answer 0 6 github open-prs --repo org/repo --head feature/other
-
-    run dirty_branch_owned_by_queued_item "${queue}" org/repo feature/other PullRequest 5
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "PullRequest #6" ]
-    [ "$(tool_stub_calls | grep '^github ')" = "github open-prs --repo org/repo --head feature/other" ]
-
-    # An open PR on the branch that is not in the queue owns nothing.
-    tool_stub_answer 0 9 github open-prs
-    run dirty_branch_owned_by_queued_item "${queue}" org/repo feature/other PullRequest 5
-    [ "${status}" -eq 1 ]
-}
-
-@test "dirty_branch_owned_by_queued_item finds no owner for a detached HEAD, and returns 2 when the PR lookup fails (#1917)" {
-    local queue='[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":6,"itemType":"PullRequest","repository":"org/repo"}]'
-    tool_stub_answer 1 "" github open-prs
-
-    run dirty_branch_owned_by_queued_item "${queue}" org/repo "" PullRequest 5
-    [ "${status}" -eq 1 ]
-    run dirty_branch_owned_by_queued_item "${queue}" org/repo feature/other PullRequest 5
-    [ "${status}" -eq 2 ]
-    [[ "${output}" == *"Could not list the open PRs on 'feature/other' in org/repo"* ]]
-    # With no other PR queued in the repository there is nothing to look up.
-    run dirty_branch_owned_by_queued_item '[{"id":5,"itemType":"PullRequest","repository":"org/repo"}]' org/repo feature/other PullRequest 5
-    [ "${status}" -eq 1 ]
-}
-
-@test "dirty_branch_owned_by_queued_item does not count a queued Issue whose open PR on the branch is Blocked (#2053)" {
-    tool_stub_answer 0 "" predicate labels-include-blocked
-    local queue='[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":42,"itemType":"Issue","repository":"org/repo"}]'
-    tool_stub_answer 0 77 github open-prs --repo org/repo --head fix/42-sdk
-    make_stub gh 'case "$*" in *"pr view 77"*) printf "{\"labels\":[{\"name\":\"Blocked\"}]}" ;; esac'
-
-    run dirty_branch_owned_by_queued_item "${queue}" org/repo fix/42-sdk PullRequest 5
-    [ "${status}" -eq 1 ]
-    [ "${output}" = "" ]
-}
-
-@test "dirty_branch_owned_by_queued_item still counts a queued Issue whose open PR on the branch is not Blocked (#2053)" {
-    local queue='[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":42,"itemType":"Issue","repository":"org/repo"}]'
-    tool_stub_answer 0 77 github open-prs --repo org/repo --head fix/42-sdk
-    make_stub gh 'case "$*" in *"pr view 77"*) printf "{\"labels\":[{\"name\":\"AI-Work\"}]}" ;; esac'
-
-    run dirty_branch_owned_by_queued_item "${queue}" org/repo fix/42-sdk PullRequest 5
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "Issue #42" ]
-}
-
-@test "dirty_branch_owned_by_queued_item does not count a queued PR that is on hold in the feed (#2053)" {
-    tool_stub_answer 0 6 github open-prs --repo org/repo --head feature/other
-
-    run dirty_branch_owned_by_queued_item '[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":6,"itemType":"PullRequest","repository":"org/repo","isOnHold":true}]' org/repo feature/other PullRequest 5
-    [ "${status}" -eq 1 ]
-    # The same PR, not on hold, still owns it, with no label lookup.
-    run dirty_branch_owned_by_queued_item '[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":6,"itemType":"PullRequest","repository":"org/repo","isOnHold":false}]' org/repo feature/other PullRequest 5
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "PullRequest #6" ]
-}
-
-@test "dirty_branch_owned_by_queued_item returns 2 when a candidate owner's labels cannot be read (#2053)" {
-    local queue='[{"id":5,"itemType":"PullRequest","repository":"org/repo"},{"id":42,"itemType":"Issue","repository":"org/repo"}]'
-    tool_stub_answer 0 77 github open-prs --repo org/repo --head fix/42-sdk
-    make_stub gh 'case "$*" in *"pr view 77"*) exit 1 ;; esac'
-    GH_ITEM_FETCH_RETRY_ATTEMPTS=1
-
-    run dirty_branch_owned_by_queued_item "${queue}" org/repo fix/42-sdk PullRequest 5
-    [ "${status}" -eq 2 ]
-    [[ "${output}" == *"Could not read the labels of PR #77 in org/repo"* ]]
-}
-
 # --- git_commits_behind unit tests (#1298) --------------------------------------
 
 @test "git_commits_behind reports 0 when ref and upstream are the same commit" {
@@ -515,101 +92,18 @@ make_dirty_branch_checkout() {
     [ -z "${output}" ]
 }
 
-# --- find_stale_issue_branch unit tests (#1262) ---------------------------------
-
-@test "find_stale_issue_branch returns 1 when repo directory does not exist" {
-    REPO_WORK_DIR="${TEST_TMP}/nonexistent/repo"
-    run find_stale_issue_branch 439
-    [ "${status}" -eq 1 ]
-}
-
-@test "find_stale_issue_branch returns 1 when no branch matches the issue" {
-    setup_local_git_remote >/dev/null
-    run find_stale_issue_branch 439
-    [ "${status}" -eq 1 ]
-    [ -z "${output}" ]
-}
-
-@test "find_stale_issue_branch finds a <type>/<issue>-<slug> branch ahead of main" {
-    setup_local_git_remote >/dev/null
-    git -C "${REPO_WORK_DIR}" checkout -b chore/439-pin-actions >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit --allow-empty -m "placeholder changelog" >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" push origin chore/439-pin-actions >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" checkout main >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" fetch origin >/dev/null 2>&1
-
-    run find_stale_issue_branch 439
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "chore/439-pin-actions" ]
-}
-
-@test "find_stale_issue_branch does not match a branch whose issue number only shares a prefix (#1262)" {
-    setup_local_git_remote >/dev/null
-    git -C "${REPO_WORK_DIR}" checkout -b chore/4390-unrelated >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit --allow-empty -m "work" >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" push origin chore/4390-unrelated >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" checkout main >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" fetch origin >/dev/null 2>&1
-
-    run find_stale_issue_branch 439
-    [ "${status}" -eq 1 ]
-    [ -z "${output}" ]
-}
-
-@test "find_stale_issue_branch ignores a matching branch with no commits ahead of main" {
-    setup_local_git_remote >/dev/null
-    git -C "${REPO_WORK_DIR}" checkout -b chore/439-noop >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" push origin chore/439-noop >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" checkout main >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" fetch origin >/dev/null 2>&1
-
-    run find_stale_issue_branch 439
-    [ "${status}" -eq 1 ]
-    [ -z "${output}" ]
-}
-
-@test "find_stale_issue_branch matches a bare <type>/<issue> branch with no slug, per the shared issue_branch_regex convention (#1262 review)" {
-    setup_local_git_remote >/dev/null
-    git -C "${REPO_WORK_DIR}" checkout -b chore/439 >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit --allow-empty -m "work" >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" push origin chore/439 >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" checkout main >/dev/null 2>&1
-    git -C "${REPO_WORK_DIR}" fetch origin >/dev/null 2>&1
-
-    run find_stale_issue_branch 439
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "chore/439" ]
-}
-
-# --- issue_branch_regex unit tests (#1262 review) -------------------------------
-
-@test "issue_branch_regex matches <type>/<issue>-<slug> and a bare <type>/<issue>" {
-    local pattern
-    pattern=$(issue_branch_regex 439)
-    [[ "chore/439-pin-actions" =~ ${pattern} ]]
-    [[ "chore/439" =~ ${pattern} ]]
-}
-
-@test "issue_branch_regex does not match a longer issue number sharing a prefix" {
-    local pattern
-    pattern=$(issue_branch_regex 439)
-    [[ ! "chore/4390-unrelated" =~ ${pattern} ]]
-    [[ ! "chore/1439-unrelated" =~ ${pattern} ]]
-}
-
 # --- main() integration: an Issue's work and its stand-off count (#1517) --------
 
 @test "main works an Issue that has no PR of its own, with no repo-wide slot deferral (#1517)" {
     # The one-active-branch-or-PR rule is per user, so there is no check that any open PR in the
-    # repo defers the Issue: only the orchestrator's own PRs (find_open_nonblocked_pr_for_repo,
-    # empty here) and a PR that owns this Issue and another user owns (find_human_taken_over_pr_for_issue,
+    # repo defers the Issue: only the orchestrator's own PRs (run pr-path's pivot,
+    # none here) and a PR that owns this Issue and another user owns (find_human_taken_over_pr_for_issue,
     # none here) stop it being worked. That an unrelated PR is ignored by those two is covered by
     # their own tests above.
     setup_main_mocks
     priorities_feed_stub() {
         printf '[{"id":1310,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() {
         printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
     }
@@ -629,13 +123,12 @@ make_dirty_branch_checkout() {
     priorities_feed_stub() {
         printf '[{"id":317,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() {
         printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
     }
     issue_json_has_blocked_label() { return 1; }
     # shellcheck disable=SC2016  # expanded by the stub: $4 is the answer file
-    tool_stub_answer_run 'printf "%s\0" issue skip "" 0 human-driven "linked PR #318 is assigned to another user - standing off" "" "" > "$4"' \
+    tool_stub_answer_run 'printf "%s\0" issue skip "" 0 human-driven "linked PR #318 is assigned to another user - standing off" "" "" "" "" "" "" false 0 0 1 > "$4"' \
         run issue-path
 
     run main
@@ -645,140 +138,6 @@ make_dirty_branch_checkout() {
     [[ "${output}" != *"active-branch/PR slot occupied"* ]]
 }
 
-# --- main() integration: the work block's CLAUDE.md inputs (#1262, #1326) -------
-
-@test "main threads a resumable stale branch into the generated CLAUDE.md even when the Issue's own fingerprint changed (#1262 review)" {
-    # The fingerprint-unchanged skip-decision only runs when the fingerprint matched the saved
-    # one. A session that changed the Issue (e.g. posted a comment) after pushing a branch and
-    # dying must still surface the existing branch to the freshly-invoked agent via the
-    # work-block recomputation, or it would risk creating a duplicate branch.
-    setup_main_mocks
-    resolve_resumable_issue_branch() { printf 'chore/42-fix\n'; return 0; }
-
-    # Captures the 7th positional argument specifically (not just "$*"): build_issue_claude_md's
-    # signature is (item_id, ai_instructions, repo_path, plan_approved, trusted_logins,
-    # dirty_branch, stale_branch), so this pins that the branch landed in its own dedicated
-    # stale_branch slot, distinct from dirty_branch (arg 6) - a swapped-argument regression at
-    # the call site would go undetected by a substring-anywhere check on the full argument list.
-    local captured_arg7="${TEST_TMP}/build-issue-claude-md-arg7"
-    build_issue_claude_md() { printf '%s\n' "$7" > "${captured_arg7}"; printf 'mock-issue-claude-md\n'; }
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'new-fp\n'; }
-    load_issue_fingerprint()      { printf 'old-fp\n'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Found actionable Issue #42"* ]]
-    [ -f "${captured_arg7}" ]
-    [ "$(cat "${captured_arg7}")" = "chore/42-fix" ]
-}
-
-@test "main threads background_stall=true into the generated CLAUDE.md when the previous session stalled (#1326/#1335)" {
-    setup_main_mocks
-    resolve_resumable_issue_branch() { return 1; }
-
-    local captured_arg8="${TEST_TMP}/build-issue-claude-md-arg8"
-    build_issue_claude_md() { printf '%s\n' "$8" > "${captured_arg8}"; printf 'mock-issue-claude-md\n'; }
-
-    mkdir -p "${SESSION_BASE_DIR}"
-    touch "${SESSION_BASE_DIR}/Issue_42.background-stall"
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'new-fp\n'; }
-    load_issue_fingerprint()      { printf ''; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Found actionable Issue #42"* ]]
-    [ -f "${captured_arg8}" ]
-    [ "$(cat "${captured_arg8}")" = "true" ]
-}
-
-@test "main threads background_stall=false into the generated CLAUDE.md when no marker exists (#1326/#1335)" {
-    setup_main_mocks
-    resolve_resumable_issue_branch() { return 1; }
-
-    local captured_arg8="${TEST_TMP}/build-issue-claude-md-arg8-false"
-    build_issue_claude_md() { printf '%s\n' "$8" > "${captured_arg8}"; printf 'mock-issue-claude-md\n'; }
-
-    priorities_feed_stub() {
-        printf '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() {
-        printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'
-    }
-    issue_json_has_blocked_label() { return 1; }
-    fingerprint_issue_json()      { printf 'new-fp\n'; }
-    load_issue_fingerprint()      { printf ''; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Found actionable Issue #42"* ]]
-    [ -f "${captured_arg8}" ]
-    [ "$(cat "${captured_arg8}")" = "false" ]
-}
-
-@test "main does not skip a board-approved Issue whose own fields are otherwise unchanged (#1204)" {
-    # Reproduces credfeto-nuget-proxy#99: the issue's own GitHub fields (title/body/state/labels/
-    # comments/assignees/milestone) are identical to what was last cached, but the Workflow board
-    # now says Approved. This bug is invisible if fingerprint_issue_json/compute_issue_fingerprint
-    # are mocked away (as setup_main_mocks does by default), since the whole point is what the
-    # REAL functions do with board-approval status - so restore them here.
-    setup_main_mocks
-    # shellcheck source=/dev/null
-    source "${REPO_ROOT}/lib/fingerprints"
-    # compute_issue_fingerprint (called post-invocation) keys _WF_APPROVED_ITEMS off REPO_FULL,
-    # which set_repo_context normally keeps in sync with item_repo per iteration; restore that
-    # instead of the blanket no-op set_repo_context() setup_main_mocks stubs in.
-    set_repo_context() { REPO_FULL="$1"; }
-
-    # Named to avoid colliding with main()'s own "local issue_json" - bash's dynamic scoping
-    # means a stub referencing a same-named test-body variable would see main()'s (still-empty)
-    # local instead of this one once main() declares its locals.
-    local fixture_issue_json='{"title":"T","body":"B","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}'
-    priorities_feed_stub() {
-        printf '%s\n' '[{"id":42,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '%s\n' "${fixture_issue_json}"; }
-    issue_json_has_blocked_label() { return 1; }
-
-    # Fingerprint cached BEFORE the plan was approved on the board (own fields identical).
-    local stale_fp
-    stale_fp=$(fingerprint_issue_json "${fixture_issue_json}" '["credfeto"]' "false")
-    load_issue_fingerprint() { printf '%s\n' "${stale_fp}"; }
-
-    # Board now says Approved.
-    _WF_PROJECT_ID="PVT_test"
-    fetch_board_approved_items() { _WF_APPROVED_ITEMS["org/repo/42"]=1; }
-    # issue_plan_approved_or_later is unrelated to what this test exercises (the exact-match
-    # fetch_board_approved_items path feeding the fingerprint) - stub it directly so it doesn't
-    # fall through to a real, unstubbed gh api graphql call now that oneshot calls it
-    # unconditionally for every Issue (#1321 review).
-    issue_plan_approved_or_later() { printf 'true'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" != *"Issue #42 in org/repo unchanged"* ]]
-    [[ "${output}" == *"Found actionable Issue #42"* ]]
-}
-
 # --- PR stand-off integration (#1131) -----------------------------------------
 
 @test "main skips the whole repository when its Workflow board could not be converted, and still works another repository (#1519)" {
@@ -786,7 +145,6 @@ make_dirty_branch_checkout() {
     priorities_feed_stub() {
         printf '[{"id":164,"itemType":"Issue","repository":"org/broken","priority":1,"status":"Open","isOnHold":false},{"id":165,"itemType":"Issue","repository":"org/broken","priority":2,"status":"Open","isOnHold":false},{"id":200,"itemType":"Issue","repository":"org/fine","priority":3,"status":"Open","isOnHold":false}]\n'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }
     # setup_main_mocks stubs set_repo_context, so the repository is read from main's own loop
@@ -809,15 +167,14 @@ make_dirty_branch_checkout() {
     priorities_feed_stub() {
         printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":200,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }
     # shellcheck disable=SC2016  # expanded by the stub: $4 is the answer file
     tool_stub_answer_run 'mapfile -d "" -t f
         if [ "${f[0]}" = 164 ]; then
-            printf "%s\0" issue skip "" 0 human-driven "linked PR #167 is assigned to another user - standing off" "" "" > "$4"
+            printf "%s\0" issue skip "" 0 human-driven "linked PR #167 is assigned to another user - standing off" "" "" "" "" "" "" false 0 0 1 > "$4"
         else
-            printf "%s\0" issue work 2:stub 0 "" "" "" "" > "$4"
+            printf "%s\0" issue work 2:stub 0 "" "" "" "" OPEN T "[\"credfeto\"]" "" false 0 0 1 > "$4"
         fi' run issue-path
 
     run main
@@ -829,97 +186,6 @@ make_dirty_branch_checkout() {
     [[ "${output}" == *"Found actionable Issue #200 in org/repo"* ]]
 }
 
-@test "main stands off a PR another user owns from the priorities feed without marking the repo active (#1131)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
-    }
-    fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}\n'; }
-    pr_json_has_blocked_label() { return 1; }
-    tool_stub_answer 0 $'assigned\n' discovery pr-standoff
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
-    issue_json_has_blocked_label() { return 0; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
-    # The repo is NOT marked active: issue #10 reaches its own evaluation (blocked path)
-    # instead of being skipped with "repo already has active work".
-    [[ "${output}" != *"repo already has active work"* ]]
-    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
-    [[ "${output}" == *"human-driven: 1"* ]]
-}
-
-@test "main marks the repo active when the owner check fails, so issues stay serialized (#1134)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
-    }
-    fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[]}\n'; }
-    pr_json_has_blocked_label() { return 1; }
-    tool_stub_answer 0 $'authorship-unknown\n' discovery pr-standoff
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to determine who owns PR #5 in org/repo"* ]]
-    # The unknown-status PR must still serialize the repo - issue #10 is skipped as active.
-    [[ "${output}" == *"Skipping Issue #10 in org/repo - repo already has active work"* ]]
-}
-
-@test "main tags a PR another user owns for investigation when its issue is no longer open (#1134)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"CLOSED","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
-    find_human_taken_over_pr_for_issue() { printf '167'; }
-    tag_pr_closed_issue() { printf 'TAGGED pr=%s issue=%s\n' "$1" "$2"; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Issue #164 in org/repo is closed but PR #167, which another user owns, is still open - tagging for investigation"* ]]
-    [[ "${output}" == *"TAGGED pr=167 issue=164"* ]]
-    [[ "${output}" == *"Issue #164 in org/repo is no longer open - skipping"* ]]
-    # One-time check: the marker must exist so later ticks pay no API cost and post no repeat comment.
-    [ -f "${SESSION_BASE_DIR}/Issue_164.closed-takeover-checked" ]
-}
-
-@test "main clears the closed-takeover marker when the issue is observed open again (#1134)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
-    issue_json_has_blocked_label() { return 1; }
-    mkdir -p "${SESSION_BASE_DIR}"
-    touch "${SESSION_BASE_DIR}/Issue_164.closed-takeover-checked"
-
-    run main
-    [ "${status}" -eq 0 ]
-    # Reopened issue re-arms the one-time check for the next closure.
-    [ ! -f "${SESSION_BASE_DIR}/Issue_164.closed-takeover-checked" ]
-}
-
-@test "main does not write the closed-takeover marker when tagging fails completely (#1134)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"CLOSED","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
-    find_human_taken_over_pr_for_issue() { printf '167'; }
-    tag_pr_closed_issue() { return 1; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to tag PR #167"* ]]
-    # Marker unwritten - the tagging retries next tick instead of being lost forever.
-    [ ! -f "${SESSION_BASE_DIR}/Issue_164.closed-takeover-checked" ]
-}
-
 # --- main() assignee standoff (#1142) -----------------------------------------
 
 @test "main stands off an issue assigned only to a human (#1142)" {
@@ -927,7 +193,6 @@ make_dirty_branch_checkout() {
     priorities_feed_stub() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[{"login":"alice"}],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }
     _GH_ME="testuser"
@@ -944,7 +209,6 @@ make_dirty_branch_checkout() {
     priorities_feed_stub() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[{"login":"testuser"}],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }
     _GH_ME="testuser"
@@ -960,7 +224,6 @@ make_dirty_branch_checkout() {
     priorities_feed_stub() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }
     _GH_ME="testuser"
@@ -976,7 +239,6 @@ make_dirty_branch_checkout() {
     priorities_feed_stub() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[{"login":"alice"},{"login":"testuser"}],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }
     _GH_ME="testuser"
@@ -987,34 +249,11 @@ make_dirty_branch_checkout() {
     [[ "${output}" == *"Found actionable Issue #10"* ]]
 }
 
-@test "main stands off a PR assigned only to a human (#1142)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
-    }
-    fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[{"login":"alice"}]}\n'; }
-    pr_json_has_blocked_label() { return 1; }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
-    issue_json_has_blocked_label() { return 0; }
-    _GH_ME="testuser"
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
-    # The repo is NOT marked active: issue #10 reaches its own evaluation (blocked path)
-    [[ "${output}" != *"repo already has active work"* ]]
-    [[ "${output}" == *"Issue #10 in org/repo is blocked - skipping"* ]]
-    [[ "${output}" == *"human-driven: 1"* ]]
-}
-
 @test "main processes a PR assigned to the bot (#1142)" {
     setup_main_mocks
     priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
-    fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[{"login":"testuser"}]}\n'; }
-    pr_json_has_blocked_label() { return 1; }
     _GH_ME="testuser"
 
     run main
@@ -1028,8 +267,6 @@ make_dirty_branch_checkout() {
     priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
-    fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[]}\n'; }
-    pr_json_has_blocked_label() { return 1; }
     _GH_ME="testuser"
 
     run main
@@ -1043,8 +280,6 @@ make_dirty_branch_checkout() {
     priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
-    fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[{"login":"alice"},{"login":"testuser"}]}\n'; }
-    pr_json_has_blocked_label() { return 1; }
     _GH_ME="testuser"
 
     run main
@@ -1063,8 +298,6 @@ main_assigned_pr() {
     priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
-    fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":%s,"headRefName":"%s","headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"isCrossRepository":%s,"assignees":%s}\n' "${PR_LABELS}" "${PR_HEAD}" "${PR_CROSS}" "${PR_ASSIGNEES}"; }
-    pr_json_has_blocked_label() { return 1; }
     _GH_ME="testuser"
     run main
 }
@@ -1079,77 +312,6 @@ main_assigned_pr() {
             [[ "${output}" == *"Found actionable PullRequest #5"* ]]
         done
     done
-}
-
-@test "main stands off a dependency PR assigned to a user who is not trusted (#1977)" {
-    main_assigned_pr "depends/update-foo/1.2.3" '[{"name":"auto-pr"}]' '[{"login":"mallory"}]'
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
-    [[ "${output}" != *"Found actionable"* ]]
-    [[ "${output}" == *"human-driven: 1"* ]]
-}
-
-@test "main stands off a dependency PR assigned to a trusted maintainer and an untrusted user, or to the PR create bot (#1977)" {
-    main_assigned_pr "dependabot/npm_and_yarn/foo-1.2.3" '[]' '[{"login":"credfeto"},{"login":"mallory"}]'
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
-    [[ "${output}" != *"Found actionable"* ]]
-
-    main_assigned_pr "dependabot/npm_and_yarn/foo-1.2.3" '[]' '[{"login":"prpixie"}]' false '["credfeto","prpixie"]'
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
-}
-
-@test "main stands off a dependencies-labelled PR or a fork's depends/ PR assigned to anyone else, a trusted maintainer included (#1977)" {
-    main_assigned_pr "chore/update-pins" '[{"name":"npm dependencies"}]' '[{"login":"mallory"}]'
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
-    [[ "${output}" != *"Found actionable"* ]]
-
-    main_assigned_pr "chore/update-pins" '[{"name":"npm dependencies"}]' '[{"login":"credfeto"}]'
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
-
-    main_assigned_pr "depends/update-foo/1.2.3" '[]' '[{"login":"credfeto"}]' true
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
-}
-
-@test "main still stands off a feature PR assigned only to a trusted maintainer (#1977)" {
-    main_assigned_pr "feat/1977-x" '[]' '[{"login":"credfeto"}]'
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"PR #5 in org/repo is assigned to another user - standing off"* ]]
-}
-
-@test "main marks the repo active when a feed PR's state fetch fails, keeping issues serialized (#1134)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
-    }
-    fetch_pr_json() { return 1; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to fetch state for PR #5 in org/repo"* ]]
-    [[ "${output}" == *"Skipping Issue #10 in org/repo - repo already has active work"* ]]
-}
-
-@test "main does not repeat the closed-issue takeover check once the marker exists (#1134)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":164,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"CLOSED","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
-    find_human_taken_over_pr_for_issue() { printf '167'; }
-    tag_pr_closed_issue() { printf 'TAGGED pr=%s issue=%s\n' "$1" "$2"; }
-    mkdir -p "${SESSION_BASE_DIR}"
-    touch "${SESSION_BASE_DIR}/Issue_164.closed-takeover-checked"
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" != *"TAGGED"* ]]
-    [[ "${output}" == *"Issue #164 in org/repo is no longer open - skipping"* ]]
 }
 
 # --- main startup GPG key check -----------------------------------------------
@@ -1190,7 +352,7 @@ main_assigned_pr() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
     local claude_log="${TEST_TMP}/claude_log"
-    invoke_claude() { printf 'called\n' >> "${claude_log}"; printf '12345678-1234-1234-1234-123456789abc\n'; }
+    tool_stub_session_log "${claude_log}" 'called\n'
 
     run main
     [ "${status}" -eq 0 ]
@@ -1218,7 +380,6 @@ main_assigned_pr() {
     priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 0; }
 
@@ -1239,7 +400,7 @@ main_assigned_pr() {
     local discord_log="${TEST_TMP}/discord_log"
     notify_discord_self_update_stale() { printf 'notified\n' >> "${discord_log}"; }
     local claude_log="${TEST_TMP}/claude_log"
-    invoke_claude() { printf 'called\n' >> "${claude_log}"; printf '12345678-1234-1234-1234-123456789abc\n'; }
+    tool_stub_session_log "${claude_log}" 'called\n'
 
     run main
     [ "${status}" -eq 1 ]
@@ -1261,7 +422,6 @@ main_assigned_pr() {
     }
     local discord_log="${TEST_TMP}/discord_log"
     notify_discord_self_update_stale() { printf 'notified\n' >> "${discord_log}"; }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 0; }
 
@@ -1278,7 +438,6 @@ main_assigned_pr() {
     priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 0; }
 
@@ -1294,7 +453,6 @@ main_assigned_pr() {
     priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 0; }
 
@@ -1309,7 +467,6 @@ _main_proceeds_mocks() {
     priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 0; }
 }
@@ -1364,65 +521,6 @@ _main_proceeds_mocks() {
     [[ "${output}" != *"pinned to the installed tool's commit"* ]]
 }
 
-# --- force_push_keeps_remote_commits / try_nonagentic_rebase (#2142) --------------------------------------------------
-
-# A checkout with feat/1-x pushed and tracking origin, and someone else's later commit pushed to it from another clone,
-# so the checkout's copy of the branch is stale. Prints the remote's new head.
-_setup_stale_pr_branch() {
-    local remote_dir="$1" other="${TEST_TMP}/other-clone"
-    git -C "${REPO_WORK_DIR}" checkout -q -b feat/1-x
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q --allow-empty -m mine
-    git -C "${REPO_WORK_DIR}" push -q -u origin feat/1-x
-    git -C "${REPO_WORK_DIR}" checkout -q main
-    git clone -q "${remote_dir}" "${other}"
-    git -C "${other}" config core.hooksPath /dev/null
-    git -C "${other}" checkout -q feat/1-x
-    git -C "${other}" -c commit.gpgsign=false -c user.email=t@example.com -c user.name=Test \
-        commit -q --allow-empty -m theirs
-    git -C "${other}" push -q origin feat/1-x
-    git -C "${remote_dir}" rev-parse refs/heads/feat/1-x
-}
-
-@test "try_nonagentic_rebase won't force-push a stale local branch over commits pushed to it since, and leaves origin as it was (#2142)" {
-    local remote_dir theirs
-    remote_dir=$(setup_ensure_repo_current_remote)
-    theirs=$(_setup_stale_pr_branch "${remote_dir}")
-    advance_remote_main "${remote_dir}" 1
-    git -C "${REPO_WORK_DIR}" fetch -q origin
-
-    run try_nonagentic_rebase feat/1-x
-    [ "${status}" -eq 1 ]
-    [[ "${output}" == *"Not force-pushing 'feat/1-x'"*"would throw them away"* ]]
-    [ "$(git -C "${remote_dir}" rev-parse refs/heads/feat/1-x)" = "${theirs}" ]
-    [ "$(git -C "${REPO_WORK_DIR}" branch --show-current)" = main ]
-}
-
-@test "try_nonagentic_rebase force-pushes the rebased branch when origin's head is already part of it (#2142)" {
-    local remote_dir
-    remote_dir=$(setup_ensure_repo_current_remote)
-    git -C "${REPO_WORK_DIR}" checkout -q -b feat/1-x
-    git -C "${REPO_WORK_DIR}" -c commit.gpgsign=false commit -q --allow-empty -m mine
-    git -C "${REPO_WORK_DIR}" push -q -u origin feat/1-x
-    git -C "${REPO_WORK_DIR}" checkout -q main
-    advance_remote_main "${remote_dir}" 1
-    git -C "${REPO_WORK_DIR}" fetch -q origin
-
-    run try_nonagentic_rebase feat/1-x
-    [ "${status}" -eq 0 ]
-    git -C "${remote_dir}" merge-base --is-ancestor refs/heads/main refs/heads/feat/1-x
-}
-
-@test "force_push_keeps_remote_commits passes a branch origin doesn't have and refuses when origin can't be read (#2142)" {
-    setup_ensure_repo_current_remote > /dev/null
-    git -C "${REPO_WORK_DIR}" checkout -q -b feat/2-new
-    run force_push_keeps_remote_commits feat/2-new
-    [ "${status}" -eq 0 ]
-    git -C "${REPO_WORK_DIR}" config remote.origin.url "${TEST_TMP}/no-such-remote.git"
-    run force_push_keeps_remote_commits feat/2-new
-    [ "${status}" -eq 1 ]
-    [[ "${output}" == *"Could not read 'feat/2-new' on origin"* ]]
-}
-
 # --- main() fails closed on reads it cannot make (#252, slice 72 of ~95) ----------------------------------------------
 
 @test "main skips an item whose gate cannot be decided, counting an error (#252)" {
@@ -1431,7 +529,6 @@ _setup_stale_pr_branch() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
     }
     item_gate() { _ITEM_GATE=""; }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }
 
@@ -1442,133 +539,33 @@ _setup_stale_pr_branch() {
     [[ "${output}" == *"errors: 1"* ]]
 }
 
-@test "main skips an issue whose state cannot be read rather than treat it as closed (#252)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
-    issue_json_has_blocked_label() { return 1; }
-    issue_field() { return 1; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to read the state of Issue #10 in org/repo - skipping this item for now"* ]]
-    [[ "${output}" != *"Found actionable"* ]]
-    [[ "${output}" != *"closed"* ]]
-    [[ "${output}" == *"errors: 1"* ]]
-}
-
-@test "main skips an issue whose assignees cannot be read (#252)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
-    issue_json_has_blocked_label() { return 1; }
-    tool_stub_answer 3 "" discovery issue-standoff
-    _GH_ME="testuser"
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to read the assignees of Issue #10 in org/repo - skipping this item for now"* ]]
-    [[ "${output}" != *"Found actionable"* ]]
-    [[ "${output}" == *"errors: 1"* ]]
-}
-
-@test "main skips an issue when the current GitHub user cannot be determined, without asking the tool about its assignees (#252)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
-    issue_json_has_blocked_label() { return 1; }
-    resolve_gh_me() { return 1; }
-    _GH_ME=""
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to determine current GitHub user for Issue #10 in org/repo - skipping this item for now"* ]]
-    [[ "${output}" != *"Found actionable"* ]]
-    [[ "${output}" == *"errors: 1"* ]]
-    [ "$(tool_stub_call_count discovery issue-standoff)" -eq 0 ]
-}
-
-@test "main skips a PR whose stand-off the tool cannot decide, and the rest of its repository (#252)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
-    }
-    fetch_pr_json()             { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[]}\n'; }
-    pr_json_has_blocked_label() { return 1; }
-    tool_stub_answer 3 "" discovery pr-standoff
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
-    issue_json_has_blocked_label() { return 1; }
-    _GH_ME="testuser"
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"discovery pr-standoff failed (exit 3) - cannot tell who is developing the pull request"* ]]
-    [[ "${output}" == *"Failed to determine who owns PR #5 in org/repo - skipping this item for now"* ]]
-    [[ "${output}" != *"Found actionable"* ]]
-    [[ "${output}" == *"errors: 1"* ]]
-}
-
-@test "main skips an Issue whose fields the tool cannot read, never taking it for a closed one (#252)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]\n'
-    }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
-    tool_stub_answer 3 "" discovery issue-fields
-
-    run main
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to read the fields of Issue #10 in org/repo - skipping this item for now"* ]]
-    [[ "${output}" != *"Found actionable"* ]]
-    [[ "${output}" != *"no longer open"* ]]
-    [[ "${output}" == *"errors: 1"* ]]
-}
-
-@test "main skips an Issue's open PR whose fields the tool cannot read, and the rest of its repository, without tagging anything (#252)" {
+@test "main skips an Issue, and the rest of its repository, when run pr-path gives no usable answer for its pivot (#252)" {
     setup_main_mocks
     priorities_feed_stub() {
         printf '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":11,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
     }
-    find_open_nonblocked_pr_for_repo() { printf '5'; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
-    fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[]}\n'; }
-    tag_pr_closed_issue() { printf 'TAGGED %s\n' "$*"; }
-    tool_stub_answer 3 "" discovery pr-fields
-    tool_stub_answer 3 "" discovery pr-fields-for
+    tool_stub_answer 3 "" run pr-path
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to read the fields of PR #5 in org/repo - skipping this item for now"* ]]
-    [[ "${output}" != *"TAGGED"* ]]
+    [[ "${output}" == *"run pr-path gave no usable answer for Issue #10 in org/repo (exit 3) - skipping this item for now"* ]]
     [[ "${output}" != *"Found actionable"* ]]
-    [[ "${output}" != *"Issue #11"*"switching to PR workflow"* ]]
+    [[ "${output}" == *"Skipping Issue #11 in org/repo - repo already has active work"* ]]
+    [[ "${output}" == *"errors: 1"* ]]
 }
 
-@test "main skips a PR whose fields the tool cannot read, and the rest of its repository (#252)" {
+@test "main skips a PR, and the rest of its repository, when run pr-path gives no usable answer (#252)" {
     setup_main_mocks
     priorities_feed_stub() {
         printf '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":10,"itemType":"Issue","repository":"org/repo","priority":2,"status":"Open","isOnHold":false}]\n'
     }
-    fetch_pr_json() { printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc","comments":[],"reviews":[],"statusCheckRollup":[],"assignees":[]}\n'; }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
-    fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
-    tool_stub_answer 3 "" discovery pr-fields
-    tool_stub_answer 3 "" discovery pr-fields-for
+    # An answer cut short: the verdict fields only
+    tool_stub_pr_path_answer pr-path work "" PullRequest 5 "" 0 "" ""
 
     run main
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"Failed to read the fields of PR #5 in org/repo - skipping this item for now"* ]]
+    [[ "${output}" == *"run pr-path gave no usable answer for PR #5 in org/repo (exit 0) - skipping this item for now"* ]]
+    [[ "${output}" == *"Skipping Issue #10 in org/repo - repo already has active work"* ]]
     [[ "${output}" != *"Found actionable"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }

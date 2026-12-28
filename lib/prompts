@@ -44,22 +44,6 @@ _prompt_with_orchestrator_cmd() {
     return 1
 }
 
-# Prints the prompt's length in characters, as ${#prompt} counts it in the locale this shell runs in, and returns 0
-# when it is longer than MAX_PROMPT_CHARS (the invoke_claude guard, lib/podman), 1 when it is not. The tool counts it;
-# when the tool fails, it warns, prints nothing and returns 2, and invoke_claude starts no session.
-prompt_exceeds_max_chars() {
-    local prompt="$1" length status
-    length=$(printf '%s' "${prompt}" | "${ORCHESTRATOR_CMD}" prompt check-length --max "${MAX_PROMPT_CHARS}")
-    status=$?
-    if [ -n "${length}" ] && { [ "${status}" -eq 0 ] || [ "${status}" -eq 3 ]; }; then
-        printf '%s\n' "${length}"
-        [ "${status}" -eq 3 ]
-        return
-    fi
-    warn "${ORCHESTRATOR_CMD} prompt check-length failed (exit ${status}); the prompt's length is not known"
-    return 2
-}
-
 # Outputs the pre-commit results section for a session (#1785), from the pre-check oneshot ran
 # before it (prepare_precheck_section, lib/podman). kind "pr" reports on the PR's head; kind
 # "main" reports the default branch's baseline to an Issue session about to branch from it.
@@ -72,49 +56,4 @@ build_precheck_section() {
         "precheck-summary-lines=${PRECHECK_SUMMARY_LINES}" "precheck-timeout-minutes=${PRECHECK_TIMEOUT_MINUTES}" \
         "kind=${kind}" "sha=${sha}" "status=${status}" "summary=${summary}" "error=${error}" \
         "container-log=${container_log}"
-}
-
-# The issue session's CLAUDE.md. plan_approved is "true" once the plan has passed the human gate; trusted_logins is the
-# JSON array of get_trusted_logins; dirty_branch and stale_branch name a branch left by an earlier session;
-# precheck_section is build_precheck_section's main baseline, or empty.
-build_issue_claude_md() {
-    local item_id="$1" ai_instructions="$2" repo_path="${3:-${REPO_WORK_DIR}}" plan_approved="${4:-false}" trusted_logins="${5:-}" dirty_branch="${6:-}" stale_branch="${7:-}" background_stall="${8:-false}" precheck_section="${9:-}"
-    _prompt_with_orchestrator_cmd issue-claude-md \
-        "item=${item_id}" "ai-instructions=${ai_instructions}" "repo-path=${repo_path}" \
-        "plan-approved=${plan_approved}" "trusted-logins=${trusted_logins}" "dirty-branch=${dirty_branch}" \
-        "stale-branch=${stale_branch}" "background-stall=${background_stall}" "precheck-section=${precheck_section}"
-}
-
-# The pull request session's CLAUDE.md, with the review settings of lib/globals. dependency_branch defaults to
-# is_dependency_pr.
-build_pr_claude_md() {
-    local item_id="$1" ai_instructions="$2" merge_state="${3:-UNKNOWN}" branch_name="${4:-}" repo_path="${5:-${REPO_WORK_DIR}}" dirty_branch="${6:-}" is_dependency_pr="${7:-false}" trusted_logins="${8:-}" background_stall="${9:-false}" unaddressed_comments="${10:-}" next_phase="${11:-}" precheck_section="${12:-}" dependency_branch="${13:-${7:-false}}"
-    _prompt_with_orchestrator_cmd pr-claude-md \
-        "round-marker-simplify=${ROUND_MARKER_SIMPLIFY}" "round-marker-code-review=${ROUND_MARKER_CODE_REVIEW}" \
-        "round-marker-security-review=${ROUND_MARKER_SECURITY_REVIEW}" "round-marker-coverage=${ROUND_MARKER_COVERAGE}" \
-        "review-result-clean-marker=${REVIEW_RESULT_CLEAN_MARKER}" \
-        "review-result-findings-marker=${REVIEW_RESULT_FINDINGS_MARKER}" \
-        "max-simplify-iterations=${MAX_SIMPLIFY_ITERATIONS}" "simplify-thrash-limit=${SIMPLIFY_THRASH_LIMIT}" \
-        "max-code-review-iterations=${MAX_CODE_REVIEW_ITERATIONS}" \
-        "max-security-review-iterations=${MAX_SECURITY_REVIEW_ITERATIONS}" \
-        "max-coverage-iterations=${MAX_COVERAGE_ITERATIONS}" \
-        "min-review-convergence-rounds=${MIN_REVIEW_CONVERGENCE_ROUNDS}" \
-        "item=${item_id}" "ai-instructions=${ai_instructions}" "merge-state=${merge_state}" "branch=${branch_name}" \
-        "repo-path=${repo_path}" "dirty-branch=${dirty_branch}" "dependency-pr=${is_dependency_pr}" \
-        "trusted-logins=${trusted_logins}" "background-stall=${background_stall}" \
-        "unaddressed-comments=${unaddressed_comments}" "next-phase=${next_phase}" \
-        "precheck-section=${precheck_section}" "dependency-branch=${dependency_branch}"
-}
-
-# The short launch prompts (#1254): the agent reads its instructions from the CLAUDE.md, so these only name the item.
-build_issue_prompt() {
-    local item_id="$1" repo_path="${3:-${REPO_WORK_DIR}}"
-    _prompt_with_orchestrator_cmd issue-launch \
-        "repo-full=${REPO_FULL}" "item=${item_id}" "repo-path=${repo_path}"
-}
-
-build_pr_prompt() {
-    local item_id="$1" repo_path="${5:-${REPO_WORK_DIR}}"
-    _prompt_with_orchestrator_cmd pr-launch \
-        "repo-full=${REPO_FULL}" "item=${item_id}" "repo-path=${repo_path}"
 }
