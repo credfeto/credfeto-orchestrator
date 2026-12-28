@@ -34,7 +34,7 @@ public static class RequiredTools
 
     // In check_required_tools' order: it stopped at the first one missing, then checked the two digest tools
     public static IReadOnlyList<string> Names { get; } =
-    ["curl", "jq", "podman", "gh", "git", "awk", "grep", "flock", "timeout"];
+    ["curl", "jq", "podman", "git", "awk", "grep", "flock", "timeout"];
 
     private static readonly IReadOnlyList<string> DigestNames = ["sha256sum", "shasum"];
 

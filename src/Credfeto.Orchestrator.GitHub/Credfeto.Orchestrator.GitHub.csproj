@@ -37,6 +37,9 @@
     <WarningsAsErrors />
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Credfeto.Orchestrator.Jq/Credfeto.Orchestrator.Jq.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="ModelContextProtocol.Core" Version="2.3.0" IncludeAssets="compile;runtime" />
   </ItemGroup>
   <ItemGroup>

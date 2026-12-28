@@ -20,7 +20,7 @@ namespace Credfeto.Orchestrator.Run;
 // still-blocked (the live labels did not confirm it un-blocked), unknown (the marker could not be read, or removed),
 // died (save-invocations failed: bash dies, and nothing after it ran), unblocked (the step and the re-arm done), or
 // refused (nothing run) when the run cannot run it exactly as bash would: a PATH or HOME that is not UTF-8, a command
-// bash would not find (the tool, grep; a missing gh is as bash had it, a failed read), another working directory,
+// bash would not find (the tool, grep), another working directory,
 // standard files, umask or cgroup, or an environment holding a variable one of the step's bash functions declares
 // local, which bash's commands would get with the function's value. state marker's options all came with it, so none
 // can be left out for an older tool (orchestrator_cmd_listed_options): the commands are always run in full.
@@ -163,9 +163,7 @@ public sealed class PullRequestBlocked
         );
         byte[]? grep = this._tools.Find(directories: directories, name: "grep");
 
-        return command is null || grep is null
-            ? null
-            : new(Command: command, GitHub: this._tools.Find(directories: directories, name: "gh"), Grep: grep);
+        return command is null || grep is null ? null : new(Command: command, Grep: grep);
     }
 
     private string Run(PullRequestBlockedRequest request, Plan plan)
@@ -205,12 +203,13 @@ public sealed class PullRequestBlocked
             : StillBlocked;
     }
 
-    // item_confirmed_not_blocked_live: gh's live labels into grep -q '^false$'
+    // item_confirmed_not_blocked_live: the live labels (the tool's github-api since #2348) into grep -q '^false$'
     private bool ConfirmedUnblocked(PullRequestBlockedRequest request, Plan plan)
     {
         IReadOnlyList<ReadOnlyMemory<byte>> labels =
         [
-            "gh"u8.ToArray(),
+            request.Command,
+            "github-api"u8.ToArray(),
             this._noun,
             "view"u8.ToArray(),
             request.Number,
@@ -222,10 +221,10 @@ public sealed class PullRequestBlocked
             Encoding.ASCII.GetBytes(LABELS_FILTER),
         ];
 
-        ReadOnlyMemory<byte>? gitHub = Optional(plan.GitHub);
-        IReadOnlyList<ReadOnlyMemory<byte>> gitHubEnvironment = plan.GitHub is null
-            ? request.Environment
-            : ShellCommands.Environment(exported: request.Environment, commandPath: plan.GitHub);
+        IReadOnlyList<ReadOnlyMemory<byte>> gitHubEnvironment = ShellCommands.Environment(
+            exported: request.Environment,
+            commandPath: plan.Command
+        );
         IReadOnlyList<ReadOnlyMemory<byte>> grepArguments =
         [
             "grep"u8.ToArray(),
@@ -237,7 +236,7 @@ public sealed class PullRequestBlocked
             commandPath: plan.Grep
         );
         int status = this._tools.Pipeline(
-            left: gitHub,
+            left: plan.Command,
             leftArguments: labels,
             leftEnvironment: gitHubEnvironment,
             right: plan.Grep,
@@ -364,13 +363,6 @@ public sealed class PullRequestBlocked
         return Locals.Contains(value: name, comparer: StringComparer.Ordinal);
     }
 
-    // null for a command not found: both arms are typed ReadOnlyMemory<byte>, so the null cannot convert through
-    // byte[] to an empty path
-    private static ReadOnlyMemory<byte>? Optional(byte[]? path)
-    {
-        return path is null ? default(ReadOnlyMemory<byte>?) : new ReadOnlyMemory<byte>(path);
-    }
-
     private static byte[] Answer(string verdict)
     {
         string answer = "blocked\0" + verdict + "\0";
@@ -378,6 +370,6 @@ public sealed class PullRequestBlocked
         return Encoding.ASCII.GetBytes(answer);
     }
 
-    [DebuggerDisplay("GitHub={GitHub}")]
-    private sealed record Plan(byte[] Command, byte[]? GitHub, byte[] Grep);
+    [DebuggerDisplay("Command={Command}")]
+    private sealed record Plan(byte[] Command, byte[] Grep);
 }

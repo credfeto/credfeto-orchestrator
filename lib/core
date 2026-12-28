@@ -44,7 +44,7 @@ is_ai_agent() {
     [ "${CLAUDECODE}" = "1" ]
 }
 
-# Checks the tools oneshot needs are on the PATH: curl jq podman gh git awk grep flock timeout, and sha256sum or
+# Checks the tools oneshot needs are on the PATH: curl jq podman git awk grep flock timeout, and sha256sum or
 # shasum. The .NET tool looks (#252, `config required-tools`, since slice 98 of ~109), as `command -v` looked: given
 # PATH and HOME as this shell has them (each left out when unset), it prints nothing when it found them all, or
 # "missing <name>" for the first it did not find. The tool is required: main runs this after the self-install and the
@@ -58,7 +58,7 @@ check_required_tools() {
         || die "Could not check the required tools: ${ORCHESTRATOR_CMD} config required-tools gave no answer"
     case "${answer}" in
         "") return 0 ;;
-        "missing curl" | "missing jq" | "missing podman" | "missing gh" | "missing git" | "missing awk" \
+        "missing curl" | "missing jq" | "missing podman" | "missing git" | "missing awk" \
             | "missing grep" | "missing flock" | "missing timeout" | "missing sha256sum or shasum")
             die "Required tool not found: ${answer#missing }"
             ;;

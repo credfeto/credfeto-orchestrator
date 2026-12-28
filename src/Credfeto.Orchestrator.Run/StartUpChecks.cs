@@ -29,19 +29,9 @@ public sealed class StartUpChecks
 
     private static readonly byte[][] MissingTools =
     [
-        .. new[]
-        {
-            "curl",
-            "jq",
-            "podman",
-            "gh",
-            "git",
-            "awk",
-            "grep",
-            "flock",
-            "timeout",
-            "sha256sum or shasum",
-        }.Select(static tool => Encoding.ASCII.GetBytes("missing " + tool)),
+        .. new[] { "curl", "jq", "podman", "git", "awk", "grep", "flock", "timeout", "sha256sum or shasum" }.Select(
+            static tool => Encoding.ASCII.GetBytes("missing " + tool)
+        ),
     ];
 
     // _apply_env_config_line's allow-lists

@@ -296,7 +296,6 @@ internal sealed class FakePullRequestRestTools : IPullRequestRestTools
                     "cat",
                     "curl",
                     "date",
-                    "gh",
                     "git",
                     "grep",
                     "jq",

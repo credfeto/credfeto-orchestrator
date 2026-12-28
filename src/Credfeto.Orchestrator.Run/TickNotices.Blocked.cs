@@ -35,10 +35,8 @@ public sealed partial class TickNotices
             return;
         }
 
-        TickToolOutput view = await this._tools.CommandAsync(
-            program: "gh",
-            arguments:
-            [
+        TickToolOutput view = await this._tools.ToolAsync(
+            call: TickGitHub.Call([
                 TickBlocked.Noun(itemType),
                 "view",
                 itemId,
@@ -46,7 +44,7 @@ public sealed partial class TickNotices
                 repository.RepoFull,
                 "--json",
                 "title,labels,comments",
-            ],
+            ]),
             cancellationToken: cancellationToken
         );
         string json = view.Output;

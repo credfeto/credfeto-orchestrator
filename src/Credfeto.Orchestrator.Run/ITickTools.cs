@@ -40,7 +40,7 @@ public interface ITickTools
         CancellationToken cancellationToken
     );
 
-    // A command found in PATH (gh, git) run with stdin /dev/null and stderr thrown away: its stdout and exit status
+    // A command found in PATH (git, curl) run with stdin /dev/null and stderr thrown away: its stdout and exit status
     ValueTask<TickToolOutput> CommandAsync(
         string program,
         IReadOnlyList<string> arguments,

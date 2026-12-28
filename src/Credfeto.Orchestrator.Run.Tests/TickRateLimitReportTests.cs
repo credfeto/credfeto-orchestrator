@@ -20,7 +20,7 @@ public sealed class TickRateLimitReportTests : TestBase
         await this.DieAsync(tools);
 
         string created = Assert.Single(tools.Calls, call =>
-            call.StartsWith(value: "gh issue create", comparisonType: StringComparison.Ordinal)
+            call.StartsWith(value: "mcp tool github-api issue create", comparisonType: StringComparison.Ordinal)
         );
         Assert.Contains(expectedSubstring: MESSAGE, actualString: created, comparisonType: StringComparison.Ordinal);
         Assert.Contains(
@@ -39,8 +39,12 @@ public sealed class TickRateLimitReportTests : TestBase
 
         await this.DieAsync(tools);
 
-        Assert.Contains(tools.Calls, call => call.StartsWith("gh issue comment 42", StringComparison.Ordinal));
-        Assert.DoesNotContain(tools.Calls, call => call.StartsWith("gh issue create", StringComparison.Ordinal));
+        Assert.Contains(tools.Calls, call =>
+            call.StartsWith("mcp tool github-api issue comment 42", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(tools.Calls, call =>
+            call.StartsWith("mcp tool github-api issue create", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -52,7 +56,9 @@ public sealed class TickRateLimitReportTests : TestBase
 
         await this.DieAsync(tools);
 
-        Assert.DoesNotContain(tools.Calls, call => call.StartsWith("gh issue comment", StringComparison.Ordinal));
+        Assert.DoesNotContain(tools.Calls, call =>
+            call.StartsWith("mcp tool github-api issue comment", StringComparison.Ordinal)
+        );
         Assert.Contains(
             collection: tools.Lines,
             expected: "info Rate-limit message already reported in issue #42",
@@ -64,11 +70,13 @@ public sealed class TickRateLimitReportTests : TestBase
     public async Task ATrackerThatCannotBeLookedUpIsLeftAloneAsync()
     {
         FakeTickTools tools = new();
-        tools.Answer(prefix: "gh issue list", status: 1);
+        tools.Answer(prefix: "mcp tool github-api issue list", status: 1);
 
         await this.DieAsync(tools);
 
-        Assert.DoesNotContain(tools.Calls, call => call.StartsWith("gh issue c", StringComparison.Ordinal));
+        Assert.DoesNotContain(tools.Calls, call =>
+            call.StartsWith("mcp tool github-api issue c", StringComparison.Ordinal)
+        );
         Assert.Contains(
             expected: "warn Failed to look up the unparseable rate-limit tracking issue; "
                 + "not reporting this message now",
@@ -84,7 +92,9 @@ public sealed class TickRateLimitReportTests : TestBase
 
         await this.DieAsync(tools: tools, unparseable: "0");
 
-        Assert.DoesNotContain(tools.Calls, call => call.StartsWith("gh issue", StringComparison.Ordinal));
+        Assert.DoesNotContain(tools.Calls, call =>
+            call.StartsWith("mcp tool github-api issue", StringComparison.Ordinal)
+        );
     }
 
     [Fact]

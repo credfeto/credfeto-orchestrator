@@ -105,7 +105,6 @@ public sealed class PullRequestRead
         return new(
             Attempts: attempts,
             Delay: delay,
-            GitHub: this._tools.Find(directories: directories, name: "gh"),
             Sleep: sleep,
             MakeTemporary: makeTemporary,
             Remove: remove,
@@ -152,39 +151,37 @@ public sealed class PullRequestRead
         return answer;
     }
 
-    // fetch_pr_json inside main's $(...): gh pr view up to the attempts, a sleep between two when the delay is above 0;
-    // what the function printed (each sleep's output, then gh's $(...) of the attempt that worked) as main's $(...)
-    // keeps it, and whether an attempt worked
+    // fetch_pr_json inside main's $(...): gh pr view (the tool's github-api since #2348) up to the attempts, a sleep
+    // between two when the delay is above 0; what the function printed (each sleep's output, then the read's $(...) of
+    // the attempt that worked) as main's $(...) keeps it, and whether an attempt worked
     private (bool Fetched, byte[] Json) Fetch(PullRequestReadRequest request, Plan plan)
     {
         List<byte> printed = [];
 
         for (int attempt = 1; attempt <= plan.Attempts; ++attempt)
         {
-            if (plan.GitHub is not null)
+            ChildOutput output = this._tools.Capture(
+                path: plan.Command,
+                arguments:
+                [
+                    request.Command,
+                    "github-api"u8.ToArray(),
+                    "pr"u8.ToArray(),
+                    "view"u8.ToArray(),
+                    request.Number,
+                    "--repo"u8.ToArray(),
+                    request.Repository,
+                    "--json"u8.ToArray(),
+                    Encoding.ASCII.GetBytes(JSON_FIELDS),
+                ],
+                environment: Environment(request.Environment, commandPath: plan.Command)
+            );
+
+            if (output.Status == 0)
             {
-                ChildOutput output = this._tools.Capture(
-                    path: plan.GitHub,
-                    arguments:
-                    [
-                        "gh"u8.ToArray(),
-                        "pr"u8.ToArray(),
-                        "view"u8.ToArray(),
-                        request.Number,
-                        "--repo"u8.ToArray(),
-                        request.Repository,
-                        "--json"u8.ToArray(),
-                        Encoding.ASCII.GetBytes(JSON_FIELDS),
-                    ],
-                    environment: Environment(request.Environment, commandPath: plan.GitHub)
-                );
+                printed.AddRange(CommandSubstitution.Text(output.Output.Span));
 
-                if (output.Status == 0)
-                {
-                    printed.AddRange(CommandSubstitution.Text(output.Output.Span));
-
-                    return (true, CommandSubstitution.Text(printed.ToArray()));
-                }
+                return (true, CommandSubstitution.Text(printed.ToArray()));
             }
 
             if (attempt < plan.Attempts && plan.Delay > 0)
@@ -350,7 +347,6 @@ public sealed class PullRequestRead
     private sealed record Plan(
         int Attempts,
         int Delay,
-        byte[]? GitHub,
         byte[] Sleep,
         byte[] MakeTemporary,
         byte[] Remove,

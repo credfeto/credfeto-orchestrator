@@ -19,10 +19,14 @@ public sealed partial class SessionTools : ISessionTools
     private static readonly byte[] Shell = Encoding.UTF8.GetBytes("/bin/sh");
 
     private readonly string _answer;
+    private readonly string _command;
+    private readonly string _mcpEndpoint;
 
-    public SessionTools(string answer)
+    public SessionTools(string answer, string command, string mcpEndpoint)
     {
         this._answer = answer;
+        this._command = command;
+        this._mcpEndpoint = mcpEndpoint;
     }
 
     public void Info(string message)
@@ -169,8 +173,12 @@ public sealed partial class SessionTools : ISessionTools
             : ShellIo.Piped(bytes: Bytes(input), output: ShellOutput.Capture, errors: ShellErrors.Null);
         SessionOutput output = Run(
             path: Shell,
-            arguments: ["sh", "-c", script, "sh", errors ?? "/dev/null", "gh", .. arguments],
-            environment: ProcessEnvironment.ReadOwn(),
+            arguments: ["sh", "-c", script, "sh", errors ?? "/dev/null", this._command, "github-api", .. arguments],
+            environment: ChildEnvironment.WithTemporaryAssignment(
+                environment: ProcessEnvironment.ReadOwn(),
+                name: MCP_URL_VARIABLE,
+                value: Bytes(this._mcpEndpoint)
+            ),
             io: io
         );
 

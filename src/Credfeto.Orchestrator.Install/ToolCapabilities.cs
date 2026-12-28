@@ -6,6 +6,7 @@ using Credfeto.Orchestrator.Commands;
 using Credfeto.Orchestrator.Config;
 using Credfeto.Orchestrator.Discord;
 using Credfeto.Orchestrator.Git;
+using Credfeto.Orchestrator.GitHub.Api;
 using Credfeto.Orchestrator.Podman;
 using Credfeto.Orchestrator.Predicates;
 using Credfeto.Orchestrator.Run;
@@ -49,6 +50,7 @@ public static class ToolCapabilities
             .. Prefixed(verb: GitCommandParser.Verb, names: GitCommandParser.Names),
             .. Prefixed(verb: GitWriteCommandParser.Verb, names: GitWriteCommandParser.Names),
             .. Prefixed(verb: GitHubCommandParser.Verb, names: GitHubCommandParser.Names),
+            .. Prefixed(verb: GitHubApiCommandParser.Verb, names: GitHubApiCommandParser.Names),
             .. Prefixed(verb: PodmanCommandParser.Verb, names: PodmanCommandParser.Names),
             .. Prefixed(verb: PodmanCommandParser.Verb, names: PodmanTextCommandParser.Names),
             .. Prefixed(verb: PodmanWriteCommandParser.Verb, names: PodmanWriteCommandParser.Names),

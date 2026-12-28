@@ -16,7 +16,6 @@ public sealed class RequiredToolsTests : TestBase, IDisposable
         "curl",
         "jq",
         "podman",
-        "gh",
         "git",
         "awk",
         "grep",
@@ -49,7 +48,7 @@ public sealed class RequiredToolsTests : TestBase, IDisposable
     [Fact]
     public async Task TheFirstMissingToolInBashOrderIsReportedAsync()
     {
-        string bin = await this.BinAsync("bin", ["curl", "jq", "gh", "awk"]);
+        string bin = await this.BinAsync("bin", ["curl", "jq", "git", "awk"]);
 
         Assert.Equal(expected: "podman", actual: RequiredTools.FirstMissing(path: bin, home: null, refusal: out _));
     }
@@ -85,13 +84,13 @@ public sealed class RequiredToolsTests : TestBase, IDisposable
         string bin = await this.BinAsync("bin", AllTools);
         File.Delete(Path.Combine(bin, "jq"));
         Directory.CreateDirectory(Path.Combine(bin, "jq"));
-        File.Delete(Path.Combine(bin, "gh"));
-        File.CreateSymbolicLink(path: Path.Combine(bin, "gh"), pathToTarget: "nowhere");
+        File.Delete(Path.Combine(bin, "git"));
+        File.CreateSymbolicLink(path: Path.Combine(bin, "git"), pathToTarget: "nowhere");
 
         Assert.Equal(expected: "jq", actual: RequiredTools.FirstMissing(path: bin, home: null, refusal: out _));
         Directory.Delete(Path.Combine(bin, "jq"));
         File.CreateSymbolicLink(path: Path.Combine(bin, "jq"), pathToTarget: Path.Combine(bin, "curl"));
-        Assert.Equal(expected: "gh", actual: RequiredTools.FirstMissing(path: bin, home: null, refusal: out _));
+        Assert.Equal(expected: "git", actual: RequiredTools.FirstMissing(path: bin, home: null, refusal: out _));
     }
 
     [Fact]

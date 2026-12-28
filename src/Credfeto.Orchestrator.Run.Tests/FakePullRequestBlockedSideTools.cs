@@ -6,14 +6,13 @@ using System.Text;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // Answers PullRequestBlockedSide's commands from tables and records each call, and each line, in turn as
-// "<how> <path> <arguments>" (how: input, quiet, read, run, heredoc, gh-quiet for "2>/dev/null", gh-discard for
+// "<how> <path> <arguments>" (how: input, quiet, read, run, heredoc, github-quiet for "2>/dev/null", github-discard for
 // ">/dev/null 2>&1"), "test-f <path>", "info <message>" or "warn <message>", the arguments space-separated; Inputs
 // keeps what the input and heredoc calls got on their stdin, Environments what each command got
 internal sealed class FakePullRequestBlockedSideTools : IPullRequestBlockedSideTools
 {
     // The commands Find finds, by name
-    public Dictionary<string, string> Found { get; } =
-        new(StringComparer.Ordinal) { ["gh"] = "/bin/gh", ["cat"] = "/bin/cat" };
+    public Dictionary<string, string> Found { get; } = new(StringComparer.Ordinal) { ["cat"] = "/bin/cat" };
 
     // The predicate's answer and the image read's
     public ChildOutput Predicate { get; set; } = Output(status: 0, text: "abc\n");
@@ -151,7 +150,7 @@ internal sealed class FakePullRequestBlockedSideTools : IPullRequestBlockedSideT
     )
     {
         this.Record(
-            how: discardOutput ? "gh-discard" : "gh-quiet",
+            how: discardOutput ? "github-discard" : "github-quiet",
             path: path,
             arguments: arguments,
             environment: environment

@@ -11,6 +11,9 @@ public sealed class PullRequestRestNoticesTests : TestBase
 {
     private const string TOOL = "/opt/tool /opt/tool ";
 
+    private const string ALLOWS =
+        "icn " + TOOL + "github-api repo view acme/r1 --json autoMergeAllowed --jq .autoMergeAllowed";
+
     private const string GATE = "bci " + TOOL + "discovery pr-ci-gate";
 
     private const string SETTLED = "dcn " + TOOL + "checks merge-state-allows-settled";
@@ -143,8 +146,8 @@ public sealed class PullRequestRestNoticesTests : TestBase
         );
         RestCases.AssertOrdered(
             calls: tools.Calls,
-            "iin /bin/gh gh pr comment 5 --repo acme/r1 --body CI checks have been pending for over 60 minutes.",
-            "icn /bin/gh gh pr view 5 --repo acme/r1 --json title,labels,comments",
+            "iin /opt/tool /opt/tool github-api pr comment 5 --repo acme/r1 --body CI checks have been pending for over 60 minutes.",
+            "icn /opt/tool /opt/tool github-api pr view 5 --repo acme/r1 --json title,labels,comments",
             PAYLOAD + "blocked-item --title Blocked:  --url https://github.com/acme/r1/pull/5",
             CURL + "{\"b\":1} hook-b",
             "iin /bin/mkdir mkdir -p /s",
@@ -168,7 +171,10 @@ public sealed class PullRequestRestNoticesTests : TestBase
             comparer: StringComparer.Ordinal
         );
         Assert.DoesNotContain(tools.Calls, static call =>
-            call.StartsWith(value: "iin /bin/gh gh pr comment", comparisonType: StringComparison.Ordinal)
+            call.StartsWith(
+                value: "iin /opt/tool /opt/tool github-api pr comment",
+                comparisonType: StringComparison.Ordinal
+            )
         );
         Assert.DoesNotContain(
             expected: "iin /bin/rm rm -f /s/PullRequest_5.pending_ci",
@@ -193,10 +199,9 @@ public sealed class PullRequestRestNoticesTests : TestBase
         );
         RestCases.AssertOrdered(
             calls: tools.Calls,
-            "icn /bin/gh gh api repos/acme/r1",
-            "bcn " + TOOL + "discovery github-response-field --field allow-auto-merge",
-            "ino /bin/gh gh pr merge 5 --repo acme/r1 --auto --merge --match-head-commit " + HEAD,
-            "icn /bin/gh gh pr view 5 --repo acme/r1 --json autoMergeRequest",
+            ALLOWS,
+            "ino /opt/tool /opt/tool github-api pr merge 5 --repo acme/r1 --auto --merge --match-head-commit " + HEAD,
+            "icn /opt/tool /opt/tool github-api pr view 5 --repo acme/r1 --json autoMergeRequest",
             "info PR #5 in acme/r1: auto-merge armed after missing auto-merge"
         );
         IReadOnlyList<string> records = RestCases.Records(tools);
@@ -211,7 +216,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
     {
         FakePullRequestRestTools tools = Armable()
             .Answer(
-                start: "icn /bin/gh gh pr view 5 --repo acme/r1 --json autoMergeRequest",
+                start: "icn /opt/tool /opt/tool github-api pr view 5 --repo acme/r1 --json autoMergeRequest",
                 RestCases.Output(status: 0, text: "{\"autoMergeRequest\":\0{}}\n")
             )
             .Answer(
@@ -264,11 +269,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
     [InlineData("true\n", "true", "XYZ")]
     public static void AMissingAutoMergeIsNotArmedWhereBashWouldNotArmIt(string allowed, string gated, string head)
     {
-        FakePullRequestRestTools tools = Armable()
-            .Answer(
-                start: "bcn " + TOOL + "discovery github-response-field --field allow-auto-merge",
-                RestCases.Output(status: 0, text: allowed)
-            );
+        FakePullRequestRestTools tools = Armable().Answer(start: ALLOWS, RestCases.Output(status: 0, text: allowed));
         PullRequestOpenRead read = RestCases.Read(
             (RestCases.AUTO_MERGE_UNSET_FIELD, "true"),
             (RestCases.REVIEW_GATED_FIELD, gated),
@@ -277,7 +278,10 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
         _ = RestCases.Take(tools: tools, request: Finished(), read: read);
         Assert.DoesNotContain(tools.Calls, static call =>
-            call.StartsWith(value: "ino /bin/gh gh pr merge", comparisonType: StringComparison.Ordinal)
+            call.StartsWith(
+                value: "ino /opt/tool /opt/tool github-api pr merge",
+                comparisonType: StringComparison.Ordinal
+            )
         );
     }
 
@@ -289,11 +293,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
         PullRequestRestRequest request = Finished() with { AutoMergeAllowed = "false"u8.ToArray() };
 
         _ = RestCases.Take(tools: tools, request: request, read: Unarmed());
-        Assert.DoesNotContain(
-            expected: "icn /bin/gh gh api repos/acme/r1",
-            collection: tools.Calls,
-            comparer: StringComparer.Ordinal
-        );
+        Assert.DoesNotContain(expected: ALLOWS, collection: tools.Calls, comparer: StringComparer.Ordinal);
         Assert.Equal(expected: "false", actual: RestCases.Records(tools)[RestCases.AUTO_MERGE_RECORD]);
     }
 
@@ -338,11 +338,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
     {
         return Worked()
             .Answer(start: SETTLED, RestCases.Output(status: 0, text: string.Empty))
-            .Answer(start: "icn /bin/gh gh api repos/acme/r1", RestCases.Output(status: 0, text: "{}\n"))
-            .Answer(
-                start: "bcn " + TOOL + "discovery github-response-field --field allow-auto-merge",
-                RestCases.Output(status: 0, text: "true\n")
-            );
+            .Answer(start: ALLOWS, RestCases.Output(status: 0, text: "true\n"));
     }
 
     // The board listing fetched this tick, the pull request in Human Review

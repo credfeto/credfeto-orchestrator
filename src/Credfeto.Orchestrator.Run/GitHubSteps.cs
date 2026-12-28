@@ -276,25 +276,14 @@ public sealed class GitHubSteps
             return;
         }
 
-        int status = await this._tools.CommandAsync(
-            command: new(
-                Name: "gh",
-                Arguments:
-                [
-                    Bytes("api"),
-                    Bytes("-X"),
-                    Bytes("PATCH"),
-                    Bytes(prefix: "user/repository_invitations/", rest: fields.Id.Span),
-                ],
-                DiscardOutput: true,
-                Values: values,
-                Settings: settings
-            )
-            {
-                Input = input,
-            },
+        // gh api -X PATCH user/repository_invitations/<id>, the cfwf MCP server's repo_invitation_accept since #2348
+        ToolAnswer accepted = await this._tools.ToolReadAsync(
+            arguments: [Bytes("github-api"), Bytes("invitation"), Bytes("accept"), fields.Id, Bytes("--owner"), owner],
+            values: values,
+            settings: settings,
             cancellationToken: cancellationToken
         );
+        int status = accepted.Status;
 
         if (status == 0)
         {
@@ -502,10 +491,5 @@ public sealed class GitHubSteps
     private static byte[] Bytes(string text)
     {
         return Encoding.UTF8.GetBytes(text);
-    }
-
-    private static byte[] Bytes(string prefix, ReadOnlySpan<byte> rest)
-    {
-        return [.. Encoding.UTF8.GetBytes(prefix), .. rest];
     }
 }

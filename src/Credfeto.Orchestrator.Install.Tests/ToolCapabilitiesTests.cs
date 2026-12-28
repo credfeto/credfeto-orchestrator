@@ -10,6 +10,7 @@ using Credfeto.Orchestrator.Commands;
 using Credfeto.Orchestrator.Config;
 using Credfeto.Orchestrator.Discord;
 using Credfeto.Orchestrator.Git;
+using Credfeto.Orchestrator.GitHub.Api;
 using Credfeto.Orchestrator.Podman;
 using Credfeto.Orchestrator.Predicates;
 using Credfeto.Orchestrator.Run;
@@ -89,7 +90,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
         ];
 
         Assert.Equal(
-            expected: "agent|checks|config|discord|discovery|fingerprint|git|github|podman|predicate|prompt|run|state".Split(
+            expected: "agent|checks|config|discord|discovery|fingerprint|git|github|github-api|podman|predicate|prompt|run|state".Split(
                 '|'
             ),
             actual: verbs
@@ -255,6 +256,10 @@ public sealed partial class ToolCapabilitiesTests : TestBase
                 _ = GitHubCommandParser.Parse(args: args, error: out error);
 
                 return error;
+            case GitHubApiCommandParser.Verb:
+                _ = GitHubApiCommandParser.Parse(args: args, error: out error);
+
+                return error;
             default:
                 return OtherParseError(args);
         }
@@ -337,7 +342,7 @@ public sealed partial class ToolCapabilitiesTests : TestBase
     }
 
     [GeneratedRegex(
-        pattern: "^[a-z]+( [a-z0-9]+(-[a-z0-9]+)*){1,2}( --[a-z0-9]+(-[a-z0-9]+)*)?$",
+        pattern: "^[a-z]+(-[a-z]+)?( [a-z0-9]+(-[a-z0-9]+)*){1,2}( --[a-z0-9]+(-[a-z0-9]+)*)?$",
         options: RegexOptions.ExplicitCapture,
         matchTimeoutMilliseconds: 1000
     )]

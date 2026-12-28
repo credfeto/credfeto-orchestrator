@@ -226,7 +226,10 @@ public sealed partial class IssuePathTools : IIssuePathTools
 
     public void AddBlockedLabel(IssuePathRequest request)
     {
-        GitHubCli(arguments: ["issue", "edit", request.Number, "--repo", request.Repository, "--add-label", "Blocked"]);
+        GitHubCli(
+            request: request,
+            arguments: ["issue", "edit", request.Number, "--repo", request.Repository, "--add-label", "Blocked"]
+        );
     }
 
     public bool BlockedLabelIsLive(IssuePathRequest request)
@@ -239,19 +242,13 @@ public sealed partial class IssuePathTools : IIssuePathTools
         return Array.Exists(array: lines, match: candidate => StringComparer.Ordinal.Equals(x: candidate, y: line));
     }
 
-    // The lines of _live_item_blocked_label_status for the Issue: gh's answer of whether its labels hold Blocked, none
-    // when gh could not be started
+    // The lines of _live_item_blocked_label_status for the Issue: the answer of whether its labels hold Blocked (gh's,
+    // the tool's github-api since #2348), none when it could not be started
     private static string[] LiveBlockedAnswers(IssuePathRequest request)
     {
-        byte[]? gh = FindOnPath("gh");
-
-        if (gh is null)
-        {
-            return [];
-        }
-
         IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words(
-            "gh",
+            request.Command,
+            "github-api",
             "issue",
             "view",
             request.Number,
@@ -262,11 +259,10 @@ public sealed partial class IssuePathTools : IIssuePathTools
             "--jq",
             "[.labels[].name] | index(\"Blocked\") != null"
         );
-        IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
         ChildOutput output = ChildProcess.Capture(
-            path: gh,
+            path: Bytes(request.Command),
             arguments: arguments,
-            environment: environment,
+            environment: WithMcp(request),
             blockedSignals: 0
         );
 
@@ -276,6 +272,7 @@ public sealed partial class IssuePathTools : IIssuePathTools
     public void CreateBlockedLabel(IssuePathRequest request)
     {
         GitHubCli(
+            request: request,
             arguments:
             [
                 "label",
@@ -293,47 +290,36 @@ public sealed partial class IssuePathTools : IIssuePathTools
 
     public void Comment(IssuePathRequest request, string body)
     {
-        byte[]? gh = FindOnPath("gh");
-
-        if (gh is not null)
-        {
-            IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words(
-                "gh",
-                "issue",
-                "comment",
-                request.Number,
-                "--repo",
-                request.Repository,
-                "--body",
-                body
-            );
-            IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
-            _ = ChildProcess.Run(
-                path: gh,
-                arguments: arguments,
-                environment: environment,
-                discardOutput: false,
-                blockedSignals: 0
-            );
-        }
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words(
+            request.Command,
+            "github-api",
+            "issue",
+            "comment",
+            request.Number,
+            "--repo",
+            request.Repository,
+            "--body",
+            body
+        );
+        _ = ChildProcess.Run(
+            path: Bytes(request.Command),
+            arguments: arguments,
+            environment: WithMcp(request),
+            discardOutput: false,
+            blockedSignals: 0
+        );
     }
 
-    // A gh command with its stdout and stderr thrown away; gh not found is no answer, as bash's not-found message
-    // went to the same /dev/null
-    private static void GitHubCli(IReadOnlyList<string> arguments)
+    // The GitHub write bash made with gh (the tool's github-api since #2348), its stdout and stderr thrown away
+    private static void GitHubCli(IssuePathRequest request, IReadOnlyList<string> arguments)
     {
-        byte[]? gh = FindOnPath("gh");
-
-        if (gh is not null)
-        {
-            _ = ChildProcess.Run(
-                path: gh,
-                arguments: Words(["gh", .. arguments]),
-                environment: ProcessEnvironment.ReadOwn(),
-                discardOutput: true,
-                blockedSignals: 0
-            );
-        }
+        _ = ChildProcess.Run(
+            path: Bytes(request.Command),
+            arguments: Words([request.Command, "github-api", .. arguments]),
+            environment: WithMcp(request),
+            discardOutput: true,
+            blockedSignals: 0
+        );
     }
 
     private static byte[]? FindOnPath(string name)
