@@ -316,15 +316,15 @@ main() {
     # 'local' inside a while loop is a no-op after the first iteration in bash,
     # so initialising them here (and resetting where needed at the top of each
     # iteration) avoids stale-value bugs.
-    local item_repo item_id item_type item_priority item_title
+    local item_repo item_id item_type item_priority
     local skip_repo is_skipped original_issue_id pr_idle_advance issue_idle_advance
-    local open_pr pr_json merge_state branch_name pr_review_comments pr_issue_comments
+    local open_pr pr_json pr_review_comments pr_issue_comments
     local plan_approved plan_approved_or_later
-    local ai_instructions container_ai_instructions prompt claude_md_content
+    local prompt claude_md_content
     local pr_has_unaddressed_comment
     local pr_required_checks pr_base_requires_checks pr_next_phase
     local trusted_logins item_branch item_head_sha
-    local background_stall
+    local -a work_block=()
 
     while run_loop_next_item "${item_index}" "${item_count}"; do
         item_id="${_WORK_ITEM_FIELDS[item_index * 4]}"
@@ -481,8 +481,13 @@ main() {
         # From the GitHub Packages registry gate to the board sync the tool takes the Work block in four steps, each
         # a direct call (#252 slice 127 of 128), with the pre-flight park, the board discovery, the Discord notices,
         # the Blocked writes, the trusted logins, the pre-commit pre-check and the board sync between them in bash
-        # (lib/work-item work_block_for_item)
-        work_block_for_item || continue
+        # (lib/work-item work_block_for_item), which hands back the values the session reads in work_block
+        work_block_for_item work_block "${item_type}" "${item_id}" "${item_repo}" "${item_priority}" \
+            "${repo_active_before_item}" "${items_json}" "${plan_approved_or_later:-}" "${pr_json:-}" \
+            "${pr_has_unaddressed_comment:-}" "${pr_review_comments:-}" "${pr_issue_comments:-}" "${pr_next_phase}" \
+            || continue
+        item_branch="${work_block[0]}" item_head_sha="${work_block[1]}" trusted_logins="${work_block[2]}"
+        prompt="${work_block[3]}" claude_md_content="${work_block[4]}"
 
         # The session and everything after it, run by the tool (session_for_item, lib/podman): the pre-session
         # captures (the newest trusted comment the agent is given, and for an idle-advance PR the board status and head

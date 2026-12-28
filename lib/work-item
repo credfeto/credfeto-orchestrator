@@ -5,8 +5,9 @@
 # work-prompts, given name=value records (NUL-ended) on stdin, their answer written to a file. Between the steps this
 # runs the bash they share with the rest of oneshot: the pre-flight park (which pulls the agent image), the Workflow
 # board's discovery, the Discord start notice, the Blocked writes, the trusted logins, the pre-commit pre-check and the
-# board sync. Every function here works on main's locals (dynamic scoping): item_type, item_id, item_repo,
-# item_priority, the count_* counters, item_status_log and skip_repos, and sets the ones main's session reads.
+# board sync. main hands work_block_for_item the item's values as arguments, which become its locals for the steps
+# here, and takes back the values its session reads from a named output array; the count_* counters, item_status_log
+# and skip_repos are still main's, counted and recorded here (dynamic scoping, as in lib/github).
 #
 # A step's answer: the step's name, its verdict (continue, skip, died or the step's own), how many errors, unchanged and
 # Blocked items main counts, whether the repository is unmarked from skip_repos (always, new when it was not active
@@ -14,10 +15,9 @@
 # each field NUL-ended.
 
 # Asks the tool's run <step> for the current item with the records given (after the ones every step takes), the answer's
-# fields in _WORK_ANSWER (the caller's local); counts, records and unmarks as the answer says, and dies when it says so.
-# Returns 0 for a usable answer with at least <values> values; else warns, counts an error, records the item and returns
-# 1, nothing redone (the tool may have written)
-# shellcheck disable=SC2154  # main's locals for the item, read by dynamic scoping
+# fields in _WORK_ANSWER (work_block_for_item's local, as are the item's values); counts, records and unmarks as the
+# answer says, and dies when it says so. Returns 0 for a usable answer with at least <values> values; else warns, counts
+# an error, records the item and returns 1, nothing redone (the tool may have written)
 _work_step() {
     local step="$1" values="$2" answer status=0 recorded
     shift 2
@@ -63,14 +63,21 @@ _work_unmark_repo() {
     skip_repos=("${kept[@]+"${kept[@]}"}")
 }
 
-# Takes main's Work block for the item. Returns 0 with the locals and globals main's session reads set (merge_state,
-# branch_name, DIRTY_BRANCH, item_branch, item_head_sha, ai_instructions, container_ai_instructions, item_title, the
-# PR_ or ISSUE_INVOCATION_TOTAL and _IDLE counters, background_stall, trusted_logins, the PRECHECK_ globals,
-# prompt and claude_md_content); else 1, the item skipped this tick, counted and recorded as the
-# step said
+# Takes main's Work block for the item, given <output array name>, <item type>, <item id>, <repository>, <priority>,
+# whether the repository was active before this item, the work list JSON, plan_approved_or_later, pr_json,
+# pr_has_unaddressed_comment, pr_review_comments, pr_issue_comments and pr_next_phase. Returns 0 with the array named
+# set to the values main's session reads: the item's branch, its head SHA, the trusted logins, the prompt and the
+# CLAUDE.md content (the globals it reads, DIRTY_BRANCH, the PR_ or ISSUE_INVOCATION_TOTAL and _IDLE counters and the
+# PRECHECK_ globals, set by their own libraries); else 1, the array untouched, the item skipped this tick, counted and
+# recorded as the step said
 work_block_for_item() {
+    local -n _work_block_out="$1"
+    local item_type="$2" item_id="$3" item_repo="$4" item_priority="$5" repo_active_before_item="$6"
+    local items_json="$7" plan_approved_or_later="$8" pr_json="$9" pr_has_unaddressed_comment="${10}"
+    local pr_review_comments="${11}" pr_issue_comments="${12}" pr_next_phase="${13}"
     local -a _WORK_ANSWER=()
-    local pr_first_touch=false
+    local pr_first_touch=false merge_state="" branch_name="" item_branch="" item_head_sha="" ai_instructions=""
+    local container_ai_instructions="" background_stall="" item_title="" trusted_logins="" prompt="" claude_md_content=""
     work_prepare_for_item || return 1
     # An item whose own checkout failed the container's pre-flight is parked until the agent image or the checkout's
     # head changes (preflight_failure_still_applies, lib/state); the failure was logged once when it happened
@@ -86,13 +93,13 @@ work_block_for_item() {
     work_start_for_item || return 1
     require_trusted_logins || return 1
     work_precheck_for_item || return 1
-    work_prompts_for_item
+    work_prompts_for_item || return 1
+    _work_block_out=("${item_branch}" "${item_head_sha}" "${trusted_logins}" "${prompt}" "${claude_md_content}")
 }
 
 # run work-prepare: the registry gate, the pull request's merge state, branch, label sync, the checkout brought up to
 # date (the dirty-checkout handling and autostash), the non-agentic rebase and the item's branch checked out. Hands back
 # the run's registry caches and the trusted logins it read
-# shellcheck disable=SC2034,SC2154  # main's locals (dynamic scoping): items_json read, item_branch set for its session
 work_prepare_for_item() {
     local entry
     local -a records=()
@@ -155,7 +162,6 @@ work_ready_for_item() {
 # run work-start: the invocation counters, the runaway backstop and the fresh-session line, then the Discord start
 # notice (with real invocation-count-vs-cap detail on the item's first notice of a run, #1375) and a runaway item's
 # Blocked write
-# shellcheck disable=SC2034,SC2154  # main's item_priority read by dynamic scoping; the invocation counters read by oneshot after this returns
 work_start_for_item() {
     local start_comments_json=""
     _work_step work-start 7 "ai-instructions=${ai_instructions}" "max-pr-total=${MAX_PR_TOTAL_INVOCATIONS}" \
@@ -165,12 +171,11 @@ work_start_for_item() {
         continue | runaway) ;;
         *) return 1 ;;
     esac
+    set_invocation_counts "${item_type}" "${_WORK_ANSWER[7]}" "${_WORK_ANSWER[8]}"
     if [ "${item_type}" = "PullRequest" ]; then
-        PR_INVOCATION_TOTAL="${_WORK_ANSWER[7]}" PR_INVOCATION_IDLE="${_WORK_ANSWER[8]}"
         item_title=$(pr_field title)
         start_comments_json=$(pr_field comments)
     else
-        ISSUE_INVOCATION_TOTAL="${_WORK_ANSWER[7]}" ISSUE_INVOCATION_IDLE="${_WORK_ANSWER[8]}"
         item_title=$(issue_field title)
     fi
     container_ai_instructions="${_WORK_ANSWER[10]}"
@@ -193,10 +198,9 @@ work_start_for_item() {
 # the prompt reports it. A checkout the pre-check could not put back (PRECHECK_RESTORE_FAILED) does: the session would
 # start on the checked SHA, detached, with the hooks' fixes in it, so the item waits for the next tick, whose checkout
 # step recovers it (the result is cached by then)
-# shellcheck disable=SC2034,SC2154  # main's plan_approved_or_later read by dynamic scoping; PRECHECK_SESSION_LOG read by oneshot after this returns
 work_precheck_for_item() {
     PRECHECK_SECTION=""
-    PRECHECK_SESSION_LOG=""
+    clear_precheck_session_log
     PRECHECK_RESTORE_FAILED=0
     if [ -z "${DIRTY_BRANCH}" ]; then
         if [ "${item_type}" = "Issue" ] && [ "${plan_approved_or_later}" = "true" ]; then
@@ -218,7 +222,6 @@ work_precheck_for_item() {
 # mirror the linked issue's Workflow Status onto their own card (forward-only, floor Development) every tick, so a card
 # a dead session left behind self-heals (#1276); Issues are set to Not Started only on their first touch, so a phase
 # the agent advanced to is never clobbered. Both before the session, which may move the board itself
-# shellcheck disable=SC2034,SC2154  # main's locals (dynamic scoping): the PR records and trusted_logins read, prompt and claude_md_content set for its session
 work_prompts_for_item() {
     local wf_status dependency_pr=false dependency_branch=false
     local -a records=("board-record=repo-full=${REPO_FULL}" "board-record=board=false")
