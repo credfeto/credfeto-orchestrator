@@ -90,10 +90,8 @@ setup_isolated_env() {
     unset DISCORD_WEBHOOK_URL
     unset DISCORD_WEBHOOK_URL_BLOCKED DISCORD_WEBHOOK_URL_AWAITING_APPROVAL DISCORD_WEBHOOK_URL_PERMISSIONS DISCORD_WEBHOOK_URL_SLOW_PULL
     unset SSH_AUTH_SOCK
-    # Prevent the host gpg-agent's runtime socket from leaking into tests that
-    # exercise add_gpg_podman_args - a live socket at $XDG_RUNTIME_DIR/gnupg/
-    # S.gpg-agent.extra would bypass the "socket absent" code path and fail the
-    # isolation test.  Tests that need this path set it explicitly.
+    # Keep the host's runtime directory out of the tests: the container launch makes its temporary files under
+    # XDG_RUNTIME_DIR when it is set. Tests that need it set it explicitly.
     unset XDG_RUNTIME_DIR
     # Without this, entrypoint.sh's own "${XDG_CACHE_HOME:-$HOME/.cache}" fallback (#1380)
     # honours a real host XDG_CACHE_HOME (commonly set on a dev machine) instead of the

@@ -11,8 +11,8 @@
 ORCHESTRATOR_IMAGE="${ORCHESTRATOR_IMAGE:-ghcr.io/credfeto/development-agent:latest}"
 # shellcheck disable=SC2034  # read by lib/discord, lib/github and oneshot after sourcing
 PRIORITIES_URL="https://git-workflow.markridgwell.com/priorities"
-# githubstatus.com's status summary (unresolved incidents plus every component's live status),
-# read once a tick by github_incident_open (lib/github-health). Overridable from the environment so
+# githubstatus.com's status summary (unresolved incidents plus every component's live status), read once a tick by the
+# GitHub health gate (lib/github-health) and the registry gate (run work-prepare). Overridable from the environment so
 # tests can point it at a fixture file (file://) or a stub.
 # shellcheck disable=SC2034  # read by lib/github-health and oneshot after sourcing
 GITHUB_STATUS_URL="${GITHUB_STATUS_URL:-https://www.githubstatus.com/api/v2/summary.json}"
@@ -53,7 +53,7 @@ GITHUB_PACKAGES_INCIDENT_NAME=""
 # shellcheck disable=SC2034  # read by lib/github after sourcing
 ORCHESTRATOR_SKIP_REPOS="${ORCHESTRATOR_SKIP_REPOS:-}"
 # The start of the agent entrypoint's pre-flight message when GitHub refuses the SSH key
-# (containers/agent/entrypoint.sh, verify_ssh_signing). run_claude_fresh (lib/podman) looks for it
+# (containers/agent/entrypoint.sh, verify_ssh_signing). the tool's session run (lib/podman) looks for it
 # in a failed container's stderr; during an outage GitHub refuses keys that are fine, so oneshot
 # treats it as a likely GitHub outage and skips the rest of the tick (#1846).
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
@@ -65,7 +65,7 @@ WORK="${XDG_PROJECTS_DIR:-${HOME}/work}"
 # Specification compliant, replacing the old hard-coded ~/.orchestrator (#52).
 # shellcheck disable=SC2034  # read by lib/core, lib/discord, lib/git, lib/state and oneshot after sourcing
 ORCHESTRATOR_STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/orchestrator"
-# Set to 1 by invoke_claude after its first successful pull in this process. Deliberately NOT
+# Set to 1 by the tool's session run after its first successful pull in this process. Deliberately NOT
 # seeded from the environment (no ${VAR:-0} indirection) - an inherited value would let a stray
 # export permanently suppress image pulls for a whole run.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
@@ -83,15 +83,15 @@ CONTAINER_RULES_PATH="/workspace/rules"
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
 CONTAINER_SCRATCH_PATH="/workspace/tmp"
 
-# Bump whenever a field is added to or removed from fingerprint_issue_json or
-# fingerprint_pr_json (lib/fingerprints). Prepended to every computed fingerprint so a saved
+# Bump whenever a field is added to or removed from the tool's Issue or pull request fingerprint
+# (fingerprint issue|pr). Prepended to every computed fingerprint so a saved
 # fingerprint from a prior schema always compares unequal to a freshly computed one, forcing a
 # recheck of every open Issue/PR on the next tick each is seen - a deliberate, one-line way to
 # invalidate every cached fingerprint fleet-wide, decoupled from whether the jq filter's output
 # text happens to differ (which incidental/cosmetic filter edits could otherwise trigger by
 # accident). This is NOT overridable from the environment: it describes what the code hashes,
 # not an operational tuning knob.
-# shellcheck disable=SC2034  # read by lib/fingerprints after sourcing
+# shellcheck disable=SC2034  # read by lib/github, lib/work-item and lib/podman after sourcing
 FINGERPRINT_SCHEMA_VERSION=2
 
 # The .NET rewrite, Credfeto.Orchestrator.Cmd (src/), takes over oneshot one area at a time (#252).
@@ -111,20 +111,18 @@ FINGERPRINT_SCHEMA_VERSION=2
 # `issue-number-by-title`); a response it cannot read is a failed read, and gh keeps every call.
 # The main loop's discovery reads (slice 73 of ~98): the work list (read_work_queue: the priorities feed, its owner
 # filter and count, per-item fields and gates in one read since slice 101 of ~110), the trusted logins
-# (get_trusted_logins), the GitHub health gate (github_incident_open), the Issue stand-off's
-# candidate PRs (standoff_candidates) and dirty_branch_owned_by_queued_item's queue read (queued_items_in_repo) always
+# (get_trusted_logins) and the GitHub health gate (github_health_gate) always
 # ask the tool (`discovery <read>`); a failed read is a failure each caller handles without guessing.
-# The fields the loop reads from each pull request (read_pr_fields) and Issue (read_issue_fields) it fetches (slice 74
-# of ~98) always come from the tool (`discovery pr-fields`, `pr-fields-for`, `issue-fields`); an item whose fields it
-# cannot read is skipped for the tick.
+# The fields the loop reads from each pull request and Issue always come from the tool (slice 74 of ~98), since slice
+# 127 of 128 from its run pr-path and run issue-path answers; an item whose fields it cannot read is skipped for the
+# tick.
 # The self-install's feed reads and lib/project-status's reads have no switch either (slice 75 of ~98):
 # lib/project-status always asks the tool (`discovery project-status-field`, `project-status-conversion`) and a read
 # it cannot answer fails the step; the self-install asks the installed binary when it lists `discovery
 # feed-response-field`, with three jq filters as its bootstrap reader for a host with no working tool.
-# The predicates of lib/github-status always ask the tool, the plan-approval one (issue_json_has_plan_comment) too
-# since slice 96 of ~109, which deleted the PREDICATES switch; a plan-approval predicate the tool cannot answer is
-# unknown, and the Issue is skipped for the tick. The human-approval predicate is the tool's own since slice 126 of
-# 128, which asks it inside run issue-path.
+# The predicates of lib/github-status always ask the tool (slice 96 of ~109 deleted the PREDICATES switch); the
+# plan-approval predicates are the tool's own inside run issue-path since slices 126 and 127 of 128, where one it
+# cannot answer is unknown and the Issue is skipped for the tick.
 # oneshot installs the tool itself (lib/self-install): the native linux-x64 binary, from the tool package on the
 # NuGet feed, checked and kept under ORCHESTRATOR_CMD_INSTALL_DIR. When the environment does not set
 # ORCHESTRATOR_CMD and an installed binary is there, ORCHESTRATOR_CMD is that binary (through the current link);
@@ -260,36 +258,6 @@ ONESHOT_RUN_LOOP=0
 # from and the one it writes the requests to (take_run_exec_mark)
 _ONESHOT_RUN_LOOP_READ=""
 _ONESHOT_RUN_LOOP_WRITE=""
-# 1 in that re-run when the tool's run, which drives the loop, also reads the pull request of a pull-request item for
-# main (slice 119 of ~126 of #252, take_run_start_up_mark); run_pr_read sets it back to 0 when the tool's run gives no
-# usable answer
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-ONESHOT_RUN_PR_READ=0
-# 1 in that re-run when the tool's run, which reads the pull request, also takes its Blocked step for main (slice 120
-# of ~127 of #252, take_run_start_up_mark); run_pr_blocked sets it back to 0 when the tool's run refuses or gives no
-# usable answer
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-ONESHOT_RUN_PR_BLOCKED=0
-# 1 in that re-run when the tool's run, which takes the Blocked step, also takes the Blocked side of a pull request it
-# found Blocked for main (slice 121 of ~128 of #252, take_run_start_up_mark); run_pr_blocked_side sets it back to 0 when
-# the tool's run refuses or gives no usable answer
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-ONESHOT_RUN_PR_BLOCKED_SIDE=0
-# 1 in that re-run when the tool's run, which takes the Blocked side, also takes the Discord blocked notice of a pull
-# request its side left Blocked (slice 122 of ~128 of #252, take_run_start_up_mark); run_pr_blocked_notice sets it back
-# to 0 when the tool's run refuses or gives no usable answer
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-ONESHOT_RUN_PR_BLOCKED_NOTICE=0
-# 1 in that re-run when the tool's run, which takes the Blocked step, also takes the stand-off check of a pull request
-# whose Blocked step it answered unblocked (slice 123 of ~132 of #252, take_run_start_up_mark); run_pr_standoff sets it
-# back to 0 when the tool's run refuses or gives no usable answer
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-ONESHOT_RUN_PR_STANDOFF=0
-# 1 in that re-run when the tool's run, which takes the stand-off check, also takes the rest of main's direct
-# pull-request path for a pull request whose stand-off check it answered none (slice 124 of ~128 of #252,
-# take_run_start_up_mark); run_pr_rest sets it back to 0 when the tool's run refuses or gives no usable answer
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-ONESHOT_RUN_PR_REST=0
 # shellcheck disable=SC2034  # read by lib/github after sourcing
 ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL:-https://workflow-mcp.markridgwell.com/mcp}"
 # Where the self-install (see ORCHESTRATOR_CMD above) installs from. The feed URL is the
@@ -321,7 +289,7 @@ ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES="${ORCHESTRATOR_CMD_VERSION_CACHE_MINUTES
 MAX_PROMPT_CHARS=100000
 
 # Upper bound on the unaddressed trusted PR comment text quoted into a PR session's generated
-# CLAUDE.md (pr_json_unaddressed_trusted_comments_text, lib/github-status), and on any one comment
+# CLAUDE.md (run work-prompts), and on any one comment
 # within it. The quote is a convenience so the agent cannot miss what a trusted commenter asked; the full text
 # is always one gh call away, so a long thread is truncated rather than allowed to crowd out the
 # session's own context.
@@ -464,7 +432,7 @@ SESSION_DENIALS_RETENTION_DAYS=30
 
 # Phrasings that classify a session's final message as a quit: the session ended because it
 # believed a tool, usually Bash, was denied or disabled for the rest of the session
-# (claude_result_indicates_tool_denied_quit, lib/podman). A "don't ask mode" denial refuses only
+# (the tool's session run, lib/podman). A "don't ask mode" denial refuses only
 # the one command it names, so a session that says this has stopped early on a misreading. Each
 # array is joined with "|" and matched case-insensitively against the whole message, not one
 # clause, because the denial and the give-up are often in different sentences ("All Bash
@@ -492,7 +460,7 @@ SESSION_DENIALS_RETENTION_DAYS=30
 # an earlier step it finished or pushed is missed, as is one whose give-up wording is not listed
 # here. Workaround terms must stand as whole words (a non-letter or the message edge on each
 # side), so "unpushed", "unfinished" and "completely" do not count, and "pushed" never matches
-# "push", which a quit names as the denied command. No length cap, unlike claude_result_indicates_diagnostic_refusal: a session
+# "push", which a quit names as the denied command. No length cap, unlike the tool's session run's diagnostic-refusal read: a session
 # that gives up can still write a long summary first. tasks/healthcheck.md mirrors these
 # patterns in an awk classifier; update it whenever they change.
 # shellcheck disable=SC2034  # read by lib/podman after sourcing
@@ -538,11 +506,11 @@ APPROVAL_NEGATION_PATTERN='(^|[^A-Za-z])(not|no|never|nope|cannot|pending|awaiti
 APPROVER_ASSOCIATIONS='OWNER MEMBER COLLABORATOR'
 
 # Phrasings that classify a PHASE E (code review) or PHASE F (security review) session's final
-# message as a clean review: the review skill found nothing (claude_result_indicates_clean_review,
+# message as a clean review: the review skill found nothing (the tool's session run,
 # lib/podman). A session often ends on the skill's own report without moving the board or posting
 # the status comment the phase asks for, so oneshot sees no progress and charges the idle budget;
 # a clean report on an unchanged review board is advanced by oneshot itself instead
-# (pr_clean_review_board_advance, lib/github-status). Deliberately narrow: a message is clean only
+# (the tool's session run, lib/github-status). Deliberately narrow: a message is clean only
 # when it matches CLEAN_REVIEW_PATTERNS and, once every REVIEW_FINDINGS_NEGATED_PATTERNS match
 # ("nothing was fixed", "no commits were pushed") is removed, matches none of
 # REVIEW_FINDINGS_PATTERNS (a count of findings, a fix, a push or commit, non-convergence, the
@@ -666,7 +634,7 @@ SIMPLIFY_THRASH_LIMIT="${SIMPLIFY_THRASH_LIMIT:-3}"
 MIN_REVIEW_CONVERGENCE_ROUNDS="${MIN_REVIEW_CONVERGENCE_ROUNDS:-3}"
 [[ "${MIN_REVIEW_CONVERGENCE_ROUNDS}" =~ ^[1-9][0-9]{0,5}$ ]] || MIN_REVIEW_CONVERGENCE_ROUNDS=3
 
-# Fixed, exact-format status-comment markers PHASE D/E/F/G (lib/prompts' build_pr_claude_md)
+# Fixed, exact-format status-comment markers PHASE D/E/F/G (the PR CLAUDE.md, run work-prompts)
 # require the agent to post on every round of that phase that continues, and
 # _round_marker_and_cap_for_substatus (lib/workflow-board) greps the PR's comment history for to
 # count how many rounds have run, for the Discord round-progress display (#1375). Defined once
@@ -777,7 +745,7 @@ PREFLIGHT_FAILURES_BEFORE_SKIP="${PREFLIGHT_FAILURES_BEFORE_SKIP:-2}"
 [[ "${PREFLIGHT_FAILURES_BEFORE_SKIP}" =~ ^[1-9][0-9]*$ ]] || PREFLIGHT_FAILURES_BEFORE_SKIP=2
 
 # The message prefix of every stash oneshot makes of a dirty checkout on a branch no queued item
-# owns, or on a detached HEAD (autostash_dirty_checkout, lib/git). Only stashes whose message
+# owns, or on a detached HEAD (run work-prepare). Only stashes whose message
 # starts with it are ever pruned; any other stash in the clone is left alone.
 # shellcheck disable=SC2034  # read by lib/git after sourcing
 AUTOSTASH_MESSAGE_PREFIX="orchestrator-autostash"
@@ -787,8 +755,8 @@ AUTOSTASH_MESSAGE_PREFIX="orchestrator-autostash"
 AUTOSTASH_KEEP="${AUTOSTASH_KEEP:-20}"
 [[ "${AUTOSTASH_KEEP}" =~ ^[1-9][0-9]*$ ]] || AUTOSTASH_KEEP=20
 
-# How many CONSECUTIVE agent-container failures before Claude ever starts (invoke_claude
-# returning 2 - see run_claude_fresh, #1133) caused by the host (PREFLIGHT_FAILURE_KIND
+# How many CONSECUTIVE agent-container failures before Claude ever starts (the tool's session run
+# returning 2 - see the tool's session run, #1133) caused by the host (the session run's pre-flight kind
 # github-ssh-auth or name-conflict) an item tolerates before being marked Blocked for a human.
 # The entrypoint refusing the item's own checkout (kind container) never counts here and never
 # Blocks: it is recorded against the image and skipped until that changes (lib/state). This budget is separate from MAX_PR_TOTAL_INVOCATIONS/MAX_ISSUE_TOTAL_INVOCATIONS,
@@ -855,8 +823,8 @@ PRIORITIES_FETCH_RETRY_ATTEMPTS="${PRIORITIES_FETCH_RETRY_ATTEMPTS:-3}"
 PRIORITIES_FETCH_RETRY_DELAY_SECS="${PRIORITIES_FETCH_RETRY_DELAY_SECS:-2}"
 [[ "${PRIORITIES_FETCH_RETRY_DELAY_SECS}" =~ ^[0-9]+$ ]] || PRIORITIES_FETCH_RETRY_DELAY_SECS=2
 
-# Same retry treatment for the per-item gh fetches (fetch_pr_json/fetch_issue_json) called
-# throughout the main loop - a transient blip on any one of these previously died the whole run
+# Same retry treatment for the per-item fetches (the tool's pull request and Issue reads in run pr-path and run
+# issue-path) - a transient blip on any one of these previously died the whole run
 # and threw away every other priority item in the cycle (#1090). Overridable from the environment
 # (tests set the delay to 0 to keep the suite fast).
 GH_ITEM_FETCH_RETRY_ATTEMPTS="${GH_ITEM_FETCH_RETRY_ATTEMPTS:-3}"
@@ -922,18 +890,14 @@ _TRUSTED_LOGINS_JSON=""
 # The work list's fields for the item scan (read_work_queue, lib/github, from the tool): each item's id,
 # itemType, repository and priority, four entries an item, in priorities order.
 _WORK_ITEM_FIELDS=()
-# The fields the main loop reads from the pull request it has just fetched (read_pr_fields, lib/github, from the
-# tool): state, isDraft, mergeStateStatus, headRefName, title and headRefOid as jq -r gives them, then whether it is
+# The fields the main loop reads from the pull request it has just fetched (run pr-path's answer, _pr_path_take in
+# lib/github): state, isDraft, mergeStateStatus, headRefName, title and headRefOid as jq -r gives them, then whether it is
 # from a fork (true/false), then its comments as compact JSON, then whether it is a dependency-update branch and
-# whether it has a dependencies label (true/false each), then, asked about _PR_FIELDS_ME, whether it is assigned to
+# whether it has a dependencies label (true/false each), then, asked about _GH_ME, whether it is assigned to
 # someone other than that login (true/false); empty when no read filled it. After a session, the loop fills it again
 # from the pull request it re-reads.
 _PR_FIELDS=()
-_PR_FIELDS_ME=""
-# Whether that pull request carries Blocked as pr_json_has_blocked_label decides it (true/false), from the same read
-# of the tool, which prints it after the dependency answers; empty when no read filled it (#252).
-_PR_FIELDS_BLOCKED=""
-# The auto-merge, review and base branch answers from that read of the tool, which prints them after the Blocked
+# The auto-merge, review and base branch answers from that read of the tool, which prints them after its Blocked
 # answer: whether its autoMergeRequest is null (true/false), whether its reviewDecision is REVIEW_REQUIRED or APPROVED
 # (true/false), then its baseRefName as $(jq -r '.baseRefName // empty') gives it; empty when no read filled them, and
 # each caller then fails closed (#252).
@@ -943,66 +907,15 @@ _PR_FIELDS_MERGE=()
 # BEHIND, and whether it still carries the .deleteme.now placeholder file; empty when no read filled them (#252).
 _PR_FIELDS_ROUTING=()
 # The label answers from that read of the tool, which prints them after the routing answers: true and the pull
-# request's label names one per line (sync_pr_labels_from_linked_issues compares them with a linked Issue's labels),
+# request's label names one per line (run work-prepare's label sync compares them with a linked Issue's labels),
 # or empty twice when the tool cannot list them one per line, and the label sync then asks the tool for the names
 # (#252).
 _PR_FIELDS_LABELS=()
-# The verdict of main's direct pull-request path's read (pr_read_for_item, lib/github, slice 119 of ~126 of #252):
-# fetch-failed, fields-failed, closed or open
-# shellcheck disable=SC2034  # set by lib/github and lib/pinned-exec, read by oneshot
-_PR_READ=""
-# The loop index of the item whose pull request the tool's run read, open (run_pr_read, slice 120 of ~127 of #252):
-# only that item's Blocked step is asked of the run (run_pr_blocked); empty when the last read was not the run's
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-_PR_READ_BY_RUN=""
-# 1 when the tool's run took main's Blocked step for the pull request and re-armed it too (clear_blocked_marker and
-# reset_env_unblock_attempts), which main then does not run again (pr_blocked_for_item, lib/github, slice 120 of ~127)
-# shellcheck disable=SC2034  # set by lib/github and lib/pinned-exec, read by oneshot
-_PR_BLOCKED_REARMED=0
-# The environment this shell gives the commands it runs, as run_pr_blocked read it for the tool's run
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-_RUN_PR_BLOCKED_ENVIRON=()
-# The loop index of the item whose Blocked step the tool's run answered blocked or still-blocked (run_pr_blocked, slice
-# 121 of ~128 of #252): only that item's Blocked side is asked of the run (run_pr_blocked_side); else empty
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-_PR_BLOCKED_BY_RUN=""
-# The environment this shell gives the commands it runs, as run_pr_blocked_side read it for the tool's run
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-_RUN_PR_BLOCKED_SIDE_ENVIRON=()
-# The loop index of the item whose Blocked side the tool's run answered blocked or blocked-unmarked
-# (run_pr_blocked_side, slice 122 of ~128 of #252): only that item's Discord blocked notice is asked of the run
-# (run_pr_blocked_notice); else empty
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-_PR_SIDE_BY_RUN=""
-# The environment this shell gives the commands it runs, as run_pr_blocked_notice read it for the tool's run
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-_RUN_PR_BLOCKED_NOTICE_ENVIRON=()
-# The loop index of the item whose Blocked step the tool's run answered unblocked (run_pr_blocked, slice 123 of ~132
-# of #252): only that item's stand-off check is asked of the run (run_pr_standoff); else empty
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-_PR_UNBLOCKED_BY_RUN=""
-# The environment this shell gives the commands it runs, as run_pr_standoff read it for the tool's run
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-_RUN_PR_STANDOFF_ENVIRON=()
-# The loop index of the item whose stand-off check the tool's run answered none (run_pr_standoff, slice 124 of ~128
-# of #252): only that item's rest of the pull-request path is asked of the run (run_pr_rest); else empty
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-_PR_NONE_BY_RUN=""
-# The environment this shell gives the commands it runs, as run_pr_rest read it for the tool's run
-# shellcheck disable=SC2034  # set and read by lib/pinned-exec
-_RUN_PR_REST_ENVIRON=()
-# The tool's run's verdict and died reason for the rest of the pull-request path (run_pr_rest)
-# shellcheck disable=SC2034  # set by lib/pinned-exec, read by lib/github
-_PR_REST=""
-# shellcheck disable=SC2034  # set by lib/pinned-exec, read by lib/github
-_PR_REST_REASON=""
-# The fields the main loop reads from the Issue it has just fetched (read_issue_fields, lib/github): state and
-# title as jq -r gives them and an empty assignee answer, as none is asked for since issue_standoff_verdict decides the
-# stand-off (from the tool; empty when no read filled it).
+# The fields the main loop reads from the Issue it has just fetched (run issue-path's answer, issue_path_for_item in
+# lib/github): state and
+# title as jq -r gives them and an empty assignee answer, as none is asked for since the tool decides the stand-off
+# (from the tool, or from run issue-path's answer for an Issue it lets through; empty when no read filled it).
 _ISSUE_FIELDS=()
-# Whether that Issue carries Blocked as issue_json_has_blocked_label decides it (true/false), from the same read of
-# the tool, which prints it after the assignee answer; empty when no read filled it (#252).
-_ISSUE_FIELDS_BLOCKED=""
 # The item scan's per-item gates from the tool (read_work_queue, lib/github): one of ok, bad-id, bad-type,
 # bad-repo or skip-setting an item, in priorities order, the
 # ORCHESTRATOR_SKIP_REPOS entries that are not owner/name, whether item_gate has warned about those yet, and
@@ -1018,35 +931,14 @@ _WORK_LIST_COUNT=""
 
 # Per-item mutable counters. Initialized here; populated by the load_*/save_* helpers in
 # lib/state and lib/github-status.
-# shellcheck disable=SC2034  # read by oneshot after sourcing
-INFRA_FAILURE_COUNT=0
 # shellcheck disable=SC2034  # read by lib/state and oneshot after sourcing
 PR_INVOCATION_TOTAL=0
 # shellcheck disable=SC2034  # read by lib/github-status, lib/state and oneshot after sourcing
 PR_INVOCATION_IDLE=0
-# shellcheck disable=SC2034  # read by lib/state after sourcing
-ENV_UNBLOCK_ATTEMPTS=0
 # shellcheck disable=SC2034  # read by lib/state and oneshot after sourcing
 ISSUE_INVOCATION_TOTAL=0
 # shellcheck disable=SC2034  # read by lib/github-status and lib/state after sourcing
 ISSUE_INVOCATION_IDLE=0
-
-# The outcome of the most recent invoke_claude session (lib/podman), reset at the start of every
-# call and set before its is_error check, so record_session_outcome (lib/state) can judge whether
-# the session stalled without re-reading the result JSON, which invoke_claude deletes.
-# SESSION_DENIED_COMMANDS holds names only, comma-separated and deduplicated: the program each
-# denied Bash command runs (leading assignments and wrapper words skipped, basename only), or the
-# tool name for any other tool, and "(other)" for anything that is not a plain short name. Never
-# arguments, values or paths, which can hold tokens or other detail that must not reach Discord
-# or the per-day state file.
-# shellcheck disable=SC2034  # read by lib/state after sourcing
-SESSION_DENIAL_COUNT=0
-# shellcheck disable=SC2034  # read by lib/state after sourcing
-SESSION_DENIED_COMMANDS=""
-# shellcheck disable=SC2034  # read by lib/state after sourcing
-SESSION_TOOL_DENIED_QUIT=0
-# shellcheck disable=SC2034  # read by lib/state after sourcing
-SESSION_RESULT_TEXT=""
 
 # Workflow project cache - populated by discover_or_create_workflow_project (lib/workflow-board).
 # Empty _WF_PROJECT_ID disables all update_workflow_status calls (no-op mode). _WF_STATUS_FIELD_ID
@@ -1094,7 +986,7 @@ declare -gA _WF_ITEM_STATUS_FETCHED
 # values present / absent / unknown. Filled lazily, only for items the board listing missed.
 declare -gA _WF_ITEM_BOARD_PRESENCE
 
-# Per-repo allow_auto_merge cache - populated by repo_allows_auto_merge (lib/github-status, #1798).
+# Per-repo allow_auto_merge cache - populated from run pr-path's answer (#1798, #252).
 # Keys are "owner/repo"; value is "true" or "false" as the repository settings read.
 declare -gA _REPO_AUTO_MERGE_ALLOWED
 

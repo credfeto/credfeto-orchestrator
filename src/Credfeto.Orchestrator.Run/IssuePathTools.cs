@@ -231,11 +231,23 @@ public sealed partial class IssuePathTools : IIssuePathTools
 
     public bool BlockedLabelIsLive(IssuePathRequest request)
     {
+        return HasLine(lines: LiveBlockedAnswers(request), line: "true");
+    }
+
+    private static bool HasLine(string[] lines, string line)
+    {
+        return Array.Exists(array: lines, match: candidate => StringComparer.Ordinal.Equals(x: candidate, y: line));
+    }
+
+    // The lines of _live_item_blocked_label_status for the Issue: gh's answer of whether its labels hold Blocked, none
+    // when gh could not be started
+    private static string[] LiveBlockedAnswers(IssuePathRequest request)
+    {
         byte[]? gh = FindOnPath("gh");
 
         if (gh is null)
         {
-            return false;
+            return [];
         }
 
         IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words(
@@ -258,14 +270,7 @@ public sealed partial class IssuePathTools : IIssuePathTools
             blockedSignals: 0
         );
 
-        if (!output.Started)
-        {
-            return false;
-        }
-
-        string[] lines = Text(output.Output.Span).Split('\n');
-
-        return Array.Exists(array: lines, match: line => StringComparer.Ordinal.Equals(x: line, y: "true"));
+        return output.Started ? Text(output.Output.Span).Split('\n') : [];
     }
 
     public void CreateBlockedLabel(IssuePathRequest request)
@@ -352,6 +357,20 @@ public sealed partial class IssuePathTools : IIssuePathTools
         }
 
         return null;
+    }
+
+    // sleep <seconds>, as fetch_issue_json slept between tries: the command, not a delay of the tool's own
+    private static void Pause(int seconds)
+    {
+        byte[]? sleep = seconds > 0 ? FindOnPath("sleep") : null;
+
+        if (sleep is not null)
+        {
+            string delay = seconds.ToString(CultureInfo.InvariantCulture);
+            IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words("sleep", delay);
+            IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
+            _ = ChildProcess.RunAsIs(path: sleep, arguments: arguments, environment: environment, blockedSignals: 0);
+        }
     }
 
     private static int? Count(string text)

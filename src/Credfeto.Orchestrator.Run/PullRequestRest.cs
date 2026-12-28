@@ -87,6 +87,10 @@ public sealed class PullRequestRest
 
     public static byte[] RefusedAnswer => Answer(verdict: Refused, reason: [], descriptor: string.Empty);
 
+    // The records the last Take's answer handed back (RestState's, each ended by a NUL), for a caller in this process
+    // (slice 127 of 128 of #252, PullRequestPath); null when it refused
+    public byte[]? LastRecords { get; private set; }
+
     // The path for the pull request the run read (its JSON and fields) and whose stand-off it answered none, with the
     // trusted logins that check left in main's trusted_logins
     public byte[] Take(
@@ -96,6 +100,21 @@ public sealed class PullRequestRest
         int child
     )
     {
+        return this.Take(request: request, read: read, trustedLogins: trustedLogins, child: child, issueChanged: null);
+    }
+
+    // As Take, with oneshot's pivot check (slice 127 of 128 of #252): for an unchanged pull request, whether the Issue
+    // it was reached from changed (after its info line), in which case it goes on to the Work block; it throws
+    // RestDiedException for an Issue fingerprint that could not be computed
+    public byte[] Take(
+        PullRequestRestRequest request,
+        PullRequestOpenRead read,
+        ReadOnlyMemory<byte> trustedLogins,
+        int child,
+        Func<bool>? issueChanged
+    )
+    {
+        this.LastRecords = null;
         RestPlan? plan = this.Prepare(request: request, child: child);
         IReadOnlyList<(byte[] Name, byte[] Id)>? options = RestOptions.Parse(
             count: request.OptionCount.Span,
@@ -114,7 +133,10 @@ public sealed class PullRequestRest
             read: read,
             trustedLogins: trustedLogins,
             options: options
-        );
+        )
+        {
+            IssueChanged = issueChanged,
+        };
 
         try
         {
@@ -331,6 +353,7 @@ public sealed class PullRequestRest
     private byte[] HandBack(RestRun run, string verdict, byte[] reason)
     {
         byte[] records = Records(run.State);
+        this.LastRecords = records;
         int descriptor = this._tools.HandBack(records);
 
         if (descriptor >= 0)

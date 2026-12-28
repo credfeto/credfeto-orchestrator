@@ -302,7 +302,7 @@ verify_no_repo_claude_config() {
 # pre-commit's buildtest step, after a full Claude session had already spent minutes of
 # runtime and real API spend on unrelated work (#1371). Catching it here, before `exec claude`
 # runs, means the wasted session never happens: dying here is an infra/pre-flight failure
-# (see run_claude_fresh in lib/podman, #1133), which oneshot retries later without burning the
+# (see the tool's session run, run session, #1133), which oneshot retries later without burning the
 # item's invocation budget, rather than a Claude-level one.
 # WORKSPACE_REPO_DIR overrides the repo path (used by tests).
 verify_dotnet_sdk_compatible() {
@@ -421,7 +421,7 @@ build_missing_codegraph_index() {
 # 2 when git ls-files fails, with git's own error on stderr (exclude_codegraph_from_git shows it;
 # build_missing_codegraph_index, which runs later, discards it). Checked here rather than passed
 # in by the host, so it always matches the checkout this container sees. Callers treat 2 as tracked
-# (fail closed), as add_codegraph_index_podman_args in lib/podman does with the host's copy in
+# (fail closed), as the tool's session run (run session) does with the host's copy in
 # lib/state before the mount. The checkout always exists here, so a git failure (a safe.directory
 # refusal, an unreadable index) is unexpected, and counting it as not tracked when the host saw
 # tracked files and skipped the mount would add the exclude entry and run init among those files,
@@ -455,7 +455,7 @@ remove_incomplete_codegraph_index() {
 # fails so it cannot tell: the entry would hide new files there from git, and
 # build_missing_codegraph_index then skips CodeGraph too, so the agent works without an index.
 # The warning is printed once per container start, not once per work item: the pre-check and the
-# agent container each run this, and the host's add_codegraph_index_podman_args (lib/podman)
+# agent container each run this, and the tool's session run (run session) on the host
 # warns about the same checkout before it starts the agent container.
 # WORKSPACE_REPO_DIR overrides the repo path (used by tests).
 exclude_codegraph_from_git() {

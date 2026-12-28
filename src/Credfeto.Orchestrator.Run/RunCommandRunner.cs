@@ -23,13 +23,7 @@ namespace Credfeto.Orchestrator.Run;
 // re-run takes the mark by its parent's pid, which is the pid bash marked (lib/pinned-exec's take_run_exec_mark). With
 // --loop (slice 118 of ~123) it also drives that child's per-item loop over the work queue it read: the child asks it
 // for the next item before each one, over a channel the child opens through this process's descriptor table
-// (LoopChannel, LoopSkeleton), and with --pr-read (slice 119 of ~126) it reads a pull request item's pull request for
-// it when asked (PullRequestRead), and with --pr-blocked (slice 120 of ~127) takes that pull request's Blocked step
-// (PullRequestBlocked), and with --pr-blocked-side (slice 121 of ~128) the Blocked side of one it found Blocked
-// (PullRequestBlockedSide), and with --pr-blocked-notice (slice 122 of ~128) the Discord blocked notice of one its side
-// left Blocked (PullRequestBlockedNotice), and with --pr-standoff (slice 123 of ~132) the stand-off check of one its
-// Blocked step answered unblocked (PullRequestStandOff), and with --pr-rest (slice 124 of ~128) the rest of the direct
-// pull-request path of one its stand-off check answered none (PullRequestRest).
+// (LoopChannel, LoopSkeleton).
 public sealed class RunCommandRunner
 {
     public const int Ready = 0;
@@ -279,49 +273,10 @@ public sealed class RunCommandRunner
         return (status, false);
     }
 
-    // The loop's service (slice 118 of ~123): the channel and the skeleton over the work queue's items, with the pull
-    // request reader with --pr-read (slice 119 of ~126), the Blocked step with --pr-blocked (slice 120 of ~127) and its
-    // Blocked side with --pr-blocked-side (slice 121 of ~128) and the Discord blocked notice with --pr-blocked-notice
-    // (slice 122 of ~128), and the stand-off check with --pr-standoff (slice 123 of ~132), and the rest of the path
-    // with --pr-rest (slice 124 of ~128)
-    private static LoopService Loop(RunCommand command, LoopChannel channel, int count)
+    // The loop's service (slice 118 of ~123): the channel and the skeleton over the work queue's items
+    private static LoopService Loop(LoopChannel channel, int count)
     {
-        PullRequestRead? reader =
-            command.PrRead && OperatingSystem.IsLinux()
-                ? new PullRequestRead(new PullRequestReadTools(command.BlockedSignals))
-                : null;
-        PullRequestBlocked? blocked =
-            command.PrBlocked && OperatingSystem.IsLinux()
-                ? new PullRequestBlocked(new PullRequestBlockedTools(command.BlockedSignals))
-                : null;
-        PullRequestBlockedSide? side =
-            command.PrBlockedSide && OperatingSystem.IsLinux()
-                ? new PullRequestBlockedSide(new PullRequestBlockedSideTools(command.BlockedSignals))
-                : null;
-        PullRequestBlockedNotice? notice =
-            command.PrBlockedNotice && OperatingSystem.IsLinux()
-                ? new PullRequestBlockedNotice(new PullRequestBlockedNoticeTools(command.BlockedSignals))
-                : null;
-        PullRequestStandOff? standOff =
-            command.PrStandOff && OperatingSystem.IsLinux()
-                ? new PullRequestStandOff(new PullRequestStandOffTools(command.BlockedSignals))
-                : null;
-        PullRequestRest? rest =
-            command.PrRest && OperatingSystem.IsLinux()
-                ? new PullRequestRest(new PullRequestRestTools(command.BlockedSignals))
-                : null;
-        return new(
-            channel: channel,
-            skeleton: new(
-                count: count,
-                reader: reader,
-                blocked: blocked,
-                side: side,
-                notice: notice,
-                standOff: standOff,
-                rest: rest
-            )
-        );
+        return new(channel: channel, skeleton: new(count));
     }
 
     // --child (slice 117 of ~123): oneshot started as the exec would have run it, the work queue's descriptor
@@ -380,7 +335,7 @@ public sealed class RunCommandRunner
         int waitStatus = this._process.WaitForwarding(
             pid: pid,
             forward: FORWARDED & ~command.IgnoredSignals,
-            loop: channel is null ? null : Loop(command: command, channel: channel, count: queue.ItemCount)
+            loop: channel is null ? null : Loop(channel: channel, count: queue.ItemCount)
         );
 
         if (waitStatus < 0)

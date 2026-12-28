@@ -35,81 +35,62 @@ setup_main_mocks() {
     # The invitation step (#2185) has its own tests; main tests never reach GitHub for it
     accept_owner_repo_invitations() { return 0; }
     set_repo_context()          { return 0; }
-    ensure_rules_current()      { return 0; }
-    ensure_repo_current()       { return 0; }
-    resolve_resumable_issue_branch() { return 1; }
-    try_nonagentic_rebase()     { return 1; }
-    # The item-branch checkout and the pre-flight failure record (#1914) are tested with real git
-    # in test/oneshot-main-branches.bats and in test/oneshot-blocked.bats; main() tests stay on
-    # the mocked checkout, with no head, and never reach the host's podman: the stub reads no
-    # agent image SHA, and a test that needs one stubs podman or current_agent_image_sha itself.
-    checkout_item_branch() { return 0; }
-    checkout_head_sha() { return 1; }
+    # The Work block's steps (run work-prepare ... work-prompts, slice 127) answer as on a mocked checkout: no head,
+    # the rules' .ai-instructions at /mock, and the mock-<kind>-prompt and mock-<kind>-claude-md texts
+    # (test/tool_stub.bash). main() tests never reach the host's podman: the stub reads no agent image SHA, and a
+    # test that needs one stubs podman or current_agent_image_sha itself.
+    : > "${TOOL_STUB_DIR}/main-mocks"
     pull_agent_image_once() { return 0; }
     make_stub podman 'exit 1'
-    # Default: no human-taken-over PR for an Issue (#1131) - tests that exercise the
-    # stand-off paths override it individually. A PR's own stand-off (pr_standoff_verdict) is
-    # answered by the tool stub's discovery pr-standoff stand-in, from the PR JSON the test gives.
-    find_human_taken_over_pr_for_issue() { return 1; }
-    # Default: the auto-merge-unsupported board fallback never matches (#1479) - matches every
-    # pre-existing test's expectation byte-for-byte, since pr_json_is_terminal's behaviour before
-    # this fallback existed is exactly what "no fallback match" reproduces. Tests exercising the
-    # fallback itself override this individually.
-    pr_review_pipeline_finished_without_auto_merge() { return 1; }
-    # Default: no repo allows auto-merge and nothing is ever armed (#1798), so the #1479 fallback
-    # tests above stay settled and no test reaches the real gh. Tests of the re-arm path override.
-    repo_allows_auto_merge() { return 1; }
-    arm_missing_auto_merge() { return 1; }
+    # A PR's own stand-off (pr_standoff_verdict) is answered by the tool stub's discovery pr-standoff stand-in, from
+    # the PR JSON the test gives.
+    # run issue-path's stand-in (test/tool_stub.bash) cannot call the shell's functions, so the Issue fetch_issue_json
+    # gives (a test's own, or lib's through the gh stub), whether issue_json_has_blocked_label takes it for Blocked and
+    # the trusted logins get_trusted_logins gives are handed to it, as the tool reads them itself
+    eval "_issue_path_for_item_under_test() $(declare -f issue_path_for_item | sed 1d)"
+    issue_path_for_item() {
+        local json blocked="" _TRUSTED_LOGINS_JSON file=""
+        _TRUSTED_LOGINS_JSON=$(get_trusted_logins) || _TRUSTED_LOGINS_JSON=""
+        # A test that gives the Issue with its own fetch_issue_json (lib has none since slice 127 of 128) hands it
+        # over in a file; otherwise the stand-in fetches it with the gh stub, as the tool does
+        if declare -F fetch_issue_json > /dev/null; then
+            file="${TEST_TMP}/tool-stub-issue.json"
+            rm -f "${file}"
+            if json=$(fetch_issue_json "$1"); then
+                printf '%s' "${json}" > "${file}"
+                # A test's own issue_json_has_blocked_label decides Blocked; without one the stand-in reads the labels
+                if declare -F issue_json_has_blocked_label > /dev/null; then
+                    blocked=false
+                    ! issue_json_has_blocked_label "${json}" || blocked=true
+                fi
+            fi
+        fi
+        TOOL_STUB_ISSUE_JSON_FILE="${file}" TOOL_STUB_ISSUE_BLOCKED="${blocked}" _issue_path_for_item_under_test "$@"
+    }
     # Stub resolve_gh_me for the assignee standoff check (#1142) - no real gh call
     # in integration tests.  := preserves any _GH_ME set directly by unit tests.
     resolve_gh_me()                      { _GH_ME="${_GH_ME:-testuser}"; return 0; }
-    find_ai_instructions()      { printf '/mock/.ai-instructions\n'; }
-    host_to_container_path()    { printf '%s\n' "$1"; }
-    build_issue_prompt()        { printf 'mock-issue-prompt\n'; }
-    build_pr_prompt()           { printf 'mock-pr-prompt\n'; }
-    build_issue_claude_md()     { printf 'mock-issue-claude-md\n'; }
-    build_pr_claude_md()        { printf 'mock-pr-claude-md\n'; }
-    invoke_claude()             { return 0; }
     # The pre-commit pre-check (#1785) is tested in test/precheck.bats; main() tests skip it.
     prepare_precheck_section() {
         PRECHECK_SECTION=""
         PRECHECK_SESSION_LOG=""
         return 0
     }
-    compute_pr_fingerprint()    { printf 'new-fp\n'; }
-    compute_issue_fingerprint() { printf 'new-fp\n'; }
-    save_pr_fingerprint()       { return 0; }
-    save_issue_fingerprint()    { return 0; }
     # Default: no unaddressed trusted comment recorded/observed (#1307) - tests exercising the
     # unaddressed-comment override (terminal-skip/non-agentic-rebase bypass, save timing) set
     # fetch_pr_json's "comments" and/or these individually.
-    load_pr_last_agent_comment_seen()    { printf ''; }
-    save_pr_last_agent_comment_seen()    { return 0; }
-    fetch_pr_latest_trusted_comment_timestamp() { printf ''; }
-    fingerprint_issue_json()    { printf 'issue-fp-default\n'; }
-    load_issue_fingerprint()    { printf ''; }
     # No Workflow board by default (#1204) - tests exercising board-approval behaviour override
     # these individually, matching how fetch_board_approved_items itself is a no-op when
     # _WF_PROJECT_ID is empty.
     discover_or_create_workflow_project() { return 0; }
     fetch_board_approved_items()          { return 0; }
-    tag_pr_closed_issue()       { return 0; }
-    is_owner_rate_limited()       { return 1; }
     load_env_config()             { return 0; }
     validate_config()             { return 0; }
     get_trusted_logins()          { printf '["credfeto"]\n'; }
-    fetch_pr_review_comments()    { printf '[]\n'; }
-    fetch_pr_issue_comments()     { printf '[]\n'; }
-    # Default: the required-check lookup fails, leaving each fixture's own isRequired values (or
-    # their absence) exactly as written. Tests of the annotation path override this.
-    fetch_pr_required_check_names() { return 1; }
-    head_commit_has_running_check_runs() { return 1; }
     notify_discord_work_item()         { return 0; }
-    notify_discord_pr_waiting()        { return 0; }
     notify_discord_no_work()           { return 0; }
     notify_discord_blocked_item()      { return 0; }
     notify_discord_blocked_issue_replanning() { return 0; }
-    notify_discord_pr_needs_approval() { return 0; }
     notify_discord_claude_error()      { return 0; }
     notify_discord_rate_limited()      { return 0; }
     notify_discord_low_disk_space()    { return 0; }
@@ -117,7 +98,6 @@ setup_main_mocks() {
     notify_discord_session_stalled()   { return 0; }
     run_daily_digest_rollover()        { return 0; }
     check_disk_space()                 { return 0; }
-    sync_pr_labels_from_linked_issues() { return 0; }
     # The work list (read_work_queue) comes from the tool stub's discovery work-queue stand-in (test/tool_stub.bash).
     # A test gives its own feed by defining priorities_feed_stub, which prints the open, non-on-hold items as the
     # feed's filter would, or returns 1 for an unreachable feed and 2 for an unparseable one; the stand-in then reads
@@ -174,33 +154,34 @@ STUBEOF
     make_stub gpg-connect-agent 'exit 0'
 }
 
-stub_podman_run_logging_args() {
-    local args_log="$1"
-    mkdir -p "${REPO_WORK_DIR}" "${RULES_DIR}"
-    make_stub_multiline podman \
-        "[ \"\$1\" = \"pull\" ] && exit 0" \
-        "[ \"\$1\" = \"inspect\" ] && exit 1" \
-        "printf '%s\\n' \"\$@\" >> \"${args_log}\"" \
-        "printf '{\"session_id\":\"12345678-1234-1234-1234-123456789abc\",\"result\":\"done\"}\\n'"
-}
-
-# main mocks for Issue 10, open and not Blocked, pivoting to PR 99; the caller stubs the PR's state.
+# main mocks for Issue 10, open and not Blocked, pivoting to PR 99 (run pr-path's stand-in; tool_stub_pr_json gives its JSON).
 setup_main_pivot_mocks() {
     setup_main_mocks
     priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
-    find_open_nonblocked_pr_for_repo() { printf '99\n'; }
+    tool_stub_pivot_pr 99
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }
 }
 
-# Has the stub tool answer `predicate pr-has-pending-ci-checks` from the pull request JSON it is given: pending
-# when a check in its rollup has not completed or annotate_pr_json_head_check_runs flagged a running head-commit
-# check run. A stand-in for tests that drive the CI gate through main; the predicate's own cases are the tool's.
-stub_pending_ci_checks_from_rollup() {
-    tool_stub_answer_run 'jq -e '\''.headCheckRunsRunning == true
-        or any(.statusCheckRollup[]?; (.status // "COMPLETED") != "COMPLETED" or (.state // "") == "PENDING")'\'' \
-        > /dev/null 2>&1 && exit 0
-exit 3' predicate pr-has-pending-ci-checks
+
+# Writes an item's invocation counters as the tool's state save-invocations writes them: write_invocation_counts
+# <PullRequest|Issue> <id> <total> <idle>, for a test that needs counters on disk before the code under test reads them
+write_invocation_counts() {
+    "${ORCHESTRATOR_CMD}" state save-invocations --session-dir "${SESSION_BASE_DIR}" --type "$1" --id "$2" \
+        --total "$3" --idle "$4" < /dev/null
+}
+
+# Fills the pull request field arrays from <pr_json> as run pr-path's answer fills them (_pr_path_take, lib/github),
+# with the tool stub's discovery pr-fields read (pr-fields-for while _GH_ME is resolved), for a test of the shell code
+# that reads them
+set_pr_fields_from_json() {
+    local -a fields=()
+    if [ -n "${_GH_ME:-}" ]; then
+        mapfile -d '' -t fields < <(printf '%s' "$1" | "${ORCHESTRATOR_CMD}" discovery pr-fields-for --me "${_GH_ME}")
+    else
+        mapfile -d '' -t fields < <(printf '%s' "$1" | "${ORCHESTRATOR_CMD}" discovery pr-fields)
+    fi
+    _pr_path_take "${_GH_ME:-}" "" "" "" "" "${#fields[@]}" "${fields[@]}"
 }

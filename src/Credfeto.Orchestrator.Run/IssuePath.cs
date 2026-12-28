@@ -7,7 +7,7 @@ namespace Credfeto.Orchestrator.Run;
 // An Issue's path from its board read on (slices 125 and 126 of 128 of #252), as oneshot's Issue block took it: the
 // plan-block marker cleared once the card is at or past Approved, the fingerprint against the saved one, then for an
 // unchanged Issue the plan comment, an orphaned branch's recovery, a resumable branch, the idle budget and the plan gate
-// with its Blocked writes and self-heal, and last the stand-off from a pull request a human is developing. The board's
+// with its Blocked writes and self-heal, and last the stand-off from a pull request someone else owns. The board's
 // two answers come from bash's own read, so the gate is exactly as strict as before: an Issue whose card is not at or
 // past Approved and which has a plan posted is never worked while unchanged, whatever its idle budget; the self-heal
 // only adds Blocked
@@ -68,7 +68,7 @@ public sealed partial class IssuePath
             ?? IssuePathDecision.Worked(fingerprint: fingerprint, idleAdvance: idleAdvance);
     }
 
-    private string? Fingerprint(IssuePathRequest request)
+    internal string? Fingerprint(IssuePathRequest request)
     {
         string planApproved = request.PlanApproved ? "true" : "false";
 

@@ -51,6 +51,9 @@ internal sealed partial class RestRun
 
     public IPullRequestRestTools Tools { get; }
 
+    // oneshot's pivot check for an unchanged pull request (PullRequestRest's Take): true when the Issue changed
+    public Func<bool>? IssueChanged { get; init; }
+
     public PullRequestRestRequest Request { get; }
 
     public RestPlan Plan { get; }

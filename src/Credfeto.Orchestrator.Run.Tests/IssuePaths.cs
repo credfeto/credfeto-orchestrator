@@ -53,6 +53,8 @@ internal static class IssuePaths
             TrustedUsers: """["owner"]""",
             McpEndpoint: "https://mcp.example/mcp",
             Creator: "creator-bot",
+            FetchAttempts: 2,
+            FetchDelaySeconds: 0,
             IssueJson: json
         );
     }

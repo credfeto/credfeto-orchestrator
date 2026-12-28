@@ -7,8 +7,7 @@
 # or Issue JSON $2 on stdin. The further arguments are the command's options; an option named --*-file is followed by
 # the content to put in that file, which goes to the tool in a temporary file so no value meets the per-argument size
 # limit. The tool's output and exit status are passed through: a predicate's true is exit 0 and its false exit 3, and
-# input the tool cannot read is exit 1, so a missing or failing tool reads as false, but for the plan-approval
-# predicates, which take it as unknown (_plan_predicate_with_orchestrator_cmd). The predicates' own tests are the
+# input the tool cannot read is exit 1, so a missing or failing tool reads as false. The predicates' own tests are the
 # tool's (src/, over test/fixtures/predicates-parity.json).
 _predicate_with_orchestrator_cmd() {
     local name="$1" json="$2" file status=0
@@ -37,38 +36,11 @@ _predicate_with_orchestrator_cmd() {
     return "${status}"
 }
 
-# Asks `ORCHESTRATOR_CMD checks <query>` (#252), which answers one of the routing and label reads below and
-# priority_for_labels (lib/workflow-board), with $2 on stdin as a here-string (the pull request, Issue or labels JSON;
-# empty for a query that reads none) and the further arguments as its options. Returns 0 when the tool answered, with
-# what it printed in checks_tool_output and its status, 0 or 1, in checks_tool_status, both locals of the caller.
-# Returns 1 with a warning when the tool fails or refuses (exit 3: input it cannot read as bash would), and the caller
-# then gives its own answer for "unknown", named in its header. The tool's logic is tested in C#
-# (test/fixtures/checks-parity.json).
-_checks_tool_answers() {
-    local query="$1" input="$2" text status
-    shift 2
-    # The tool's exit status after a dot keeps the output's own trailing newlines, which $(...) would drop
-    text=$(
-        "${ORCHESTRATOR_CMD}" checks "${query}" "$@" <<< "${input}" 2> /dev/null
-        printf '.%s' "$?"
-    )
-    status=${text##*.}
-    case "${status}" in
-        0 | 1)
-            checks_tool_output=${text%.*}
-            checks_tool_status=${status}
-            return 0
-            ;;
-    esac
-    warn "${ORCHESTRATOR_CMD} checks ${query} failed (exit ${status})"
-    return 1
-}
-
 # Whether the PR still carries the .deleteme.now placeholder a template repo's opening commit adds
 # (agent-roles.instructions.md, Changelog skip case): the real change has not landed, so the PR
 # must never be treated as ready or settled. Only the first 100 files are visible in pr_json, which
-# is enough because a placeholder-only PR has one. Optional second argument "fields": the caller has just run
-# read_pr_fields on this same JSON, so the tool's answer from _PR_FIELDS_ROUTING decides when it gave one (#252).
+# is enough because a placeholder-only PR has one. Optional second argument "fields": run pr-path has just read
+# this same JSON (_pr_path_take), so the tool's answer from _PR_FIELDS_ROUTING decides when it gave one (#252).
 pr_json_has_placeholder_file() {
     local pr_json="$1" answer_rc=0
     if [ "${2:-}" = fields ]; then
@@ -78,7 +50,7 @@ pr_json_has_placeholder_file() {
     _predicate_with_orchestrator_cmd pr-has-placeholder-file "${pr_json}" > /dev/null 2>&1 || return 1
 }
 
-# Returns 0 (true) when routing answer <index> of the tool's last read_pr_fields (_PR_FIELDS_ROUTING: 0
+# Returns 0 (true) when routing answer <index> of the tool's last pull request read (_PR_FIELDS_ROUTING: 0
 # changes requested, 1 review required, 2 DIRTY or BEHIND, 3 placeholder file) is true, 1 when it is false, and 2 when
 # the tool gave no true or false answer, so the caller runs its own check (#252).
 _pr_fields_routing_answer() {
@@ -90,369 +62,11 @@ _pr_fields_routing_answer() {
     esac
 }
 
-# Returns 0 (true) when the pull request the caller has just read with read_pr_fields cannot merge as it stands
+# Returns 0 (true) when the pull request run pr-path has just read cannot merge as it stands
 # because its branch conflicts with or is behind its base (the tool's answer for jq -e '.mergeStateStatus == "DIRTY"
 # or .mergeStateStatus == "BEHIND"', _PR_FIELDS_ROUTING), 1 when it can, and 2 with no read to take it from (#252).
 pr_json_dirty_or_behind() {
     _pr_fields_routing_answer 2
-}
-
-# Prints pr_json with each statusCheckRollup entry's isRequired set from required_names_json (the
-# output of fetch_pr_required_check_names), matched on the check's name or legacy context.
-# GitHub's own required-check rules are keyed on that name, so a name match is the same test it
-# applies. When a required name has no statusCheckRollup entry at all (a required check that has
-# not reported on this commit yet, for example while the Actions queue is backed up),
-# requiredChecksNotYetReported is also set, so pr_json_has_pending_ci_checks waits for it rather
-# than treating CI as finished because every entry that is there is terminal (#1847). The same
-# names are reused for the post-session re-read, so after a push to a new commit they are missing
-# again until they report.
-# When required_names_json is "[]" (the lookup succeeded but nothing on this commit is
-# required) base_requires_checks (fetch_branch_requires_status_checks: "true", "false", or empty
-# when unknown) says which of two cases that is:
-# - "false", the base branch requires nothing (no branch protection): every entry is marked
-#   required, which is how such a repo was treated before required-ness was looked up at all.
-#   With no rule saying a check can be ignored, a failing check still has to be fixed and pending
-#   CI still has to finish first. Marking them all optional would let the predicates below
-#   disagree about the same failing check, pr_json_is_terminal waiting on it while
-#   pr_json_has_failed_required_check denied it.
-# - "true", the base branch requires checks but none has reported on this commit yet (just after a
-#   push, or a required workflow whose paths filter this PR does not match): every present entry is
-#   marked not required, since GitHub says so for each of them, and requiredChecksNotYetReported
-#   is set so pr_json_has_pending_ci_checks still waits for the required ones rather than treating
-#   CI as finished. A failing optional check is then neither a failed required check nor a reason
-#   to stop waiting.
-# - empty: pr_json is printed unchanged, as below.
-# When required_names_json is empty (the lookup failed, or set_pr_required_checks skipped it because
-# every check passed) pr_json is printed unchanged: entries stay without isRequired, which every
-# predicate below reads as "required-ness unknown".
-annotate_pr_json_required_checks() {
-    local pr_json="$1" required_names_json="${2:-}" base_requires_checks="${3:-}"
-    local annotated
-    if annotated=$(_predicate_with_orchestrator_cmd pr-annotate-required-checks "${pr_json}" \
-        --required-file "${required_names_json}" --base-requires-checks "${base_requires_checks}" 2> /dev/null && printf x); then
-        printf '%s' "${annotated%x}"
-    else
-        printf '%s' "${pr_json}"
-    fi
-}
-
-# Returns 0 (true) when every statusCheckRollup entry has finished and passed: a CheckRun (it has
-# .status) whose conclusion is SUCCESS, SKIPPED or NEUTRAL, or a legacy StatusContext (no .status)
-# whose state is SUCCESS. Also true for an empty rollup. On such a PR no predicate here can come
-# out differently for knowing which checks are required, so the lookup is not worth an API call.
-pr_json_has_only_passed_checks() {
-    local pr_json="$1"
-    _predicate_with_orchestrator_cmd pr-has-only-passed-checks "${pr_json}" > /dev/null 2>&1 || return 1
-}
-
-# Sets the caller's pr_required_checks from fetch_pr_required_check_names (lib/github) and
-# annotates the caller's pr_json with them (annotate_pr_json_required_checks), by dynamic scoping
-# like set_pr_has_unaddressed_comment: only call from main()'s per-item loop. Shared by the
-# issue-pivot and direct-PR paths. The lookup is skipped, leaving pr_required_checks empty, when
-# every check has already passed (pr_json_has_only_passed_checks). When it returns "[]" the base
-# branch (pr_json's baseRefName) is also asked whether it requires any check at all
-# (fetch_branch_requires_status_checks), and the answer is kept in the caller's
-# pr_base_requires_checks for the post-session re-read; that call is made only then, since a
-# non-empty list already says which checks are required. A failed lookup, of either kind, leaves
-# pr_required_checks empty rather than failing the item: see annotate_pr_json_required_checks for
-# how each predicate reads unknown required-ness. A failed lookup is warned about, once per item per
-# tick since this runs once per item, and sets the caller's pr_required_checks_lookup_failed to
-# "true" ("false" otherwise): with required-ness unknown, pr_json_has_failed_required_check cannot
-# see a failed required check, so a lookup that keeps failing would otherwise quietly turn that
-# detection off. oneshot passes the flag to block_pr_for_idle_exhausted_no_progress, whose Blocked
-# reason then says a failed required check could not be ruled out instead of claiming none failed,
-# and plan_unchanged_pr_reinvocation passes it to pr_next_phase_for_board_status, which then still
-# routes a failing check to PHASE C. The caller has just run read_pr_fields on this same pr_json, so the base branch
-# comes from _PR_FIELDS_MERGE; with no read to take it from, the lookup counts as failed (#252).
-set_pr_required_checks() {
-    local item_id="$1" base_branch
-    pr_required_checks=""
-    # shellcheck disable=SC2034  # pr_base_requires_checks is main()'s local
-    pr_base_requires_checks=""
-    # shellcheck disable=SC2034  # pr_required_checks_lookup_failed is main()'s local
-    pr_required_checks_lookup_failed=false
-    # shellcheck disable=SC2154  # pr_json is main()'s local, read via dynamic scoping
-    if ! pr_json_has_only_passed_checks "${pr_json}"; then
-        if ! pr_required_checks=$(fetch_pr_required_check_names "${item_id}"); then
-            pr_required_checks=""
-            # shellcheck disable=SC2034  # see above
-            pr_required_checks_lookup_failed=true
-            warn "Failed to look up the required checks for PR #${item_id}: a failed required check cannot be detected this tick"
-        elif [ "${pr_required_checks}" = "[]" ]; then
-            base_branch="${_PR_FIELDS_MERGE[2]-}"
-            if [ "${#_PR_FIELDS_MERGE[@]}" -ne 3 ] \
-                || ! pr_base_requires_checks=$(fetch_branch_requires_status_checks "${base_branch}"); then
-                pr_required_checks=""
-                pr_base_requires_checks=""
-                # shellcheck disable=SC2034  # see above
-                pr_required_checks_lookup_failed=true
-                warn "Failed to look up whether the base branch of PR #${item_id} requires any check: a failed required check cannot be detected this tick"
-            fi
-        fi
-    fi
-    pr_json=$(annotate_pr_json_required_checks "${pr_json}" "${pr_required_checks}" "${pr_base_requires_checks}")
-}
-
-# Returns 0 (true) if the PR has reached a terminal state the orchestrator should stop driving:
-# auto-merge is enabled and no required check has hard-failed (it will merge once the remaining
-# checks/approvals land).  Merged/closed PRs never reach here (filtered earlier as non-OPEN);
-# Blocked PRs are filtered by their label.  Auto-merge alone is not enough - it can be enabled
-# long before a later push breaks a required check, at which point GitHub will never complete
-# the merge and the orchestrator needs to step back in and fix it rather than walk away.  Uses
-# the same CheckRun-vs-legacy-StatusContext classification as pr_json_has_pending_ci_checks.
-# Unlike pr_json_has_failed_required_check, a failing check whose required-ness is unknown still
-# blocks "terminal" here: walking away from a PR that may never merge is the costlier mistake.
-# Superseded runs are ignored, as they are there.
-# GitHub's own mergeStateStatus (e.g. BLOCKED) is deliberately not consulted here - it reflects
-# GitHub's own merge-readiness computation (missing reviews, branch-protection rules, etc.), not
-# something the orchestrator itself has any part in, and is not a reliable signal that the PR
-# needs a human (#1266). isDraft is checked explicitly rather than trusted to keep
-# autoMergeRequest null: GitHub disallows enabling auto-merge on a draft PR, but does not
-# document that converting an already-armed PR back to draft clears autoMergeRequest, so a
-# non-null value must not be treated as terminal for a PR that is currently a draft.
-# Optional second argument review_pipeline_finished ("true"/"false", default "false"): substitutes
-# for the autoMergeRequest check, for a repo where auto-merge cannot be armed at all (unsupported,
-# so agent-roles.instructions.md's Phase D P3 fell back to `gh pr ready` instead). autoMergeRequest
-# is only ever a proxy for "the review pipeline actually finished" - a caller unable to arm
-# auto-merge must supply that same fact some other way (see pr_review_pipeline_finished_without_
-# auto_merge, lib/workflow-board) rather than this PR staying permanently non-terminal (#1479: on
-# such a repo, a settled PR was invoked repeatedly forever, and never got the review-needed
-# notification, because both were gated on autoMergeRequest alone). The remaining checks (no
-# CHANGES_REQUESTED, no failed required check) still apply regardless of which signal made the
-# pipeline "finished" - either can go stale after the fact and both still need a human.
-pr_json_is_terminal() {
-    local pr_json="$1" review_pipeline_finished="${2:-false}"
-    _predicate_with_orchestrator_cmd pr-is-terminal "${pr_json}" \
-        --review-pipeline-finished "${review_pipeline_finished}" > /dev/null 2>&1 || return 1
-}
-
-# Returns 0 when the repository $1 allows auto-merge (its allow_auto_merge setting, the one cfwf's
-# read_auto_merge_allowed reads), 1 when it does not, and 2 when the setting cannot be read. Each
-# answer read is kept in _REPO_AUTO_MERGE_ALLOWED for the rest of the run (#1798). The gh call stays here; the tool
-# reads its response (`discovery github-response-field --field allow-auto-merge`, through _wf_gh_read, #252), and a
-# response it cannot read is a setting that cannot be read.
-repo_allows_auto_merge() {
-    local repo="$1" allowed
-    allowed="${_REPO_AUTO_MERGE_ALLOWED["${repo}"]:-}"
-    if [ -z "${allowed}" ]; then
-        allowed=$(_wf_gh_read /dev/null github-response-field --field allow-auto-merge $'^(true|false)\n$' \
-            api "repos/${repo}") || return 2
-        [[ "${allowed}" =~ ^(true|false)$ ]] || return 2
-        _REPO_AUTO_MERGE_ALLOWED["${repo}"]="${allowed}"
-    fi
-    [ "${allowed}" = true ]
-}
-
-# Returns 0 (true) when merge answer <index> of the caller's last read_pr_fields (_PR_FIELDS_MERGE: 0 no auto-merge
-# request, 1 the merge waits on a review) is true, 1 when it is false, and 2 with no read to take it from (#252).
-_pr_fields_merge_answer() {
-    [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ] || return 2
-    case "${_PR_FIELDS_MERGE[$1]}" in
-        true) return 0 ;;
-        false) return 1 ;;
-    esac
-    return 2
-}
-
-# Returns 0 (true) when the pull request the caller has just read with read_pr_fields has no auto-merge request (the
-# tool's answer for jq -e '.autoMergeRequest == null'), 1 when it has one, and 2 with no read to take it from (#252).
-pr_json_auto_merge_unset() {
-    _pr_fields_merge_answer 0
-}
-
-# Returns 0 (true) when merging the pull request the caller has just read with read_pr_fields waits on a review GitHub
-# reports (its reviewDecision is REVIEW_REQUIRED or APPROVED), 1 when it does not, and 2 with no read to take it from
-# (#252).
-pr_json_review_gated() {
-    _pr_fields_merge_answer 1
-}
-
-# Returns 0 (true) when a PR whose review pipeline has finished without auto-merge (the board says
-# Human Review and autoMergeRequest is null; see pr_review_pipeline_finished_without_auto_merge,
-# lib/workflow-board) should have auto-merge armed by oneshot itself rather than be called settled
-# (#1798). The cfwf MCP pr_hand_off tool arms it once the PR is ready, so a missing request means that step was
-# skipped or lost (an older hand-off deferred it, or it was turned off since), and a settled PR
-# without it never merges when it is approved. Everything pr_json_is_terminal asks besides the
-# auto-merge request must hold (not a draft, no failed required check, no CHANGES_REQUESTED), and
-# the repository $2 must allow auto-merge: where it does not, or that cannot be read, the #1479
-# board fallback stands and the PR is settled. Arming must never merge at once, so the base must
-# gate the merge: a review GitHub reports as required (reviewDecision REVIEW_REQUIRED, or APPROVED)
-# or a required status check on the base branch (fetch_branch_requires_status_checks). A base that
-# requires neither, or whose checks cannot be read, is left as hand-off leaves it: ready, for a
-# human to merge. The caller has just run read_pr_fields on this same JSON, so the auto-merge, review and base branch
-# answers come from _PR_FIELDS_MERGE; any of them it cannot take from there leaves the PR as it is (#252).
-pr_should_arm_missing_auto_merge() {
-    local pr_json="$1" repo="$2" base requires_checks gated_rc=0
-    pr_json_auto_merge_unset || return 1
-    pr_json_is_terminal "${pr_json}" true || return 1
-    repo_allows_auto_merge "${repo}" || return 1
-    pr_json_review_gated || gated_rc=$?
-    case "${gated_rc}" in
-        0) return 0 ;;
-        1) ;;
-        *) return 1 ;;
-    esac
-    base="${_PR_FIELDS_MERGE[2]}"
-    requires_checks=$(fetch_branch_requires_status_checks "${base}" "${repo}") || return 1
-    [ "${requires_checks}" = true ]
-}
-
-# Arms merge-commit auto-merge on PR $1 of the repository $2, non-agentically (#1798): the request
-# the cfwf MCP pr_hand_off tool makes, `gh pr merge --auto --merge`, never --admin, pinned to the head
-# the caller's read_pr_fields gave (pr_field head-sha, #252) so a push since it was read is never merged unseen. Then
-# reads the PR again and returns 0 only when GitHub shows the auto-merge request; 1 when the head is not a commit SHA
-# (or no read gave one), the request fails, or the re-read does not confirm it. Both gh calls stay here; the
-# tool reads the re-read's response (`discovery github-response-field --field auto-merge-armed`, through _wf_gh_read,
-# #252), and a response it cannot read does not confirm the request.
-arm_missing_auto_merge() {
-    local item_id="$1" repo="$2" head armed
-    head=$(pr_field head-sha) || return 1
-    [[ "${head}" =~ ^[0-9a-f]{40}$ ]] || return 1
-    gh pr merge "${item_id}" --repo "${repo}" --auto --merge --match-head-commit "${head}" > /dev/null 2>&1 || return 1
-    armed=$(_wf_gh_read /dev/null github-response-field --field auto-merge-armed $'^(true|false)\n$' \
-        pr view "${item_id}" --repo "${repo}" --json autoMergeRequest) || return 1
-    [ "${armed}" = true ]
-}
-
-# Returns the newest trusted-activity timestamp in pr_json - top-level comments, reviews, inline
-# review comments (via the optional third argument), AND (via the optional fourth argument)
-# REST-fetched top-level issue comments - or empty string if there is none. trusted_logins,
-# review_comments_json, and issue_comments_json follow fingerprint_pr_json's shapes exactly (JSON
-# array or "null" to trust everyone; REST-shaped comments, author under `.user.login`, timestamp
-# under `.updated_at`), and this deliberately covers the same activity sources fingerprint_pr_json
-# hashes - omitting reviews/inline comments here would let a trusted review or inline comment
-# change the general PR fingerprint while never registering as "unaddressed", reproducing #1307's
-# exact symptom via a different surface. GitHub CLI's `--json comments` never actually populates
-# `updatedAt` (verified live - only `createdAt` is present), so pr_json.comments alone only ever
-# detects a *new* top-level comment, never an edit to an already-seen one; the fourth argument
-# closes that gap by feeding in fetch_pr_issue_comments's REST-shaped array, which does carry a
-# real `updated_at` per comment (#1309). Kept alongside rather than replacing pr_json.comments so
-# every existing call site/test built on the latter keeps working unchanged - the two sources
-# describe the same underlying comments, so folding both into the same max-timestamp union is
-# always safe (a real edit's `updated_at` can only be >= its `created_at`/`createdAt`).
-# Used to record the newest trusted comment a genuine agent invocation was given (oneshot computes it
-# from the pre-session PR state and saves it via save_pr_last_agent_comment_seen, #1307), to detect a
-# trusted comment posted during a session (via fetch_pr_latest_trusted_comment_timestamp), and, via
-# pr_json_has_unaddressed_trusted_comment below, to decide whether one is still unaddressed.
-# Optional fifth argument exclude_login: the orchestrator's own login (_GH_ME). It is a trusted
-# collaborator, so without this its own status comments would count as new trusted activity: a
-# session whose only output was its own comment would look like progress, and would move the
-# last-seen marker as if another trusted commenter had spoken. Empty excludes nothing.
-pr_json_latest_trusted_comment_timestamp() {
-    local pr_json="$1" trusted_logins="${2:-null}" review_comments_json="${3:-[]}" issue_comments_json="${4:-[]}" exclude_login="${5:-}"
-    local latest
-    latest=$(_predicate_with_orchestrator_cmd pr-latest-trusted-comment-timestamp "${pr_json}" \
-        --trusted-file "${trusted_logins}" --review-comments-file "${review_comments_json}" \
-        --issue-comments-file "${issue_comments_json}" --exclude-login "${exclude_login}") || return 1
-    printf '%s' "${latest}"
-}
-
-# Returns 0 (true) if any trusted-activity timestamp (top-level comment, review, or inline review
-# comment) is newer than last_seen_timestamp: a trusted commenter has said something an agent
-# has not actually read yet. An empty last_seen_timestamp (no prior record from
-# load_pr_last_agent_comment_seen) counts any trusted activity as unaddressed, so a PR with no
-# recorded history is never silently skipped. This is a deliberate one-time cost on first deploy:
-# every already-open PR with any trusted comment history gets exactly one forced real invocation
-# the first time it's observed (no marker file yet) before the marker exists to compare against -
-# accepted rather than "fixed" (e.g. by seeding the marker without an invocation whenever the
-# general fingerprint already matches) because the PR that motivated this fix
-# (funfair-tech/funfair-treasury-reporting#3622) is *exactly* that shape: no marker file, general
-# fingerprint already matching due to historical non-agentic-rebase absorption. Silencing the
-# empty-marker case would silence that PR's own fix (#1307 review). Callers use this to override
-# the free non-agentic-rebase and terminal/"settled" paths in oneshot, both of which would
-# otherwise never let a plain PR comment (as opposed to a formal CHANGES_REQUESTED review) reach a
-# real agent invocation (#1307). Deliberately built on pr_json_latest_trusted_comment_timestamp
-# rather than a second jq pass, so the two functions cannot drift on what counts as "trusted
-# activity" - plain
-# string comparison is safe here because GitHub always emits these as fixed-width ISO-8601 UTC
-# timestamps. Optional sixth argument exclude_login is passed straight through, so the
-# orchestrator's own comments are never "unaddressed" and this agrees with the last-seen marker.
-pr_json_has_unaddressed_trusted_comment() {
-    local pr_json="$1" trusted_logins="${2:-null}" last_seen_timestamp="${3:-}" review_comments_json="${4:-[]}" issue_comments_json="${5:-[]}" exclude_login="${6:-}"
-    local latest
-    latest=$(pr_json_latest_trusted_comment_timestamp "${pr_json}" "${trusted_logins}" "${review_comments_json}" "${issue_comments_json}" "${exclude_login}")
-    [ -n "${latest}" ] && { [ -z "${last_seen_timestamp}" ] || [[ "${latest}" > "${last_seen_timestamp}" ]]; }
-}
-
-# Prints the trusted, non-orchestrator PR activity newer than last_seen_timestamp (the same set
-# pr_json_has_unaddressed_trusted_comment detects) as quotable text for the PR session's
-# generated CLAUDE.md, oldest first: top-level comments (REST issue comments and pr_json.comments
-# describe the same comments, so the pair is de-duplicated on author and body), reviews with a
-# body or a CHANGES_REQUESTED verdict, and inline review comments with their file path. Each body
-# is cut at PR_UNADDRESSED_COMMENT_MAX_CHARS and the whole text at
-# PR_UNADDRESSED_COMMENTS_MAX_CHARS. Prints nothing when there is none. Arguments mirror
-# pr_json_has_unaddressed_trusted_comment's; the comment arrays go through files because their
-# size is unbounded.
-pr_json_unaddressed_trusted_comments_text() {
-    local pr_json="$1" trusted_logins="${2:-null}" last_seen_timestamp="${3:-}" review_comments_json="${4:-[]}" issue_comments_json="${5:-[]}" exclude_login="${6:-}"
-    local text
-    text=$(_predicate_with_orchestrator_cmd pr-unaddressed-trusted-comments "${pr_json}" \
-        --trusted-file "${trusted_logins}" --review-comments-file "${review_comments_json}" \
-        --issue-comments-file "${issue_comments_json}" --exclude-login "${exclude_login}" \
-        --last-seen "${last_seen_timestamp}" --per-comment-max "${PR_UNADDRESSED_COMMENT_MAX_CHARS}") || return 1
-    _cap_unaddressed_trusted_comments_text "${text}"
-}
-
-# Prints pr_json_unaddressed_trusted_comments_text's text $1, cut at PR_UNADDRESSED_COMMENTS_MAX_CHARS
-# characters with a note saying so.
-_cap_unaddressed_trusted_comments_text() {
-    local text="$1"
-    if [ "${#text}" -gt "${PR_UNADDRESSED_COMMENTS_MAX_CHARS}" ]; then
-        text="${text:0:${PR_UNADDRESSED_COMMENTS_MAX_CHARS}}
-[further comments truncated: read the rest on the PR]"
-    fi
-    printf '%s' "${text}"
-}
-
-# Sets the caller's `pr_has_unaddressed_comment` from the caller's pre-fetched
-# `pr_json`/`trusted_logins`/`pr_review_comments`/`pr_issue_comments` and the persisted
-# last-agent-comment-seen marker for item_id. Relies on bash's dynamic scoping of `local`s, same
-# convention as require_trusted_logins (lib/github): must only be called from within main()'s
-# per-item loop, where `pr_json`, `pr_review_comments`, `pr_issue_comments`, and
-# `pr_has_unaddressed_comment` are already declared local. Shared by both PR code paths
-# (issue-pivot and direct-PR) so this derivation cannot drift between them (#1307).
-set_pr_has_unaddressed_comment() {
-    local id="$1" last_seen
-    last_seen=$(load_pr_last_agent_comment_seen "${id}")
-    # shellcheck disable=SC2034  # set via dynamic scoping for the caller, same as
-    # require_trusted_logins (lib/github) does for trusted_logins/count_error
-    pr_has_unaddressed_comment=false
-    # shellcheck disable=SC2034,SC2154  # pr_json/pr_review_comments/pr_issue_comments read here
-    # are set by the caller via dynamic scoping, same as item_repo is for require_trusted_logins
-    # (lib/github)
-    pr_json_has_unaddressed_trusted_comment "${pr_json}" "${trusted_logins}" "${last_seen}" "${pr_review_comments}" "${pr_issue_comments}" "${_GH_ME:-}" \
-        && pr_has_unaddressed_comment=true
-}
-
-# Returns 0 (true) when a PR whose mergeStateStatus is UNKNOWN is behind its base branch, so the
-# caller should treat this tick's merge state as BEHIND: a clean checkout gets the usual
-# non-agentic rebase, and a dirty one on the PR's own branch gets the agent's rebase-first step
-# (#1701, #2055). A rebase makes GitHub recompute the merge state. Without this, an UNKNOWN PR
-# reads as up to date: pr_json_is_terminal ignores mergeStateStatus by design (#1266), and only
-# BEHIND/DIRTY trigger a rebase. UNKNOWN is resolved on the tick it is seen (#2055), with one
-# compare lookup (pr_branch_behind_base). A branch found not behind is recorded, so a PR that stays
-# UNKNOWN is compared again only once UNKNOWN_MERGE_STATE_TIMEOUT_MINUTES have passed
-# (pr_unknown_merge_state_recheck_due). A failed lookup returns 1, leaves the merge state as it is
-# and records nothing, so the next tick tries again. The caller has just run read_pr_fields on this pull request, which
-# pr_branch_behind_base reads (#252).
-pr_merge_state_stuck_behind() {
-    local item_id="$1" repo_full="$2" merge_state="$3"
-    pr_unknown_merge_state_recheck_due "${item_id}" "${merge_state}" || return 1
-    local behind_rc=0
-    pr_branch_behind_base "${repo_full}" || behind_rc=$?
-    case "${behind_rc}" in
-        0)
-            clear_pr_unknown_merge_state "${item_id}"
-            return 0
-            ;;
-        1)
-            save_pr_unknown_merge_state_since "${item_id}" "$(date +%s)"
-            return 1
-            ;;
-        *)
-            return 1
-            ;;
-    esac
 }
 
 # Returns 0 (true) if any required check has definitively failed (an unsuccessful CheckRun
@@ -461,9 +75,9 @@ pr_merge_state_stuck_behind() {
 # settled (idle-parked while waiting on a human, e.g. for review/approval) from one that is
 # idle-parked *despite* an active failure nobody is fixing - the idle-invocation budget alone
 # cannot tell these apart.  Uses the same CheckRun-vs-legacy-StatusContext classification as
-# pr_json_has_pending_ci_checks / pr_json_is_terminal.
+# run pr-path's CI-pending and settled checks.
 # Only a check positively known to be required counts (isRequired == true, set by
-# annotate_pr_json_required_checks), and only its latest run: this feeds the human-facing "failed
+# run pr-path's required-check annotation), and only its latest run: this feeds the human-facing "failed
 # required check" Blocked reason, which must agree with `gh pr checks --required`. A check whose
 # required-ness is unknown, or a failure a later run superseded, never produces that claim.
 pr_json_has_failed_required_check() {
@@ -472,10 +86,10 @@ pr_json_has_failed_required_check() {
 }
 
 # Returns 0 (true) if the latest run of any check whose required-ness is unknown (no isRequired,
-# as annotate_pr_json_required_checks leaves every entry when the required-check lookup failed)
+# as run pr-path's annotation leaves every entry when the required-check lookup failed)
 # has definitively failed. Such a failure may be a failed required check, so it must still be
-# fixed even though pr_json_has_failed_required_check cannot claim it: pr_json_is_terminal already
-# treats it as blocking, and pr_next_phase_for_board_status routes it the same way.
+# fixed even though pr_json_has_failed_required_check cannot claim it: run pr-path's settled check
+# already treats it as blocking, and its next phase routes it the same way.
 pr_json_has_failed_check_of_unknown_requiredness() {
     local pr_json="$1"
     _predicate_with_orchestrator_cmd pr-has-failed-check-of-unknown-requiredness "${pr_json}" > /dev/null 2>&1 || return 1
@@ -495,9 +109,8 @@ gh_noun_for_item_type() {
 
 # Issues a single live, direct `gh ... view --json labels` call - never the tick's own
 # already-fetched JSON - and prints "true"/"false" (or nothing, on failure) for whether the item
-# currently carries a Blocked label. Shared by apply_blocked_label (verify-after-write) and
-# item_confirmed_not_blocked_live (verify-before-reset) so the endpoint/jq shape lives in exactly
-# one place; each caller greps the raw output for the specific literal/fail-safe direction it
+# currently carries a Blocked label, for apply_blocked_label's verify-after-write (the tool's
+# verify-before-reset is its own); the caller greps the raw output for the specific literal/fail-safe direction it
 # needs, since "gh failed" must NOT be conflated with a confirmed true or false reading.
 _live_item_blocked_label_status() {
     local item_type="$1" item_id="$2" item_repo="$3"
@@ -510,7 +123,7 @@ _live_item_blocked_label_status() {
 # Applies the Blocked label to an Issue or PullRequest and VERIFIES it actually landed -
 # `gh ... edit --add-label` can fail silently (e.g. the repo has no "Blocked" label yet), and an
 # unverified label-add is how every escalation path in this file used to lose its escalation:
-# the label never lands, so the next tick's pr_json_has_blocked_label check never catches it, the
+# the label never lands, so the next tick's Blocked-label check never catches it, the
 # item falls back into the work queue, and (because the bot's own comment is trusted) gets
 # re-invoked and re-blocked every tick forever (#1092). Retries once, self-healing by creating
 # the label if it doesn't exist in the repo. Returns 0 only once the label is CONFIRMED present.
@@ -532,15 +145,6 @@ apply_blocked_label() {
     return 1
 }
 
-# Returns 0 (true) only when a live, direct re-check positively confirms the item does NOT
-# currently carry a Blocked label (#1310) - see reset_pr_invocation_counts_if_capped/
-# reset_issue_invocation_counts_if_capped (lib/state) for why this re-check exists. Fails safe:
-# a failed/empty gh response counts as still-blocked, since an inconclusive re-check can't
-# overrule the cached read it exists to double-check.
-item_confirmed_not_blocked_live() {
-    _live_item_blocked_label_status "$1" "$2" "$3" | grep -q '^false$'
-}
-
 # Applies the Blocked label, posts an explanatory comment (only once the label is CONFIRMED -
 # see apply_blocked_label), sends the Discord blocked notification with the same reason, and
 # marks the item for forgiveness, the sequence every automatic blocking path in this file needs,
@@ -548,12 +152,10 @@ item_confirmed_not_blocked_live() {
 # here rather than left as a per-caller opt-in: mark_capped_block_for_forgiveness is itself
 # self-gating (lib/state), a no-op unless the item's invocation total or idle counter is already
 # at/over its cap, so calling it unconditionally on every successful block never marks an item
-# that isn't actually capped, regardless of which reason blocked it. lib/state's own
-# runaway_blocked_marker_file_path header already documents this as "regardless of which
-# mechanism applied the Blocked label". A per-caller opt-in would have required every new
-# blocking function to separately remember to add the call; block_pr_for_ci_timeout below never
-# got such an opt-in at all, so centralising here is also what closes that gap for it (the tool's
-# Issue Blocked writes in run issue-path mark it the same way). Returns apply_blocked_label's own exit status so
+# that isn't actually capped, regardless of which reason blocked it ("regardless of which
+# mechanism applied the Blocked label", as mark_capped_block_for_forgiveness's header says). A per-caller opt-in would have required every new
+# blocking function to separately remember to add the call (the tool's Blocked writes in run
+# issue-path and run pr-path mark it the same way). Returns apply_blocked_label's own exit status so
 # callers can still do their own extra bookkeeping (e.g. clearing a pending-CI state file)
 # conditionally on success.
 apply_blocked_label_with_reason() {
@@ -569,474 +171,8 @@ apply_blocked_label_with_reason() {
     return "${rc}"
 }
 
-# Appends the last session's diagnostic (if any was recorded for this item - see
-# record_last_session_diagnostic, lib/podman) to an idle-exhaustion/runaway Blocked reason,
-# fenced under a short heading and truncated via the same truncate_for_display (lib/discord)
-# notify_discord_permission_denials uses for the same text (#1448). Fencing and truncation both
-# matter: the raw text is tool_input.command/.file_path content (or a short diagnostic-refusal
-# result), which can contain @name or #123 sequences that would otherwise ping a user or
-# cross-link an unrelated issue when posted unfenced into a PR/issue comment. Returns reason
-# unchanged when no marker exists, so callers can always pass their reason through this
-# unconditionally. A diagnostic the tool could not read (load_last_diagnostic's 2, unknown; it has
-# warned) is no diagnostic: the reason is returned unchanged, and the Blocked label and comment the
-# caller applies are the same as for an item with no marker.
-#
-# The diagnostic is attacker-influenceable (it is the literal tool_input.command/.file_path of a
-# denied tool call, which can echo content from an issue/PR body Claude was working from), so any
-# backtick run it contains is neutralised before fencing - otherwise a "```" sequence in the
-# diagnostic would close the fence early and un-fence the remainder, defeating the very protection
-# this comment describes (code review, #1467).
-append_last_diagnostic_to_reason() {
-    local item_type="$1" item_id="$2" reason="$3"
-    local diagnostic
-    diagnostic=$(load_last_diagnostic "${item_type}" "${item_id}") || diagnostic=""
-    [ -n "${diagnostic}" ] || { printf '%s' "${reason}"; return 0; }
-
-    local truncated
-    truncated=$(truncate_for_display "${diagnostic}" 2>/dev/null) || truncated="${diagnostic}"
-    truncated=${truncated//\`/\'}
-
-    local heading="Last session's diagnostic:"
-    # shellcheck disable=SC2016  # the backticks are a literal Markdown code fence, not a substitution
-    printf '%s\n\n%s\n```\n%s\n```' "${reason}" "${heading}" "${truncated}"
-}
-
-# Posts a Blocked-marking comment and label when a PR's idle-invocation budget has been
-# exhausted while a required check is still definitively failed, so a human is pulled in instead
-# of the PR silently rotting forever - the idle budget alone has no way to escalate. The label is
-# applied and VERIFIED first; the comment is only posted once the label is confirmed, so a label
-# failure never produces a comment-without-a-label (which would otherwise re-trigger this same
-# escalation every tick forever, see apply_blocked_label). notify_discord_blocked_item is called
-# directly (it is idempotent per blocked spell) rather than relying on the next tick's
-# pr_json_has_blocked_label check, since that indirection is exactly what a label failure breaks.
-# Forgiveness-marking is handled by apply_blocked_label_with_reason itself, so a human who
-# unblocks before any later tick observes this PR still carrying Blocked still gets a fresh budget.
-block_pr_for_idle_exhausted_failure() {
-    local item_id="$1" item_repo="$2"
-    local reason="This PR has a failed required check and the automation's idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted without further progress. Blocking this PR until a human investigates."
-    reason=$(append_last_diagnostic_to_reason "PullRequest" "${item_id}" "${reason}")
-    apply_blocked_label_with_reason "PullRequest" "${item_id}" "${item_repo}" "${reason}"
-}
-
-# Returns 0 (true) if GitHub's own review-decision aggregate is CHANGES_REQUESTED - a reviewer
-# has asked for changes and not yet re-approved or dismissed. GitHub does not clear this on a new
-# push, so it stays true until a human is satisfied - exactly the signal needed to keep driving a
-# PR that already has auto-merge enabled (which otherwise makes pr_json_is_terminal stop early).
-# Optional second argument "fields": as for pr_json_has_placeholder_file (#252).
-pr_json_has_unaddressed_review_request() {
-    local pr_json="$1" answer_rc=0
-    if [ "${2:-}" = fields ]; then
-        _pr_fields_routing_answer 0 || answer_rc=$?
-        [ "${answer_rc}" -eq 2 ] || return "${answer_rc}"
-    fi
-    _predicate_with_orchestrator_cmd pr-has-unaddressed-review-request "${pr_json}" > /dev/null 2>&1 || return 1
-}
-
-# Returns 0 (true) if GitHub's own review-decision aggregate is REVIEW_REQUIRED - auto-merge is
-# armed and no required check has failed (i.e. the PR is otherwise "settled", see
-# pr_json_is_terminal), but it cannot merge because no approving review exists yet, whether that
-# review was dismissed by a later force-push or was never requested at all. Distinct from
-# pr_json_has_unaddressed_review_request (CHANGES_REQUESTED), which is a reviewer actively asking
-# for changes rather than the PR just sitting unapproved (#1278). Optional second argument "fields": as for
-# pr_json_has_placeholder_file (#252).
-pr_json_needs_review_approval() {
-    local pr_json="$1" answer_rc=0
-    if [ "${2:-}" = fields ]; then
-        _pr_fields_routing_answer 1 || answer_rc=$?
-        [ "${answer_rc}" -eq 2 ] || return "${answer_rc}"
-    fi
-    _predicate_with_orchestrator_cmd pr-needs-review-approval "${pr_json}" > /dev/null 2>&1 || return 1
-}
-
-# Posts a Blocked-marking comment and label when a PR's idle-invocation budget has been exhausted
-# while a reviewer's requested changes are still outstanding, so a human is pulled in instead of
-# the PR silently rotting forever. Same shape as block_pr_for_idle_exhausted_failure, above.
-block_pr_for_idle_exhausted_review() {
-    local item_id="$1" item_repo="$2"
-    local reason="This PR has an unaddressed review requesting changes and the automation's idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted without further progress. Blocking this PR until a human investigates."
-    reason=$(append_last_diagnostic_to_reason "PullRequest" "${item_id}" "${reason}")
-    apply_blocked_label_with_reason "PullRequest" "${item_id}" "${item_repo}" "${reason}"
-}
-
-# Posts a Blocked-marking comment and label when a PR's idle-invocation budget has been exhausted
-# with neither a failed required check nor an unaddressed review request to explain why - the
-# third PR escalation path, covering the "everything's fine, just idle" gap the two siblings above
-# don't (#1463). Without this, pr_should_advance_unchanged keeps returning "park" forever once the
-# idle budget is exhausted and neither sibling condition applies (e.g. a PR sitting at a board
-# column between workflow phases with CI green and no requested changes), with nothing left in
-# oneshot's decision tree to call - the PR silently rotted with zero signal except a human noticing
-# and commenting. Same shape as its two siblings; the "no known blocking reason" wording mirrors
-# the Issue no-progress Blocked reason (the tool's run issue-path) so a human immediately understands why the PR
-# was blocked despite nothing being visibly wrong.
-# Optional third argument required_checks_unknown ("true"/"false", default "false"): set when the
-# required-check lookup failed this tick (set_pr_required_checks), so "no required check has
-# failed" is not something the orchestrator knows; the reason then says so, pointing the human at
-# the lookup rather than asserting the PR has no failed required check.
-# Optional fourth argument pr_json: when the repository has a Workflow board, the reason also gives
-# the PR's board status and the phase the orchestrator expected next from it
-# (pr_next_phase_for_board_status), so a human can see where the review loop stalled (#1650).
-# Without a board, or without pr_json, the reason is unchanged.
-# Optional fifth argument has_unaddressed_comment ("true"/"false", default "false"): set when a
-# trusted comment newer than the agent's last session is waiting (set_pr_has_unaddressed_comment).
-# The reason then names that comment instead of claiming there is no known blocking reason and no
-# unaddressed request (#1977): a maintainer's request on a dependency PR was blocked with exactly that
-# claim while it sat unanswered.
-block_pr_for_idle_exhausted_no_progress() {
-    local item_id="$1" item_repo="$2" required_checks_unknown="${3:-false}" pr_json="${4:-}" has_unaddressed_comment="${5:-false}"
-    local board_status next_phase
-    local reason="This PR's automation idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted with no known blocking reason - no required check has failed and there is no unaddressed review request. Blocking this PR until a human investigates."
-    if [ "${has_unaddressed_comment}" = "true" ] && [ "${required_checks_unknown}" = "true" ]; then
-        reason="This PR's automation idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted while a trusted comment newer than the automation's last session is still unaddressed: the sessions made no progress on it. The lookup of which checks are required failed, so a failed required check could not be ruled out. Blocking this PR until a human investigates."
-    elif [ "${has_unaddressed_comment}" = "true" ]; then
-        reason="This PR's automation idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted while a trusted comment newer than the automation's last session is still unaddressed: the sessions made no progress on it. No required check has failed. Blocking this PR until a human investigates."
-    elif [ "${required_checks_unknown}" = "true" ]; then
-        reason="This PR's automation idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted with no known blocking reason, but the lookup of which checks are required failed, so a failed required check could not be ruled out. There is no unaddressed review request. Blocking this PR until a human investigates."
-    fi
-    if [ -n "${pr_json}" ] && [ -n "${_WF_PROJECT_ID}" ]; then
-        # Populated here, outside the command substitution below, so the per-tick board cache
-        # survives it (as in plan_unchanged_pr_reinvocation).
-        fetch_board_item_statuses
-        board_status=$(board_substatus_for_item "${item_id}")
-        if ! next_phase=$(pr_next_phase_for_board_status "${board_status}" "${pr_json}" "${required_checks_unknown}"); then
-            next_phase="none (the board status names no phase)"
-        fi
-        reason="${reason} Board status: ${board_status}; next phase due: ${next_phase}."
-    fi
-    reason=$(append_last_diagnostic_to_reason "PullRequest" "${item_id}" "${reason}")
-    apply_blocked_label_with_reason "PullRequest" "${item_id}" "${item_repo}" "${reason}"
-}
-
-# Posts a Blocked-marking comment and label when a PR that is unchanged and BEHIND or DIRTY ($3) has
-# been re-run until its idle budget ran out (#1654): every session left the head commit, the board
-# and the trusted comments as they were, so the branch is still not up to date with its base. For
-# DIRTY that means merge conflicts the automation could not resolve (the agent's rebase phase posts
-# the conflict details and stops); for BEHIND, a branch the automation could not bring up to date.
-# Same shape as block_pr_for_idle_exhausted_failure and its siblings, above.
-block_pr_for_idle_exhausted_merge_state() {
-    local item_id="$1" item_repo="$2" merge_state="$3"
-    local reason="This PR's branch is behind its base and the automation could not bring it up to date: its idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted without further progress. Blocking this PR until a human investigates."
-    if [ "${merge_state}" = "DIRTY" ]; then
-        reason="This PR has merge conflicts that the automation could not resolve: its idle-invocation budget (${MAX_PR_IDLE_INVOCATIONS}) is exhausted without a resolution being pushed. Blocking this PR until a human resolves the conflicts."
-    fi
-    reason=$(append_last_diagnostic_to_reason "PullRequest" "${item_id}" "${reason}")
-    apply_blocked_label_with_reason "PullRequest" "${item_id}" "${item_repo}" "${reason}"
-}
-
-# Asks `ORCHESTRATOR_CMD predicate <name>` (#252) the plan-approval predicate below, with the Issue JSON $2
-# and the further arguments as _predicate_with_orchestrator_cmd's. Returns 0 when the tool says true (exit 0), 1 when it
-# says false (exit 3), and 2 with a warning for any other exit: no answer (the tool missing, failing, or lacking the
-# command), or input it cannot read. 2 is unknown, never false: a caller acts on neither answer for an unknown (it
-# skips the Issue for the tick), so the plan-approval gate is never decided by a failure. It has no
-# bash version since slice 96 of ~109 deleted its jq path and the PREDICATES switch; the tool's tests
-# check what it answers (src/, over test/fixtures/predicates-parity.json).
-_plan_predicate_with_orchestrator_cmd() {
-    local name="$1" status=0
-    shift
-    _predicate_with_orchestrator_cmd "${name}" "$@" > /dev/null 2>&1 || status=$?
-    case "${status}" in
-        0) return 0 ;;
-        3) return 1 ;;
-    esac
-    warn "${ORCHESTRATOR_CMD} predicate ${name} gave no answer (exit ${status}); taking its answer as unknown"
-    return 2
-}
-
-# Returns 0 (true) if the pre-fetched Issue JSON contains a comment matching "## Implementation
-# Plan" (case-insensitive), 1 (false) if not, and 2 (unknown) when the tool gives no answer. Same
-# detector used to decide whether an issue needs a plan at all (see the identical check embedded
-# into the generated CLAUDE.md, lib/prompts).
-issue_json_has_plan_comment() {
-    _plan_predicate_with_orchestrator_cmd issue-has-plan-comment "$1"
-}
-
-# Decides whether to re-invoke a PR whose fingerprint is UNCHANGED, so the next workflow phase
-# can run (phases that only advance the board - e.g. a clean review - leave the fingerprint
-# unchanged because the orchestrator re-saves it after each run).  Returns 0 (advance) when the
-# PR is non-terminal and still within the idle budget; 1 (park) otherwise.  Read-only: the idle
-# counter is persisted at invocation time via save_pr_invocation_counts.
-# Optional third argument has_unaddressed_comment ("true"/"false", default "false"): an
-# unaddressed trusted PR comment (#1307) is treated as its own advance-reason that overrides the
-# terminal short-circuit - a comment left on an otherwise-"done" PR still deserves a real look -
-# but it is NOT exempt from the idle budget below: once PR_INVOCATION_IDLE reaches the cap this
-# still returns 1 (park) exactly like any other stuck-unchanged reason, so the caller's
-# failed-check/unaddressed-review-request escalation gets a real chance to fire instead of being
-# silently defeated for as long as the comment stays unaddressed (#1307 review).
-pr_should_advance_unchanged() {
-    local item_id="$1" pr_json="$2" has_unaddressed_comment="${3:-false}"
-    pr_json_is_terminal "${pr_json}" && [ "${has_unaddressed_comment}" != "true" ] && return 1
-    pr_within_idle_budget "${item_id}"
-}
-
-# Returns 0 (true) when the PR's idle counter is still below MAX_PR_IDLE_INVOCATIONS, 1 once it has
-# reached the cap. Loads the PR's counters (load_pr_invocation_counts), so PR_INVOCATION_IDLE and
-# PR_INVOCATION_TOTAL are set for the caller's post-session accounting. Shared by
-# pr_should_advance_unchanged and the unchanged BEHIND/DIRTY re-run in oneshot (#1654), so the cap
-# is tested in one place. Returns 2 (unknown) when the counters cannot be read: neither re-run nor
-# block, so oneshot skips the PR this tick.
-pr_within_idle_budget() {
-    local item_id="$1"
-    load_pr_invocation_counts "${item_id}" || return 2
-    [ "${PR_INVOCATION_IDLE}" -lt "${MAX_PR_IDLE_INVOCATIONS}" ]
-}
-
-# Returns 0 (true) when oneshot's settled check (pr_json_is_terminal) may be applied to a PR in merge
-# state $2 (#1654). A DIRTY PR never: its conflicts need the non-agentic rebase, or an agent. A
-# BEHIND PR only when GitHub reports the review decision REVIEW_REQUIRED (pr_json_needs_review_approval):
-# a PR that is handed off and waits on nothing but a human review gains nothing from an agent
-# session. Without that, a push to the base left every handed-off PR in a repository BEHIND and
-# each one got a session on every tick. A settled BEHIND PR still gets oneshot's non-agentic
-# rebase (#1889), since a base that requires up-to-date branches never merges it otherwise; only
-# the agent session is skipped, unless that rebase conflicts. Once it has an approving review (or
-# has no review decision at all) a BEHIND PR is not settled and takes the same rebase. Any other
-# merge state may be settled. The tool answers it (`checks merge-state-allows-settled`); when it fails, the PR is not
-# called settled this tick, so it is worked as any other PR (#252).
-pr_merge_state_allows_settled() {
-    local pr_json="$1" merge_state="$2" checks_tool_output checks_tool_status
-    _checks_tool_answers merge-state-allows-settled "${pr_json}" --merge-state "${merge_state}" || return 1
-    return "${checks_tool_status}"
-}
-
-# Decides whether a PR session re-invoked with no external change should be left uncharged against
-# the idle budget, from values captured either side of it: Workflow board status, newest trusted
-# comment timestamp with the orchestrator's own login excluded, and head commit. An empty post
-# comment timestamp is inconclusive: oneshot passes one when that lookup failed, when it was not
-# made, or when the pre-session value could not be computed (so the two are not comparable).
-# Prints which signal moved and returns 0 when one did; returns 1, printing nothing, when none did,
-# which is when the session is charged. A board move or a pushed commit is the agent's own
-# progress. A later comment timestamp is not: with the orchestrator's login excluded on both sides,
-# it can only be another trusted commenter's comment that arrived while the session ran, which the
-# agent was never given and which the last-agent-comment-seen marker leaves unaddressed; it still
-# resets the idle count, so the next run that answers it is not parked by an idle cap that comment
-# reached. The orchestrator's own comments never move it, so they cannot cause a re-run loop. An
-# "Unknown" board read on either side is inconclusive rather than a move, because
-# fetch_single_item_workflow_status reports a failed lookup that way too. The head commit stands
-# in for the full fingerprint, which would also see the agent's own comment and the
-# mergeStateStatus/statusCheckRollup fields that change on their own while nothing about the PR
-# does. A comment counts only when strictly later, not merely different: a newest comment deleted (or dropping out
-# of the trusted set) during the session leaves an older timestamp, which is not a comment arriving. The tool answers
-# it (`checks session-progress-reason`); when it fails, nothing is printed and 1 returned, so the session is charged,
-# as when nothing moved (#252).
-pr_session_progress_reason() {
-    local pre_board="$1" post_board="$2" pre_comment_ts="$3" post_comment_ts="$4" pre_head="$5" post_head="$6"
-    local checks_tool_output checks_tool_status
-    _checks_tool_answers session-progress-reason "" \
-        --pre-board "${pre_board}" --post-board "${post_board}" --pre-comment-ts "${pre_comment_ts}" \
-        --post-comment-ts "${post_comment_ts}" --pre-head "${pre_head}" --post-head "${post_head}" || return 1
-    printf '%s' "${checks_tool_output}"
-    return "${checks_tool_status}"
-}
-
-# Prints the board status a PR whose review session reported a clean review should be advanced to,
-# and returns 0, when oneshot should advance the board itself; returns 1 otherwise. PHASE E (code
-# review, board "AI Review") and PHASE F (security review, board "AI Security Review") tell the
-# agent to move the board and post a status comment when the review finds nothing, but a session
-# often ends on the review skill's report alone, so the board, comments and head are unchanged and
-# the session would be charged as idle until the PR is Blocked with a clean review behind it
-# (#1735). Advances only when: a Workflow board exists (_WF_PROJECT_ID), the board read before and
-# after the session agree (neither empty nor "Unknown", which is also how a failed lookup reads),
-# that status is one of the two review statuses, and claude_result_indicates_clean_review
-# (lib/podman) judges the final message clean. Arguments: pre_board, post_board, result_text.
-pr_clean_review_board_advance() {
-    local pre_board="$1" post_board="$2" result_text="$3" next_status
-    [ -n "${_WF_PROJECT_ID:-}" ] || return 1
-    [ -n "${pre_board}" ] && [ "${pre_board}" != "Unknown" ] && [ "${pre_board}" = "${post_board}" ] || return 1
-    case "${pre_board}" in
-        "AI Review") next_status="AI Security Review" ;;
-        "AI Security Review") next_status="AI Coverage" ;;
-        *) return 1 ;;
-    esac
-    claude_result_indicates_clean_review "${result_text}" || return 1
-    printf '%s' "${next_status}"
-}
-
-# Prints the one-line status comment oneshot posts when it advances a review board itself
-# (pr_clean_review_board_advance): the same opening as the comment the phase asks the agent to
-# post, then a note that the orchestrator moved the board. Argument: the status the board moved to. The tool
-# answers it (`checks clean-review-comment`); returns 1, printing nothing, for any other status or when the tool
-# fails (#252).
-pr_clean_review_status_comment() {
-    local checks_tool_output checks_tool_status
-    _checks_tool_answers clean-review-comment "" --status "${1:-}" || return 1
-    printf '%s' "${checks_tool_output}"
-    return "${checks_tool_status}"
-}
-
-# Names the build_pr_claude_md phase an unchanged, non-terminal PR should run next, from its
-# Workflow board status (the agent's own phase marker) and pr_json. Prints the phase and returns 0
-# when one can be named; returns 2 when it cannot, where the caller falls back to invoking without
-# naming a phase. That covers an unknown or unrecognised status (no board, or a custom status) and
-# Complete. Complete is deliberately not read as "nothing left to do" on a PR that is still open
-# and non-terminal: sync_pr_workflow_status_from_linked_issues (lib/workflow-board) raises a PR's
-# card to the highest status among its linked issues, so one already-closed linked issue sets the
-# card to Complete before the PR's own work is done. Invoking without a phase is how every
-# unchanged PR was invoked before the board was consulted, and the agent then works out the phase
-# from the PR itself. A failed required check or a CHANGES_REQUESTED review outranks the board, as
-# it does in the prompt.
-# Optional third argument required_checks_unknown ("true"/"false", default "false"): set when the
-# required-check lookup failed this tick (set_pr_required_checks). A failing check whose
-# required-ness is then unknown also outranks the board, as it already blocks pr_json_is_terminal:
-# otherwise a Human Review board would hand the PR PHASE H while the failure may be on a required
-# check nobody is fixing. The tool answers it (`checks next-phase`); when it fails, this returns 2, as for a status
-# that names no phase, so the PR is invoked without one (#252).
-pr_next_phase_for_board_status() {
-    local board_status="$1" pr_json="$2" required_checks_unknown="${3:-false}" checks_tool_output checks_tool_status
-    _checks_tool_answers next-phase "${pr_json}" \
-        --board-status "${board_status}" --required-checks-unknown "${required_checks_unknown}" || return 2
-    [ "${checks_tool_status}" = 0 ] || return 2
-    printf '%s' "${checks_tool_output}"
-}
-
-# Decides how to re-invoke a PR that pr_should_advance_unchanged has allowed to advance, and sets
-# the caller's pr_next_phase (dynamic scoping, same convention as set_pr_has_unaddressed_comment:
-# only call from main()'s per-item loop, where pr_json, pr_has_unaddressed_comment,
-# pr_required_checks_lookup_failed and pr_next_phase are locals) to the phase to hand the agent, or
-# to empty when none can be named. The PR is always invoked; this only chooses what it is told.
-plan_unchanged_pr_reinvocation() {
-    local item_id="$1" item_repo="$2" board_status
-    pr_next_phase=""
-    # shellcheck disable=SC2154  # set by the caller via dynamic scoping
-    if [ "${pr_has_unaddressed_comment}" = "true" ]; then
-        info "PR #${item_id} in ${item_repo}: unchanged but has an unaddressed trusted comment, so the agent handles that first"
-        return 0
-    fi
-    # Populated here, outside the command substitution below, so the per-tick board cache
-    # survives for every later lookup this tick instead of dying with the subshell.
-    discover_or_create_workflow_project
-    fetch_board_item_statuses
-    board_status=$(board_substatus_for_item "${item_id}")
-    # shellcheck disable=SC2154  # set by the caller via dynamic scoping
-    if pr_next_phase=$(pr_next_phase_for_board_status "${board_status}" "${pr_json}" "${pr_required_checks_lookup_failed:-false}"); then
-        info "PR #${item_id} in ${item_repo}: board status '${board_status}', next phase is ${pr_next_phase}"
-    else
-        pr_next_phase=""
-        info "PR #${item_id} in ${item_repo}: board status '${board_status}' names no phase, invoking without one"
-    fi
-}
-
-# Decides whether a Blocked Issue is really unplanned and should be re-invoked to plan rather than
-# skipped: no plan comment, a board card still at "Not Started" or "Planning", no recovery yet in
-# this Blocked spell, and invocation budget left. A Blocked Issue with a plan is left for its human
-# approval. The budget check also excludes the orchestrator's own idle-exhausted block, which would
-# otherwise be undone on the next tick. Cheap local checks run before the board lookup. A marker,
-# counter or plan comment the tool cannot read (unknown) means no re-plan: the Issue stays Blocked
-# and skipped, rather than be re-planned (and its humans notified) on every tick.
-issue_blocked_without_plan_needs_replan() {
-    local item_id="$1" issue_json="$2" board_status replan_status=0 runaway_status=0 plan_status
-    issue_blocked_replan_marked "${item_id}" || replan_status=$?
-    [ "${replan_status}" -eq 1 ] || return 1
-    plan_status=0
-    issue_json_has_plan_comment "${issue_json}" || plan_status=$?
-    [ "${plan_status}" -eq 1 ] || return 1
-    runaway_blocked_marked "Issue" "${item_id}" || runaway_status=$?
-    [ "${runaway_status}" -eq 1 ] || return 1
-    load_issue_invocation_counts "${item_id}" || return 1
-    [ "${ISSUE_INVOCATION_TOTAL}" -lt "${MAX_ISSUE_TOTAL_INVOCATIONS}" ] || return 1
-    [ "${ISSUE_INVOCATION_IDLE}" -lt "${MAX_ISSUE_IDLE_INVOCATIONS}" ] || return 1
-    board_status=$(board_substatus_for_item "${item_id}")
-    [ "${board_status}" = "Not Started" ] || [ "${board_status}" = "Planning" ]
-}
-
-# Returns 0 (true) if the pre-fetched PR JSON has at least one required check that has not yet
-# reached a terminal result. Returns 1 (false) when statusCheckRollup is absent, empty, or every
-# required entry is terminal. Non-required (optional) checks are ignored so they cannot gate agent
-# invocation. Also returns 0 when annotate_pr_json_required_checks set requiredChecksNotYetReported
-# (the base branch requires checks but none has reported on this commit): those required checks
-# are pending even though no rollup entry stands for them. The same flag is set when the required
-# names are known and one of them has no rollup entry (#1847). Right after a push that is a short
-# wait. For a required workflow whose paths filter this PR does not match it never ends, but GitHub
-# will not merge such a PR either, so pr_ci_gate's timed-out escalation to a human is the right
-# outcome. Also returns 0 when annotate_pr_json_head_check_runs set headCheckRunsRunning: a check
-# run on the PR's head commit is still running, whether or not the rollup shows it (#1860).
-pr_json_has_pending_ci_checks() {
-    local pr_json="$1"
-    _predicate_with_orchestrator_cmd pr-has-pending-ci-checks "${pr_json}" > /dev/null || return 1
-}
-
-# Prints pr_json with headCheckRunsRunning set to true when a check run on the PR's head commit
-# (headRefOid) is still running (head_commit_has_running_check_runs, lib/github), so
-# pr_json_has_pending_ci_checks treats the PR as CI-pending: a check that is still running is never
-# a reason to charge the idle budget (#1860). This catches what the PR's statusCheckRollup misses: a
-# push-triggered run on a draft PR, whose PR-triggered workflows were skipped, is not attached to the
-# rollup, and a required check is not marked required at all when the base branch's protection
-# cannot be read. pr_json is printed unchanged, with no API call, when it is already CI-pending or
-# names no head commit. A failed lookup is warned about (with PR #item_id) and leaves pr_json
-# unchanged, so CI is judged from the rollup alone, as before, and a GitHub blip cannot hide a PR
-# for ever. A run that never finishes keeps the PR pending until pr_ci_gate's clock escalates it.
-# The caller has just run read_pr_fields on this same pr_json, so the head commit comes from pr_field head-sha; with no
-# read to take it from, pr_json is printed unchanged, as for one that names no head commit (#252).
-annotate_pr_json_head_check_runs() {
-    local pr_json="$1" item_id="$2" repo_full="${3:-${REPO_FULL}}" head="" rc=0
-    if pr_json_has_pending_ci_checks "${pr_json}" 2> /dev/null; then
-        printf '%s' "${pr_json}"
-        return 0
-    fi
-    head=$(pr_field head-sha) || head=""
-    if [ -z "${head}" ]; then
-        printf '%s' "${pr_json}"
-        return 0
-    fi
-    head_commit_has_running_check_runs "${repo_full}" "${head}" || rc=$?
-    case "${rc}" in
-        0) printf '%s' "${pr_json}" | jq -c '.headCheckRunsRunning = true' 2> /dev/null || printf '%s' "${pr_json}" ;;
-        1) printf '%s' "${pr_json}" ;;
-        *)
-            warn "Failed to look up the check runs on the head commit of PR #${item_id} in ${repo_full}: judging CI from the PR's check rollup alone this time"
-            printf '%s' "${pr_json}"
-            ;;
-    esac
-}
-
-# Posts a Blocked-marking comment and label when a PR's CI checks have been pending past the
-# configured timeout, so a human is pulled in. The label is applied and VERIFIED first (see
-# apply_blocked_label); the pending-CI state file is only cleared once the label is confirmed -
-# otherwise the timeout clock is left alone so the NEXT tick re-attempts the escalation, rather
-# than silently re-arming a fresh full-length wait every tick forever (#1092).
-block_pr_for_ci_timeout() {
-    local item_id="$1" item_repo="$2"
-    local reason="CI checks have been pending for over ${CI_CHECK_TIMEOUT_MINUTES} minutes. Blocking this PR until a human investigates."
-    info "PR #${item_id} in ${item_repo}: CI checks pending past ${CI_CHECK_TIMEOUT_MINUTES}-minute timeout - blocking"
-    if ! apply_blocked_label_with_reason "PullRequest" "${item_id}" "${item_repo}" "${reason}"; then
-        return 1
-    fi
-    clear_pr_ci_pending_state "${item_id}"
-}
-
-# Returns 0 (true) if the pre-fetched JSON contains a label named 'blocked' (case-insensitive). The tool answers it
-# (`checks has-blocked-label`); when it fails, this returns 1, as the other label predicates read a failure (#252).
-_json_has_blocked_label() {
-    local json="$1" checks_tool_output checks_tool_status
-    _checks_tool_answers has-blocked-label "${json}" || return 1
-    return "${checks_tool_status}"
-}
-
-# Returns 0 (true) if the pre-fetched PR JSON contains a label named 'blocked' (case-insensitive).
-# Optional second argument "fields": the caller has just run read_pr_fields on this same JSON, so the answer comes
-# from _PR_FIELDS_BLOCKED when the tool gave one; otherwise _json_has_blocked_label decides it (#252).
-pr_json_has_blocked_label() {
-    if [ "${2:-}" = fields ] && { [ "${_PR_FIELDS_BLOCKED}" = true ] || [ "${_PR_FIELDS_BLOCKED}" = false ]; }; then
-        [ "${_PR_FIELDS_BLOCKED}" = true ]
-        return
-    fi
-    _json_has_blocked_label "$1"
-}
-
-# Extracts the image SHA an agent recorded when it self-diagnosed a Blocked-ing failure as an
-# environment/infrastructure problem (#1118) - e.g. a missing tool in the container, not a bug in
-# the PR's own code. The agent leaves a machine-readable trailer alongside its human-facing
-# diagnosis comment:
-#   <!-- orchestrator:env-block image-sha=<sha> -->
-# Uses the LAST matching comment (not the first) so a later re-diagnosis on the same PR always
-# wins over a stale one. Outputs the SHA on stdout; empty output (and non-zero status) if no PR
-# comment carries the marker - the normal case for every other kind of Blocked.
-pr_json_env_block_image_sha() {
-    local pr_json="$1" sha
-    sha=$(_predicate_with_orchestrator_cmd pr-env-block-image-sha "${pr_json}" 2> /dev/null)
-    [ -n "${sha}" ] || return 1
-    printf '%s' "${sha}"
-}
-
 # Prints the lowest number among the Issues in repo_full that the pre-fetched PR JSON closes (its
-# closingIssuesReferences, which fetch_pr_json includes), and returns 1 when it closes none, or
+# closingIssuesReferences, which the pull request read includes), and returns 1 when it closes none, or
 # when the field is absent or malformed. A bot PR rarely closes more than one Issue, so linking
 # to the lowest-numbered one is preferred to leaving its transcripts unlinked. The Issue-to-PR
 # pivot links a PR's transcripts by this rather than by the Issue it happened to be processing,
@@ -1049,15 +185,4 @@ pr_json_lowest_closing_issue() {
         || return 1
     [[ "${issue}" =~ ^[0-9]+$ ]] || return 1
     printf '%s' "${issue}"
-}
-
-# Returns 0 (true) if the pre-fetched Issue JSON contains a label named 'blocked' (case-insensitive).
-# Optional second argument "fields": the caller has just run read_issue_fields on this same JSON, so the answer comes
-# from _ISSUE_FIELDS_BLOCKED when the tool gave one; otherwise _json_has_blocked_label decides it (#252).
-issue_json_has_blocked_label() {
-    if [ "${2:-}" = fields ] && { [ "${_ISSUE_FIELDS_BLOCKED}" = true ] || [ "${_ISSUE_FIELDS_BLOCKED}" = false ]; }; then
-        [ "${_ISSUE_FIELDS_BLOCKED}" = true ]
-        return
-    fi
-    _json_has_blocked_label "$1"
 }
