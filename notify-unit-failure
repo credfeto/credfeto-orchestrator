@@ -23,8 +23,8 @@
 
 set -e
 
-# Discord's embed description cap is 4096 characters; lib/discord budgets 900 for variable-length
-# content on every one of its notifiers, so the same budget is used here. Over the cap Discord
+# Discord's embed description cap is 4096 characters; the orchestrator's Discord notifiers budget 900 for
+# variable-length content each, so the same budget is used here. Over the cap Discord
 # rejects the whole POST with a 400 and the alert is lost entirely - the exact silent failure
 # this script exists to prevent.
 MAX_CONTEXT_CHARS=900
@@ -59,7 +59,7 @@ fi
 # curl takes the URL as a positional argument, so a value starting with '-' would be parsed as an
 # option (-o writes a file, -K reads a config). Anyone able to write the config already owns the
 # account, so this is defence in depth rather than a privilege boundary - but it is one line.
-# DISCORD_WEBHOOK may be a whitespace-separated list of URLs (#2167), as lib/discord accepts; one URL is a
+# DISCORD_WEBHOOK may be a whitespace-separated list of URLs (#2167), as the orchestrator accepts; one URL is a
 # one-item list. Every entry must be an https URL, or none is used.
 read -r -d '' -a WEBHOOKS <<< "${WEBHOOK}" || true
 for target in "${WEBHOOKS[@]}"; do
@@ -86,9 +86,9 @@ CONTEXT=$(journalctl -u "${UNIT_NAME}" -n 15 --no-pager 2> /dev/null || true)
 # message, and the container's stderr is echoed wholesale. No known secret is written
 # deterministically, so this is narrowing a channel rather than closing a proven leak - but the
 # cost of the scrub is one sed and the cost of being wrong is a token in a chat log.
-# These expressions are a verbatim copy of SECRET_REDACTION_SED_EXPRESSIONS in lib/secret-patterns,
-# kept inline because this script must run with nothing else from the repository installed.
-# test/secret-patterns.bats fails when the two lists differ, so change both together.
+# These expressions are kept inline because this script must run with nothing else from the
+# repository installed; the tool's own copy is src/Credfeto.Orchestrator.Run/SecretRedaction.cs, so
+# change both together. test/secret-patterns.bats checks every form here is redacted.
 CONTEXT=$(printf '%s' "${CONTEXT}" | sed -E \
     -e 's#gh[pousr]_[A-Za-z0-9]{16,}#[REDACTED-GH-TOKEN]#g' \
     -e 's#github_pat_[A-Za-z0-9_]{20,}#[REDACTED-GH-PAT]#g' \
@@ -135,7 +135,7 @@ else
         "${SAFE_UNIT}" "${SAFE_HOST}"
 fi
 
-# --max-time matches lib/discord's own 5s budget on every webhook call: a hung POST here would
+# --max-time matches the orchestrator's own 5s budget on every webhook call: a hung POST here would
 # stall the whole notifier unit and, with OnFailure activations coalescing into it, silently
 # disable alerting.
 # One POST per target; a failure on one doesn't stop the others, and is reported by position, never by URL

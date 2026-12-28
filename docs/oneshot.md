@@ -55,7 +55,7 @@ skipped with one log line and a clean exit. See [the README](../README.md#github
 
 1. **Fetch the priorities list.** A separate web service (not part of this repo) returns a
    sorted list of "here are the open Issues and Pull Requests across all the repos you look
-   after, in priority order." See `PRIORITIES_URL` in `lib/globals`.
+   after, in priority order." See `PRIORITIES_URL` in the tool's settings.
 2. **Walk the list, highest priority first.** For each item:
    - Skip it immediately if a *different* Issue in the same repository is already being worked
      (only one active item per repository per tick - see "One repo at a time" below).

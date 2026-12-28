@@ -528,7 +528,7 @@ assert_approval() {
     [ "${output}" = "$(plan_status_head yes no)"$'\n'"$(plan_lines 1 planner COLLABORATOR)"$'\n'"$(comment_line 2 someone COLLABORATOR yes)" ]
 }
 
-# The approval check lib/prompts printed for a repository with no board before #1772 (the jq of
+# The approval check the bash prompts printed for a repository with no board before #1772 (the jq of
 # human_plan_approval_jq_literal for the bot login $1 and trusted logins $2), with its keywords
 # built from pieces as in sign_off_keywords.
 old_prompt_approval_jq() {

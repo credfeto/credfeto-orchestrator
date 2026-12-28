@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Shared helpers for the bats suites covering the oneshot and loop scripts.
+# Shared helpers for the bats suites covering the scripts, lib/ and the claude-hooks.
 #
 # These helpers keep every test isolated and offline:
 #   * a per-test temporary directory is created under BATS_TEST_TMPDIR
@@ -99,24 +99,13 @@ setup_isolated_env() {
     # confirmed to actually create files under the real $HOME/.cache/orchestrator/ before
     # this unset was added.
     unset XDG_CACHE_HOME
-    # The GitHub health gate (lib/github-health) reads githubstatus.com at the start of every
-    # main() run. Point it at a local "no incidents" fixture so no test reaches the network and
-    # every main() test sees a healthy GitHub unless it says otherwise.
-    printf '%s' '{"incidents":[]}' >"${TEST_TMP}/github-status-healthy.json"
-    export GITHUB_STATUS_URL="file://${TEST_TMP}/github-status-healthy.json"
 }
 
-# Sources the oneshot script so its functions are defined without running main.
-# Calls set_repo_context with the canonical test repo so tests that reference
-# REPO_FULL / REPO_WORK_DIR / RULES_DIR get consistent values, then overrides
-# SESSION_BASE_DIR to point into the isolated test directory.
+# Sources the oneshot launcher so its functions (and lib/globals, lib/core and lib/self-install) are defined without
+# running main, and installs the tool stand-in as ORCHESTRATOR_CMD.
 source_oneshot() {
     # shellcheck source=/dev/null
     source "${REPO_ROOT}/oneshot"
-    set_repo_context "credfeto/credfeto-orchestrator"
-    SESSION_BASE_DIR="${TEST_TMP}/sessions"
-    export CLAUDE_STATE_DIR="${SESSION_BASE_DIR}/claude"
-    export ORCHESTRATOR_CACHE_DIR="${SESSION_BASE_DIR}/orchestrator-cache"
     setup_tool_stub
 }
 

@@ -31,7 +31,7 @@ It sources nothing from `lib/` on purpose, because everything there assumes the 
 3. Extract `WEBHOOK` with `grep | tail | cut | sed`; if empty, message and exit 0.
 4. Require an `https://` prefix, so curl cannot read the value as an option.
 5. Capture `CONTEXT` from `journalctl` (`|| true`); fall back to `(no journal output available)`.
-6. Redact with one `sed -E` pass over these patterns: `gh[pousr]_`, `github_pat_`, `sk-ant-`, `sk-proj-`, `xox[abprs]-`, a Discord webhook URL on `discord.com` or `discordapp.com`, an AWS access key id (`AKIA`/`ASIA`), and `Bearer`/`Token`/`Authorization` followed by 12 or more token characters. The expressions are a verbatim copy of `SECRET_REDACTION_SED_EXPRESSIONS` in `lib/secret-patterns`, kept inline because this script sources nothing; `test/secret-patterns.bats` fails when the two differ.
+6. Redact with one `sed -E` pass over these patterns: `gh[pousr]_`, `github_pat_`, `sk-ant-`, `sk-proj-`, `xox[abprs]-`, a Discord webhook URL on `discord.com` or `discordapp.com`, an AWS access key id (`AKIA`/`ASIA`), and `Bearer`/`Token`/`Authorization` followed by 12 or more token characters. The expressions are kept inline because this script sources nothing; the tool's own copy is `src/Credfeto.Orchestrator.Run/SecretRedaction.cs`, so change both together.
 7. Truncate after redaction to `MAX_CONTEXT_CHARS` (900): keep the last 900 characters with a `...(truncated)...` prefix.
 8. Build the payload with `jq -n --arg ...`. If `jq` is absent, print `jq unavailable` and hand-build a context-free JSON payload, restricting the unit and host names with `tr -cd`.
 9. `curl` POST; on failure print `failed to post Discord alert` and continue. `exit 0`.
@@ -43,14 +43,14 @@ It sources nothing from `lib/` on purpose, because everything there assumes the 
 - The `curl` stub is written directly into `${STUB_BIN}` and appends every argument, one per line, to `${TEST_TMP}/curl.log`. Assertions grep that log, so they see the JSON payload the script would have sent.
 - `journalctl` is stubbed per test with the text to be redacted, or a 400-line loop to trigger truncation.
 - The `jq unavailable` test replaces `PATH` with a directory of symlinks to only the tools the script needs (`grep sed cut tail tr bash env`) plus the two stubs, so `command -v jq` finds nothing. Emptying `PATH` would not prove the same thing. `bash` and `env` are needed because the stubs use `#!/usr/bin/env bash`.
-- Covered: successful post, missing `.env`, missing key, non-https value, no argument (status 1), redaction of a `ghp_` token, an `sk-ant-` key, an `sk-proj-` key, a `discordapp.com` webhook URL, an AWS access key id, a `Bearer` token, a Slack token and a `github_pat_` token (each asserting the secret is gone, its marker is present and the text either side survives), truncation, and the no-`jq` fallback. `test/secret-patterns.bats` checks that the inline expressions match `lib/secret-patterns`. Not covered by any test: a `curl` failure, and `jq` present but failing.
+- Covered: successful post, missing `.env`, missing key, non-https value, no argument (status 1), redaction of a `ghp_` token, an `sk-ant-` key, an `sk-proj-` key, a `discordapp.com` webhook URL, an AWS access key id, a `Bearer` token, a Slack token and a `github_pat_` token (each asserting the secret is gone, its marker is present and the text either side survives), truncation, and the no-`jq` fallback. `test/secret-patterns.bats` checks that the inline expressions redact a sample of every form and that a sample exercises each one. Not covered by any test: a `curl` failure, and `jq` present but failing.
 - Run only this file: `bats test/notify-unit-failure.bats`.
 
 ## Changing it safely
 
 - [ ] `shellcheck notify-unit-failure test/notify-unit-failure.bats` is clean. The lists in `ai/local/*.instructions.md` do not include this script, so run it explicitly.
 - [ ] `bats test/notify-unit-failure.bats` passes.
-- [ ] To change a redaction pattern, change `lib/secret-patterns` and the inline copy here together, add a sample for any new form, and run `bats test/secret-patterns.bats`.
+- [ ] To change a redaction pattern, change the inline expressions here and `SecretRedaction.cs` together, add a sample for any new form, and run `bats test/secret-patterns.bats`.
 - [ ] Mutation-check any new test: for example remove one `sed -e` redaction line and confirm the matching test fails.
 - [ ] Update the "Unit-failure alerts" section of `README.md` if behaviour changes (`docs/discord-notifications.md` does not currently mention this script; consider whether it should). Also check the unit `lib/systemd-units` generates for it (`create_failure_unit`) and its `test/systemd-units.bats` tests.
 - [ ] Add a changelog entry with `dotnet changelog -f CHANGELOG.md -a <Type> -m "<message>"`. Never edit `CHANGELOG.md` by hand.
@@ -62,7 +62,7 @@ It sources nothing from `lib/` on purpose, because everything there assumes the 
 - `set -e` interaction: `grep` in the webhook pipeline is not the last stage and there is no `pipefail`, so a missing key does not abort. `journalctl` is guarded with `|| true`, and the `jq` check sits inside an `if`. By reading the code, `PAYLOAD=$(jq ...)` is not guarded, so a `jq` that exists but fails would abort under `set -e` before `curl` (unhandled and untested).
 - Redact before truncating, so a secret cannot survive by sitting past the cut. Keep that order if you edit it.
 - Truncation uses `${CONTEXT: -${MAX_CONTEXT_CHARS}}`; the space before the minus is required in bash.
-- The 900-character budget and the 5-second `--max-time` deliberately mirror `lib/discord`. Discord rejects an embed description over its cap with a 400 and the whole alert is lost.
+- The 900-character budget and the 5-second `--max-time` deliberately mirror the orchestrator's own Discord notifiers. Discord rejects an embed description over its cap with a 400 and the whole alert is lost.
 - The webhook line is parsed with a regex, so `export DISCORD_WEBHOOK=...` does not match, and only `DISCORD_WEBHOOK` is honoured, not the per-category keys.
 - The generated unit (`create_failure_unit` in `lib/systemd-units`) sets `NoNewPrivileges=yes`, `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp=yes` and an empty `CapabilityBoundingSet`, and its comment says it only runs grep, journalctl, jq and curl. Any new tool or write location must work under those settings; the script cannot write under `/home` or the system directories.
 - If you add a tool the script needs, also add it to the symlink list in the no-`jq` test, or that test will start failing for the wrong reason.
