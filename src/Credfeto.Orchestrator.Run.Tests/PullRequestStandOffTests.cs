@@ -34,8 +34,7 @@ public sealed class PullRequestStandOffTests : TestBase
     private const string USERS_JQ =
         "quiet /bin/jq jq -c --argjson apps [\"copilot-pull-request-reviewer\"] " + USERS_PROGRAM;
 
-    private const string STANDOFF =
-        "input " + TOOL + "discovery pr-standoff --me bot --email bot@example.com --creator prpixie";
+    private const string STANDOFF = "input " + TOOL + "discovery pr-standoff --me bot --creator prpixie";
 
     private const string WITH_USERS = STANDOFF + " --trusted-users [\"a\"]";
 
@@ -61,10 +60,8 @@ public sealed class PullRequestStandOffTests : TestBase
     }
 
     [Theory]
-    [InlineData("human-driven\n", "human-driven")]
     [InlineData("assigned\n", "assigned")]
     [InlineData("none\n", "none")]
-    [InlineData("authorship-unknown\n", "authorship-unknown")]
     public static void TheToolsVerdictIsTheAnswer(string printed, string verdict)
     {
         FakePullRequestStandOffTools tools = new() { StandOff = FakePullRequestStandOffTools.Output(0, printed) };
@@ -83,6 +80,8 @@ public sealed class PullRequestStandOffTests : TestBase
     [InlineData("none \n")]
     [InlineData("\nnone\n")]
     [InlineData("blocked\n")]
+    [InlineData("human-driven\n")]
+    [InlineData("authorship-unknown\n")]
     public static void AnAnswerTheShellCannotReadIsUnknownAfterAWarning(string printed)
     {
         FakePullRequestStandOffTools tools = new() { StandOff = FakePullRequestStandOffTools.Output(0, printed) };
@@ -440,7 +439,6 @@ public sealed class PullRequestStandOffTests : TestBase
             Attempts: "3"u8.ToArray(),
             Delay: "2"u8.ToArray(),
             Login: "bot"u8.ToArray(),
-            Email: "bot@example.com"u8.ToArray(),
             Path: "/bin"u8.ToArray(),
             Home: "/home/x"u8.ToArray(),
             Environment: ["LANG=C.UTF-8"u8.ToArray(), "B=2"u8.ToArray()]

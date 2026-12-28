@@ -170,16 +170,15 @@ STUBEOF
     [ "${status}" -eq 0 ]
 }
 
-@test "a trusted App's commit never makes a PR human-driven: the stand-off is asked about the trusted users only (#2181)" {
+@test "a trusted App never adopts a dependency PR: the stand-off is asked about the trusted users only (#2181)" {
     TRUSTED_APPS=review-app
     _GH_ME=testuser
-    GIT_USER_EMAIL=bot@example.com
     local trusted='["credfeto","review-app"]'
-    local pr='{"headRefName":"feat/x","author":{"login":"someone"},"labels":[],"commits":[{"authors":[{"login":"review-app","email":"app@example.com"}]}]}'
+    local pr='{"headRefName":"depends/x","author":{"login":"someone"},"labels":[],"assignees":[{"login":"review-app"}]}'
+    pr_standoff_verdict "${pr}" "${trusted}"
+    [ "${_PR_STANDOFF}" = assigned ]
+    [ "$(tool_stub_calls | tail -n 1)" = 'discovery pr-standoff --me testuser --creator prpixie --trusted-users ["credfeto"]' ]
+    pr='{"headRefName":"depends/x","author":{"login":"someone"},"labels":[],"assignees":[{"login":"credfeto"}]}'
     pr_standoff_verdict "${pr}" "${trusted}"
     [ "${_PR_STANDOFF}" = none ]
-    [ "$(tool_stub_calls | tail -n 1)" = 'discovery pr-standoff --me testuser --email bot@example.com --creator prpixie --trusted-users ["credfeto"]' ]
-    pr='{"headRefName":"feat/x","author":{"login":"someone"},"labels":[],"commits":[{"authors":[{"login":"credfeto","email":"c@example.com"}]}]}'
-    pr_standoff_verdict "${pr}" "${trusted}"
-    [ "${_PR_STANDOFF}" = human-driven ]
 }

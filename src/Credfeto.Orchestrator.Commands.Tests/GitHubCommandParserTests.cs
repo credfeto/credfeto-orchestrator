@@ -141,18 +141,19 @@ public sealed class GitHubCommandParserTests : TestBase
     [Theory]
     [InlineData("7", 7)]
     [InlineData("123456789", 123456789)]
-    public static void TheCommitAuthorsReadTakesTheRepositoryAndPullRequest(string value, int expected)
+    public static void TheOwnerReadTakesTheRepositoryPullRequestAndLogins(string value, int expected)
     {
         GitHubCommand? command = GitHubCommandParser.Parse(
-            args: ["github", "pr-commit-authors", "--pr", value, "--repo", "org/repo"],
+            args: ["github", "pr-bot-owned", "--pr", value, "--repo", "org/repo", "--me", "bot", "--creator", "maker"],
             error: out string error
         );
 
         Assert.Equal(
             expected: new GitHubCommand(
-                Read: GitHubRead.PULL_REQUEST_COMMIT_AUTHORS,
+                Read: GitHubRead.PULL_REQUEST_BOT_OWNED,
                 Repository: "org/repo",
-                Name: string.Empty,
+                Name: "bot",
+                Creator: "maker",
                 PullRequest: expected
             ),
             actual: command
@@ -225,13 +226,15 @@ public sealed class GitHubCommandParserTests : TestBase
     [InlineData("unknown option '--repo'", "github|repo-invitations|--repo|org/repo")]
     [InlineData("--repo is required", "github|open-prs-closing-issues")]
     [InlineData("unknown option '--head'", "github|open-prs-closing-issues|--repo|org/repo|--head|main")]
-    [InlineData("--pr is required", "github|pr-commit-authors|--repo|org/repo")]
-    [InlineData("--pr must be a pull request number", "github|pr-commit-authors|--repo|org/repo|--pr|12a")]
-    [InlineData("--pr must be a pull request number", "github|pr-commit-authors|--repo|org/repo|--pr|-3")]
-    [InlineData("--pr must be a pull request number", "github|pr-commit-authors|--repo|org/repo|--pr|0")]
-    [InlineData("--pr must be a pull request number", "github|pr-commit-authors|--repo|org/repo|--pr|012")]
-    [InlineData("--pr must be a pull request number", "github|pr-commit-authors|--repo|org/repo|--pr|1234567890")]
-    [InlineData("--pr must be a pull request number", "github|pr-commit-authors|--repo|org/repo|--pr| 7")]
+    [InlineData("--pr is required", "github|pr-bot-owned|--repo|org/repo|--me|bot|--creator|maker")]
+    [InlineData("--me is required", "github|pr-bot-owned|--repo|org/repo|--pr|7|--creator|maker")]
+    [InlineData("--creator is required", "github|pr-bot-owned|--repo|org/repo|--pr|7|--me|bot")]
+    [InlineData("--pr must be a pull request number", "github|pr-closing-issues|--repo|org/repo|--pr|12a")]
+    [InlineData("--pr must be a pull request number", "github|pr-closing-issues|--repo|org/repo|--pr|-3")]
+    [InlineData("--pr must be a pull request number", "github|pr-closing-issues|--repo|org/repo|--pr|0")]
+    [InlineData("--pr must be a pull request number", "github|pr-closing-issues|--repo|org/repo|--pr|012")]
+    [InlineData("--pr must be a pull request number", "github|pr-closing-issues|--repo|org/repo|--pr|1234567890")]
+    [InlineData("--pr must be a pull request number", "github|pr-closing-issues|--repo|org/repo|--pr| 7")]
     [InlineData("--base is required", "github|branch-behind-by|--repo|org/repo|--head|fix/7-typo")]
     [InlineData("--head is required", "github|branch-behind-by|--repo|org/repo|--base|main")]
     [InlineData("unknown option '--branch'", "github|branch-behind-by|--repo|org/repo|--branch|main")]

@@ -10,7 +10,7 @@ namespace Credfeto.Orchestrator.Commands;
 // github own-open-prs --repo <owner/repo> --me <login> --creator <login> [--include-blocked true|false]
 // github whoami
 // github open-prs-closing-issues --repo <owner/repo>
-// github pr-commit-authors --repo <owner/repo> --pr <number>
+// github pr-bot-owned --repo <owner/repo> --pr <number> --me <login> --creator <login>
 // github branch-behind-by --repo <owner/repo> --base <branch> --head <branch>
 // github pr-review-comments|pr-issue-comments|pr-closing-issues|closing-issue-labels --repo <owner/repo> --pr <number>
 // github repo-invitations --owner <owner>
@@ -30,7 +30,7 @@ public static class GitHubCommandParser
 
     private const string READS =
         "open-prs, open-pr-count, branch-requires-status-checks, own-open-prs, whoami, open-prs-closing-issues, "
-        + "pr-commit-authors, branch-behind-by, pr-review-comments, pr-issue-comments, pr-closing-issues, "
+        + "pr-bot-owned, branch-behind-by, pr-review-comments, pr-issue-comments, pr-closing-issues, "
         + "closing-issue-labels or repo-invitations";
 
     // Every read name Parse accepts; the tool's --capabilities lists them (Names)
@@ -44,7 +44,7 @@ public static class GitHubCommandParser
         ["own-open-prs"] = GitHubRead.OWN_OPEN_PULL_REQUESTS,
         ["whoami"] = GitHubRead.CURRENT_LOGIN,
         ["open-prs-closing-issues"] = GitHubRead.OPEN_PULL_REQUESTS_WITH_CLOSING_ISSUES,
-        ["pr-commit-authors"] = GitHubRead.PULL_REQUEST_COMMIT_AUTHORS,
+        ["pr-bot-owned"] = GitHubRead.PULL_REQUEST_BOT_OWNED,
         ["branch-behind-by"] = GitHubRead.BRANCH_BEHIND_BY,
         ["pr-review-comments"] = GitHubRead.PULL_REQUEST_REVIEW_COMMENTS,
         ["pr-issue-comments"] = GitHubRead.PULL_REQUEST_ISSUE_COMMENTS,
@@ -92,8 +92,8 @@ public static class GitHubCommandParser
             GitHubRead.CURRENT_LOGIN => [],
             GitHubRead.REPOSITORY_INVITATIONS => [OWNER],
             GitHubRead.OPEN_PULL_REQUESTS_WITH_CLOSING_ISSUES => [REPO],
-            GitHubRead.PULL_REQUEST_COMMIT_AUTHORS
-            or GitHubRead.PULL_REQUEST_REVIEW_COMMENTS
+            GitHubRead.PULL_REQUEST_BOT_OWNED => [REPO, PR, ME, CREATOR],
+            GitHubRead.PULL_REQUEST_REVIEW_COMMENTS
             or GitHubRead.PULL_REQUEST_ISSUE_COMMENTS
             or GitHubRead.PULL_REQUEST_CLOSING_ISSUES
             or GitHubRead.CLOSING_ISSUE_LABELS => [REPO, PR],
@@ -175,8 +175,8 @@ public static class GitHubCommandParser
                 Repository: repository,
                 Name: string.Empty
             ),
-            GitHubRead.PULL_REQUEST_COMMIT_AUTHORS
-            or GitHubRead.PULL_REQUEST_REVIEW_COMMENTS
+            GitHubRead.PULL_REQUEST_BOT_OWNED => Owner(repository: repository, options: options, error: out error),
+            GitHubRead.PULL_REQUEST_REVIEW_COMMENTS
             or GitHubRead.PULL_REQUEST_ISSUE_COMMENTS
             or GitHubRead.PULL_REQUEST_CLOSING_ISSUES
             or GitHubRead.CLOSING_ISSUE_LABELS => PullRequestNumbered(
@@ -232,6 +232,33 @@ public static class GitHubCommandParser
             );
     }
 
+    // pr-bot-owned: the pull request's number, the bot's login (Name) and the PR create bot's (Creator)
+    private static GitHubCommand? Owner(string repository, Dictionary<string, string> options, out string error)
+    {
+        GitHubCommand? numbered = PullRequestNumbered(
+            read: GitHubRead.PULL_REQUEST_BOT_OWNED,
+            repository: repository,
+            options: options,
+            error: out error
+        );
+
+        if (numbered is null)
+        {
+            return null;
+        }
+
+        string? me = Required(options: options, option: ME, error: out error);
+
+        if (me is null)
+        {
+            return null;
+        }
+
+        string? creator = Required(options: options, option: CREATOR, error: out error);
+
+        return creator is null ? null : numbered with { Name = me, Creator = creator };
+    }
+
     private static GitHubCommand? PullRequestNumbered(
         GitHubRead read,
         string repository,
@@ -278,7 +305,7 @@ public static class GitHubCommandParser
             : new(Read: GitHubRead.BRANCH_BEHIND_BY, Repository: repository, Name: head, Base: baseBranch);
     }
 
-    // Matches list_bot_created_open_prs' second argument, which jq reads as JSON: only true and false are accepted
+    // Matches find_open_nonblocked_pr_for_repo's second argument: only true and false are accepted
     private static bool? IncludeBlocked(Dictionary<string, string> options, out string error)
     {
         error = string.Empty;

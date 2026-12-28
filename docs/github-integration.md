@@ -39,29 +39,30 @@ wrong set of people is worse than doing nothing for one tick.
 
 The orchestrator must never re-invoke an AI agent on top of a branch a human is actively working
 on themselves - that would be actively unhelpful, potentially clobbering their in-progress work.
-A Pull Request is treated as **human-driven** (and left alone) when the bot has authored *zero*
-commits still on the branch, and either:
+Who owns an open Pull Request is decided by its **assignees** alone (#1745):
 
-- the bot itself created the PR (so a human has since taken over what was originally the agent's
-  own draft - most commonly, a human rebased the bot's placeholder commit away), or
-- at least one commit on the branch is authored by a trusted human login.
+- the bot is among the assignees: the bot owns it and works it;
+- someone else is assigned and the bot is not: it is that person's, and the bot stands off;
+- nobody is assigned: the bot takes it over (a PR is normally assigned when it is opened, so
+  this should not happen).
+
+Who opened the Pull Request, and who authored its commits, play no part. A human takes a Pull
+Request over by assigning themselves and unassigning the bot, and hands it back by assigning the
+bot again.
 
 "The bot" here means either of two accounts: the AI agent (the account the orchestrator's token
 belongs to) and the PR create bot (`PR_CREATOR_LOGIN`, `prpixie` by default), which opens the
-Pull Requests for the agent's work but never commits to them. A Pull Request authored by either
-is the bot's own; commit authorship then decides whether it is still bot-driven. The PR create
-bot is never a trusted login, so a comment of its own can never count as a human's approval.
+Pull Requests for the agent's work but never commits to them. The PR create bot is never a
+trusted login, so a comment of its own can never count as a human's approval.
 
 The rule that only one branch or Pull Request is active at a time applies **per user**, so it is
-about the bot's own Pull Requests only. A Pull Request from a person, or from a dependency bot, is
-not the bot's and does not stop it working on other Issues in the same repository; an Issue whose
-own Pull Request a human is developing is stood off, and reported as human-driven.
+about the bot's own Pull Requests only. A Pull Request someone else owns, or one from a
+dependency bot, does not stop it working on other Issues in the same repository; an Issue whose
+own Pull Request someone else owns is stood off, and reported as human-driven.
 
-Dependency-update Pull Requests (from tools like Dependabot) are a deliberate exception: they
-never contain bot-authored commits by design, so they're recognised by their branch-naming
-convention (`depends/` or `dependabot/`, on a branch in the same repository: a fork PR is never
-recognised by its branch name) or, for the human-takeover check only, a
-`dependencies` label instead, and are not treated as a human takeover. A dependency PR is
+Dependency-update Pull Requests (from tools like Dependabot) keep their own adoption rule. They
+are recognised by their branch-naming convention (`depends/` or `dependabot/`, on a branch in
+the same repository: a fork PR is never recognised by its branch name). A dependency PR is
 adopted by a trusted maintainer assigning it, so a same-repository `depends/` or `dependabot/`
 PR whose assignees are all trusted maintainers (the trusted logins above, never GitHub's own
 bots) is the orchestrator's own and is worked. The orchestrator's own account and the PR create
@@ -96,17 +97,15 @@ whose diff includes `.deleteme.now` is never treated as settled, and the prompts
 auto-merge or mark it ready while it is listed (the full flow removes the placeholder when the real
 change has landed next to it; an auto-merge already armed on a placeholder-only PR is disarmed).
 
-The trickiest case: an Issue whose linked Pull Request has been taken over by a human is
-otherwise *invisible* to the normal pivot into the bot's own Pull Request (it has no
-bot-authored commits, so it doesn't look bot-driven at all) - which would make the Issue look
-free to re-work from scratch, opening a second, duplicate branch alongside the human's real one.
-A separate check specifically looks for this situation (matching the Pull Request back to the
-Issue it closes) and stands the Issue off too. It looks at every open Pull Request in the
-repository in a single `gh pr list`, and considers those opened by the bot, by the PR create bot
-or by a trusted person (the owner, a collaborator or a whitelisted user): one a trusted person
-opened themselves for the Issue is found the same way, by what it closes, and stands the Issue off
-just the same. A Pull Request from anyone else is ignored, so a stranger cannot park an Issue by
-writing "Closes #N" in theirs.
+The trickiest case: an Issue whose linked Pull Request someone else owns must not be re-worked
+from scratch, which would open a second, duplicate branch alongside the human's real one. The
+Issue first pivots to the newest open Pull Request the bot owns by the rule above, whoever opened
+it (a dependency bot's Pull Request is never pivoted to). A separate check then looks for a
+linked Pull Request someone else owns (matching the Pull Request back to the Issue it closes)
+and stands the Issue off. It looks at every open Pull Request in the repository in a single
+list, and considers those opened by the bot, by the PR create bot or by a trusted person (the
+owner, a collaborator or a whitelisted user). A Pull Request from anyone else is ignored, so a
+stranger cannot park an Issue by writing "Closes #N" in theirs.
 
 ## The `Blocked` label: how a stuck item gets a human's attention
 

@@ -7,7 +7,7 @@ using Credfeto.Orchestrator.Jq;
 namespace Credfeto.Orchestrator.Discovery;
 
 // The candidates of the Issue stand-off (#252): the open pull requests find_human_taken_over_pr_for_issue (lib/github)
-// goes on to check for bot-authored commits, as its jq filter picks them from the open-PR list
+// goes on to check the assignees of (github pr-bot-owned), as its jq filter picked them from the open-PR list
 // (fetch_open_prs_with_closing_issues). A candidate is authored by the bot (own_pr_author: the login or the PR creator,
 // compared after ascii_downcase) or by a trusted login, and either closes the Issue (one of its closing issue numbers,
 // through tostring, is the Issue number) or, when it closes none, has a head branch matching

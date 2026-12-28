@@ -2740,7 +2740,6 @@ setup_main_blocked_issue_mocks() {
 }
 
 @test "main finds and skips a Blocked linked PR via the real lookup instead of falling through to plan-approved re-invocation (#1463)" {
-    tool_stub_answer 0 "" predicate commits-have-author-identity
     # Regression test for the real end-to-end bug: find_open_nonblocked_pr_for_repo used to
     # exclude Blocked PRs from its own candidates, making a Blocked linked PR invisible to the
     # issue-pivot lookup - the Issue then fell through into "plan approved, no PR yet" idle
@@ -2755,7 +2754,6 @@ setup_main_blocked_issue_mocks() {
     _GH_ME="testuser"
     # The tool keeps the Blocked PR only when asked to (--include-blocked true): answer only that call
     tool_stub_answer 0 99 github own-open-prs --repo org/repo --me testuser --creator prpixie --include-blocked true
-    tool_stub_answer 0 '{"commits":[{"authors":[{"login":"testuser"}]}]}' github pr-commit-authors --repo org/repo --pr 99
     make_stub gh 'exit 1'
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }

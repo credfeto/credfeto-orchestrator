@@ -274,8 +274,6 @@ public sealed class DiscoveryCommandParserTests : TestBase
             "pr-standoff",
             "--me",
             "bot",
-            "--email",
-            "bot@example.com",
             "--creator",
             "maker",
             "--trusted-users",
@@ -285,22 +283,17 @@ public sealed class DiscoveryCommandParserTests : TestBase
         Assert.NotNull(bare);
         Assert.Equal(expected: DiscoveryRead.PR_STANDOFF, actual: bare.Read);
         Assert.Equal(
-            expected: new PrStandOffRequest(Me: "bot", Email: "", Creator: "", TrustedUsers: null),
+            expected: new PrStandOffRequest(Me: "bot", Creator: "", TrustedUsers: null),
             actual: bare.PrStandOff
         );
         Assert.NotNull(empty);
         Assert.Equal(
-            expected: new PrStandOffRequest(Me: "bot", Email: "", Creator: "", TrustedUsers: ""),
+            expected: new PrStandOffRequest(Me: "bot", Creator: "", TrustedUsers: ""),
             actual: empty.PrStandOff
         );
         Assert.NotNull(full);
         Assert.Equal(
-            expected: new PrStandOffRequest(
-                Me: "bot",
-                Email: "bot@example.com",
-                Creator: "maker",
-                TrustedUsers: "[\"a\"]"
-            ),
+            expected: new PrStandOffRequest(Me: "bot", Creator: "maker", TrustedUsers: "[\"a\"]"),
             actual: full.PrStandOff
         );
     }
@@ -666,6 +659,7 @@ public sealed class DiscoveryCommandParserTests : TestBase
     [InlineData("--me is required", "discovery|issue-standoff")]
     [InlineData("--me is required", "discovery|issue-standoff|--me|")]
     [InlineData("unknown option '--email'", "discovery|issue-standoff|--me|bot|--email|x")]
+    [InlineData("unknown option '--email'", "discovery|pr-standoff|--me|bot|--email|x")]
     [InlineData("--issue is required", "discovery|standoff-candidates|--trusted|[]")]
     [InlineData("--trusted is required", "discovery|standoff-candidates|--issue|12")]
     [InlineData("--trusted is required", "discovery|standoff-candidates|--issue|12|--trusted|")]

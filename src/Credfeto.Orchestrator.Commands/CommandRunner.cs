@@ -24,7 +24,7 @@ public sealed class CommandRunner
                credfeto-orchestrator github own-open-prs --repo <owner/repo> --me <login> --creator <login> [--include-blocked true|false]
                credfeto-orchestrator github whoami
                credfeto-orchestrator github open-prs-closing-issues --repo <owner/repo>
-               credfeto-orchestrator github pr-commit-authors --repo <owner/repo> --pr <number>
+               credfeto-orchestrator github pr-bot-owned --repo <owner/repo> --pr <number> --me <login> --creator <login>
                credfeto-orchestrator github branch-behind-by --repo <owner/repo> --base <branch> --head <branch>
                credfeto-orchestrator github pr-review-comments|pr-issue-comments --repo <owner/repo> --pr <number>
                credfeto-orchestrator github pr-closing-issues|closing-issue-labels --repo <owner/repo> --pr <number>
@@ -45,8 +45,7 @@ public sealed class CommandRunner
                    [--me <login>] [--creator <login>]
                credfeto-orchestrator discovery pr-fields
                credfeto-orchestrator discovery pr-fields-for --me <login>
-               credfeto-orchestrator discovery pr-standoff --me <login> [--email <email>] [--creator <login>]
-                   [--trusted-users <json>]
+               credfeto-orchestrator discovery pr-standoff --me <login> [--creator <login>] [--trusted-users <json>]
                credfeto-orchestrator discovery pr-ci-gate --state-file <path> [--head-sha <oid>] --now <seconds>
                    --timeout-minutes <n>
                credfeto-orchestrator discovery issue-fields [--me <login>]
@@ -76,11 +75,13 @@ public sealed class CommandRunner
         GH_ENTERPRISE_TOKEN or GH_TOKEN) and prints what the gh call in lib/github it replaces prints:
         open-prs the numbers of the open pull requests on the head branch, newest first, one a line;
         open-pr-count how many there are; branch-requires-status-checks true or false; own-open-prs
-        the numbers of the open pull requests authored by --me or --creator, newest first, one a line,
-        leaving out those labelled Blocked unless --include-blocked is true; whoami the login the token
-        authenticates as; open-prs-closing-issues every open pull request's number, author login, closing
-        issue numbers and head branch, newest first, as one line of JSON; pr-commit-authors the login and
-        email of each commit author, as one line of JSON; branch-behind-by how many commits --head is
+        the number of the newest open pull request --me owns (as pr-bot-owned), on a line, or nothing,
+        leaving out those labelled Blocked unless --include-blocked is true and those a GitHub App other
+        than --me or --creator opened; whoami the login the token authenticates as;
+        open-prs-closing-issues every open pull request's number, author login, closing issue numbers
+        and head branch, newest first, as one line of JSON; pr-bot-owned true when --me owns the pull
+        request (it is among the assignees, or there are none and --me or --creator opened it), else
+        false; branch-behind-by how many commits --head is
         behind --base; pr-review-comments and pr-issue-comments the pull request's inline review
         comments and top-level comments with the REST fields the shell reads, in id order, as one line
         of JSON; pr-closing-issues the numbers of the issues the pull request closes, one a line;
@@ -127,14 +128,10 @@ public sealed class CommandRunner
         each ended by a NUL (exit 3, refusing, for JSON the shell must read itself); pr-fields-for prints the same
         fields and then true or false for whether the pull request is assigned to someone other than --me, logins
         compared without regard to ASCII case (exit 3, refusing, for JSON or a login the shell must read itself);
-        pr-standoff reads a pull request's JSON on stdin and prints on one line whether main stands off it:
-        human-driven when --me authored none of its commits (by login, or by --email for a commit whose login has not
-        resolved) and either --me or --creator opened it or a --trusted-users login other than --me committed to it,
-        a same-repository depends/ or dependabot/ branch never being one, nor a "dependencies" label on one --me did
-        not open; else assigned when it is assigned to someone other than --me, unless it is such a branch whose
-        assignees, leaving out --me and --creator, are all --trusted-users people; authorship-unknown when jq would
-        fail on its author or commits, or --trusted-users is not one JSON text; else none (exit 3, refusing, for JSON
-        the shell must read itself);
+        pr-standoff reads a pull request's JSON on stdin and prints on one line whether main stands off it, by its
+        assignees alone: assigned when it is assigned to someone and not to --me, unless it is a same-repository
+        depends/ or dependabot/ branch whose assignees, leaving out --me and --creator, are all --trusted-users
+        people; else none (exit 3, refusing, for JSON the shell must read itself);
         pr-ci-gate reads a pull request's JSON on stdin and prints on one line what main does about its CI checks:
         clear when none is pending; pending when one is and the clock in --state-file ("<head> <seconds>") for
         --head-sha has not reached --timeout-minutes, or there is no --head-sha; pending-restart when one is and the
@@ -188,9 +185,8 @@ public sealed class CommandRunner
         pr-has-only-passed-checks, pr-is-terminal [--review-pipeline-finished <json>],
         pr-has-failed-required-check, pr-has-failed-check-of-unknown-requiredness,
         pr-has-pending-ci-checks, pr-has-unaddressed-review-request, pr-needs-review-approval,
-        issue-has-plan-comment, issue-has-human-plan-approval [--me <login>] [--trusted-file <file>],
-        commits-have-author-identity [--me <login>] [--email <email>] and labels-include-blocked print true
-        (exit 0) or false (exit 3); pr-latest-trusted-comment-timestamp and
+        issue-has-plan-comment, issue-has-human-plan-approval [--me <login>] [--trusted-file <file>] and
+        labels-include-blocked print true (exit 0) or false (exit 3); pr-latest-trusted-comment-timestamp and
         pr-unaddressed-trusted-comments [--trusted-file <file>] [--review-comments-file <file>]
         [--issue-comments-file <file>] [--exclude-login <login>] (the second also [--last-seen <time>]
         --per-comment-max <n>) print the newest trusted activity time and the unaddressed trusted
@@ -451,7 +447,7 @@ public sealed class CommandRunner
             DiscoveryRead.ITEM_GATES => DiscoveryCommandRunner.ItemGates(items: items, skipRepos: command.SkipRepos),
             DiscoveryRead.PR_FIELDS => DiscoveryCommandRunner.PrFields(items),
             DiscoveryRead.PR_FIELDS_FOR => DiscoveryCommandRunner.PrFields(pr: items, me: command.User),
-            DiscoveryRead.PR_STANDOFF => PrStandOff(command: command, bytes: bytes, pr: items),
+            DiscoveryRead.PR_STANDOFF => PrStandOff(command: command, pr: items),
             DiscoveryRead.PR_CI_GATE => PrCiGate(command: command, bytes: bytes),
             DiscoveryRead.ISSUE_FIELDS => DiscoveryCommandRunner.IssueFields(issue: items, me: command.User),
             DiscoveryRead.ISSUE_STANDOFF => IssueStandOff(command: command, issue: items),
@@ -505,12 +501,11 @@ public sealed class CommandRunner
         );
     }
 
-    // pr-standoff: the pull request as jq reads it (<pr>) and as the commits-have-author-identity predicate reads it
-    private static DiscoveryOutcome PrStandOff(DiscoveryCommand command, byte[] bytes, string pr)
+    // pr-standoff: the pull request as jq reads it
+    private static DiscoveryOutcome PrStandOff(DiscoveryCommand command, string pr)
     {
         return DiscoveryCommandRunner.PrStandOff(
             pr: pr,
-            commitsText: Utf8.GetString(bytes),
             request: command.PrStandOff
                 ?? throw new ArgumentException(message: "pr-standoff needs its request", paramName: nameof(command))
         );
@@ -641,7 +636,7 @@ public sealed class CommandRunner
                 command: command,
                 cancellationToken: cancellationToken
             ),
-            GitHubRead.PULL_REQUEST_COMMIT_AUTHORS => this.PullRequestCommitAuthorsAsync(
+            GitHubRead.PULL_REQUEST_BOT_OWNED => this.BotOwnsPullRequestAsync(
                 command: command,
                 cancellationToken: cancellationToken
             ),
@@ -683,7 +678,7 @@ public sealed class CommandRunner
 
     private async ValueTask<string> OwnOpenPullRequestsAsync(GitHubCommand command, CancellationToken cancellationToken)
     {
-        IReadOnlyList<int> numbers = await this._github.OwnOpenPullRequestsAsync(
+        int? number = await this._github.OwnOpenPullRequestAsync(
             repository: command.Repository,
             me: command.Name,
             creator: command.Creator ?? string.Empty,
@@ -691,7 +686,7 @@ public sealed class CommandRunner
             cancellationToken: cancellationToken
         );
 
-        return string.Concat(numbers.Select(Line));
+        return number is { } owned ? Line(owned) : string.Empty;
     }
 
     private async ValueTask<string> OpenPullRequestsOnHeadAsync(
@@ -748,18 +743,17 @@ public sealed class CommandRunner
         return GitHubJsonOutput.OpenPullRequests(pullRequests);
     }
 
-    private async ValueTask<string> PullRequestCommitAuthorsAsync(
-        GitHubCommand command,
-        CancellationToken cancellationToken
-    )
+    private async ValueTask<string> BotOwnsPullRequestAsync(GitHubCommand command, CancellationToken cancellationToken)
     {
-        IReadOnlyList<PullRequestCommit> commits = await this._github.PullRequestCommitsAsync(
+        bool owned = await this._github.BotOwnsPullRequestAsync(
             repository: command.Repository,
             pullRequest: command.PullRequest,
+            me: command.Name,
+            creator: command.Creator ?? string.Empty,
             cancellationToken: cancellationToken
         );
 
-        return GitHubJsonOutput.Commits(commits);
+        return owned ? "true\n" : "false\n";
     }
 
     private async ValueTask<string> BranchBehindByAsync(GitHubCommand command, CancellationToken cancellationToken)

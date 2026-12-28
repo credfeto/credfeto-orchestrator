@@ -1106,11 +1106,11 @@ _RUN_PR_STANDOFF_OPTIONS=(pr-standoff)
 # require_trusted_logins, then pr_standoff_verdict on main's pr_json and trusted_logins (lib/github). It is asked with
 # the fields "standoff", the index, the number, the repository, REPO_FULL, OWNER, ORCHESTRATOR_CMD,
 # ORCHESTRATOR_CFWF_MCP_URL, WHITELISTED_USERS, TRUSTED_APPS, PR_CREATOR_LOGIN, GH_COLLABORATORS_RETRY_ATTEMPTS,
-# GH_COLLABORATORS_RETRY_DELAY_SECS, _GH_ME, ${GIT_USER_EMAIL:-}, "set" or nothing and PATH, "set" or nothing and HOME,
+# GH_COLLABORATORS_RETRY_DELAY_SECS, _GH_ME, "set" or nothing and PATH, "set" or nothing and HOME,
 # and the count and entries of the environment this shell gives the commands it runs (what cat reads from its
 # /proc/self/environ, before this function's locals), each ended by a NUL, over the loop's channel. The run takes the
 # pull request's JSON from its own read, runs the check's commands as this shell would, printing lib/github's warnings,
-# and answers "standoff", a verdict and the trusted logins, each ended by a NUL. Returns 0 for human-driven, assigned,
+# and answers "standoff", a verdict and the trusted logins, each ended by a NUL. Returns 0 for assigned,
 # none and authorship-unknown, with main's trusted_logins (dynamic scoping) holding the logins as
 # $(get_trusted_logins) gave them and _PR_STANDOFF the verdict (main stands off or works the pull request as it does
 # after pr_standoff_verdict; nothing is cached in _TRUSTED_LOGINS_JSON, as bash's own read caches nothing there), and 1
@@ -1154,11 +1154,11 @@ run_pr_standoff() {
     if { exec {fd}< "/proc/${PPID}/fd/${_ONESHOT_RUN_LOOP_READ}"; } 2> /dev/null; then
         # shellcheck disable=SC2153  # OWNER is the global set by set_repo_context (lib/git), not a misspelling
         if (
-            printf 'standoff\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0' \
+            printf 'standoff\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0' \
                 "${index}" "${item_id}" "${item_repo}" "${REPO_FULL}" "${OWNER}" "${ORCHESTRATOR_CMD}" \
                 "${ORCHESTRATOR_CFWF_MCP_URL}" "${WHITELISTED_USERS}" "${TRUSTED_APPS}" "${PR_CREATOR_LOGIN}" \
                 "${GH_COLLABORATORS_RETRY_ATTEMPTS}" "${GH_COLLABORATORS_RETRY_DELAY_SECS}" "${_GH_ME}" \
-                "${GIT_USER_EMAIL:-}" "${PATH+set}" "${PATH-}" "${HOME+set}" "${HOME-}" "${count}"
+                "${PATH+set}" "${PATH-}" "${HOME+set}" "${HOME-}" "${count}"
             [ "${count}" -eq 0 ] || printf '%s\0' "${_RUN_PR_STANDOFF_ENVIRON[@]}"
         ) 2> /dev/null 1<> "/proc/${PPID}/fd/${_ONESHOT_RUN_LOOP_WRITE}"; then
             secs="${_RUN_PR_STANDOFF_ANSWER_SECS:-$((GH_COLLABORATORS_RETRY_ATTEMPTS * (GH_COLLABORATORS_RETRY_DELAY_SECS + 60) + 120))}"
@@ -1177,7 +1177,7 @@ run_pr_standoff() {
             count_error=$((count_error + 1))
             return 1
             ;;
-        standoff:human-driven:set | standoff:assigned:set | standoff:none:set | standoff:authorship-unknown:set)
+        standoff:assigned:set | standoff:none:set | standoff:authorship-unknown:set)
             trusted_logins="${logins}"
             _PR_STANDOFF="${verdict}"
             [ "${verdict}" != none ] || _PR_NONE_BY_RUN="${index}"

@@ -87,11 +87,11 @@ public sealed class LoopSkeleton
     private const int NOTICE_HOME_SET = 14;
 
     // and after "standoff" and the index
-    private const int STANDOFF_FIELDS = 18;
+    private const int STANDOFF_FIELDS = 17;
 
-    private const int STANDOFF_PATH_SET = 13;
+    private const int STANDOFF_PATH_SET = 12;
 
-    private const int STANDOFF_HOME_SET = 15;
+    private const int STANDOFF_HOME_SET = 14;
 
     // and after "rest" and the index
     private const int REST_FIELDS = 38;
@@ -664,7 +664,6 @@ public sealed class LoopSkeleton
             Attempts: Value(fields: fields, value: 9),
             Delay: Value(fields: fields, value: 10),
             Login: Value(fields: fields, value: 11),
-            Email: Value(fields: fields, value: 12),
             Path: SetValue(fields: fields, at: 1 + STANDOFF_PATH_SET),
             Home: SetValue(fields: fields, at: 1 + STANDOFF_HOME_SET),
             Environment: [.. fields.Skip(1 + STANDOFF_FIELDS).Select(static entry => (ReadOnlyMemory<byte>)entry)]

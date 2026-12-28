@@ -256,29 +256,6 @@ assert_predicate_files_removed() {
     [ "${status}" -eq 1 ]
 }
 
-@test "commits_json_has_author_identity hands the JSON, login and email to the tool (#252)" {
-    make_orchestrator_predicate_stub
-    local commits='{"commits":[{"authors":[{"login":"human"}]}]}'
-    printf 'true\n' > "${TEST_TMP}/predicate_output"
-    run commits_json_has_author_identity "${commits}" bot bot@example.com
-    [ "${status}" -eq 0 ]
-    [ -z "${output}" ]
-    [ "$(tr '\n' ' ' < "${TEST_TMP}/cmd_args")" = "predicate commits-have-author-identity --me bot --email bot@example.com " ]
-    [ "$(cat "${TEST_TMP}/cmd_stdin")" = "${commits}" ]
-
-    run json_has_commit_author_identity bot <<< "${commits}"
-    [ "${status}" -eq 0 ]
-    [ "$(tr '\n' ' ' < "${TEST_TMP}/cmd_args")" = "predicate commits-have-author-identity --me bot --email  " ]
-
-    printf 'false\n' > "${TEST_TMP}/predicate_output"
-    printf '3' > "${TEST_TMP}/predicate_rc"
-    run commits_json_has_author_identity "${commits}" bot ""
-    [ "${status}" -eq 1 ]
-    printf '1' > "${TEST_TMP}/predicate_rc"
-    run commits_json_has_author_identity "${commits}" human ""
-    [ "${status}" -eq 1 ]
-}
-
 @test "json_labels_include_blocked hands the JSON to the tool (#252)" {
     make_orchestrator_predicate_stub
     local labels='{"labels":[{"name":"bug"}]}'

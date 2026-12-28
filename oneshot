@@ -89,8 +89,7 @@ source "${ONESHOT_DIR}/lib/pinned-exec" \
 # host_to_container_path and set_repo_context are declared in lib/git.
 
 # get_trusted_logins, require_trusted_logins, read_work_queue,
-# resolve_gh_me, list_bot_created_open_prs, fetch_pr_fields_json, json_has_commit_author_identity,
-# find_open_nonblocked_pr_for_repo, pr_has_bot_authored_commit, find_human_taken_over_pr_for_issue,
+# resolve_gh_me, fetch_pr_fields_json, find_open_nonblocked_pr_for_repo, find_human_taken_over_pr_for_issue,
 # resolve_resumable_issue_branch, pr_has_dependency_label,
 # pr_has_dependency_update_branch, pr_should_use_dependency_prompt, pr_json_is_owner_adopted_dependency_pr,
 # pr_json_assigned_to_another, dirty_branch_owned_by_queued_item,
@@ -529,8 +528,8 @@ main() {
         fi
 
         if [ "${item_type}" = "Issue" ]; then
-            # Lazy check: does this repo already have an open PR that we are actually driving
-            # (created by us AND containing at least one commit we authored - #1131)? Blocked
+            # Lazy check: does this repo already have an open PR that we own (assigned to us, or
+            # opened by us and assigned to nobody - #1745)? Blocked
             # candidates are deliberately included (unlike the direct-PR path's own lookups)
             # so a Blocked PR is recognized as "this issue's own PR exists, but is blocked" and
             # the Issue stands off via the existing pr_json_has_blocked_label check below, rather
@@ -951,12 +950,11 @@ main() {
                 item_type="PullRequest"
 
             else
-                # No bot-driven PR to pivot into. The one-active-branch-or-PR-at-a-time rule is per
-                # user, so a PR that is human-driven, or authored by anyone else (a person, a
-                # dependency bot), does not occupy this issue's slot: only the orchestrator's own
-                # PRs do, and the pivot above has already handled those. An issue whose own linked
-                # PR is being developed by a human stands off further down, through
-                # find_human_taken_over_pr_for_issue (#1517).
+                # No PR of ours to pivot into. The one-active-branch-or-PR-at-a-time rule is per
+                # user, so a PR someone else owns (a person, a dependency bot) does not occupy this
+                # issue's slot: only the orchestrator's own PRs do, and the pivot above has already
+                # handled those. An issue whose own linked PR someone else owns stands off further
+                # down, in the tool's run issue-path (#1517, #1745).
 
                 # No active PR - check the issue itself.
                 if ! issue_json=$(fetch_issue_json "${item_id}"); then
@@ -980,19 +978,19 @@ main() {
                     continue
                 fi
                 if [ "${issue_state}" != "OPEN" ]; then
-                    # A taken-over PR is invisible to the pivot above, so the closed-issue-
+                    # A PR someone else owns is invisible to the pivot above, so the closed-issue-
                     # with-open-PR anomaly tagging the pivot performs must also happen here
                     # (#1134).  The marker file makes this a one-time check per closed issue:
                     # without it, a feed that retains closed issues would pay the PR-list and
-                    # per-candidate commits fetches every tick AND re-post the investigation
-                    # comment on the human's PR every tick (#1134 review).  Best-effort: only a
+                    # per-candidate assignee reads every tick AND re-post the investigation
+                    # comment on the other owner's PR every tick (#1134 review).  Best-effort: only a
                     # transient lookup failure leaves the marker unwritten so the check retries.
                     closed_takeover_marker="${SESSION_BASE_DIR}/Issue_${item_id}.closed-takeover-checked"
                     if [ ! -f "${closed_takeover_marker}" ]; then
                         standoff_rc=0
                         standoff_pr=$(find_human_taken_over_pr_for_issue "${item_id}") || standoff_rc=$?
                         if [ "${standoff_rc}" -eq 0 ]; then
-                            info "Issue #${item_id} in ${item_repo} is closed but human-driven PR #${standoff_pr} is still open - tagging for investigation"
+                            info "Issue #${item_id} in ${item_repo} is closed but PR #${standoff_pr}, which another user owns, is still open - tagging for investigation"
                             if ! tag_pr_closed_issue "${standoff_pr}" "${item_id}"; then
                                 # Nothing landed on the PR (total gh failure) - leave the marker
                                 # unwritten so the tagging retries next tick instead of being
@@ -1182,26 +1180,17 @@ main() {
                 continue
             fi
 
-            # Stand off PRs a human is driving (zero bot-authored commits on a bot-created or
-            # trusted-human-committed PR) - the human's session owns the branch - and PRs assigned
-            # to someone other than us, which prevents duplicate work when a human owns the item
-            # (#1142); the tool decides which (pr_standoff_verdict). The repo is deliberately NOT
-            # marked active, so its other issues stay workable (#1131). Dependency PRs are exempt
-            # from the human check and keep flowing to the takeover prompt; one whose assignees are
-            # all trusted maintainers (never a GitHub bot; _GH_ME and the PR create bot are left out
-            # as neutral, #1981) is the orchestrator's own (#1977): that is how a maintainer adopts
-            # one, and the agent works it without changing its assignees. A dependency PR with any
-            # other assignee is stood off like any other: the agent's assign step is refused there
-            # (#1962), so a session could only stop at once. When the authorship cannot be told,
-            # the item is skipped and its repo serialized (#1134). pr_standoff_for_item above (lib/github, #252) ran
-            # require_trusted_logins and pr_standoff_verdict, or the tool's run took both: _PR_STANDOFF holds the answer.
+            # Stand off PRs assigned to someone other than us, which prevents duplicate work when a
+            # human owns the item (#1142); who owns a PR is decided by its assignees alone (#1745: a PR
+            # assigned to us, or to nobody, is ours), and the tool decides (pr_standoff_verdict). The
+            # repo is deliberately NOT marked active, so its other issues stay workable (#1131). A
+            # dependency PR whose assignees are all trusted maintainers (never a GitHub bot; _GH_ME and
+            # the PR create bot are left out as neutral, #1981) is the orchestrator's own (#1977): that
+            # is how a maintainer adopts one, and the agent works it without changing its assignees.
+            # When the owner cannot be told, the item is skipped and its repo serialized (#1134).
+            # pr_standoff_for_item above (lib/github, #252) ran require_trusted_logins and
+            # pr_standoff_verdict, or the tool's run took both: _PR_STANDOFF holds the answer.
             case "${_PR_STANDOFF}" in
-                human-driven)
-                    info "PR #${item_id} in ${item_repo} is being developed by a human - standing off"
-                    count_human_driven=$((count_human_driven + 1))
-                    item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "being developed by a human - standing off")")
-                    continue
-                    ;;
                 assigned)
                     info "PR #${item_id} in ${item_repo} is assigned to another user - standing off"
                     count_human_driven=$((count_human_driven + 1))
@@ -1210,9 +1199,9 @@ main() {
                     ;;
                 none) ;;
                 *)
-                    warn "Failed to determine commit authorship for PR #${item_id} in ${item_repo} - skipping this item for now"
+                    warn "Failed to determine who owns PR #${item_id} in ${item_repo} - skipping this item for now"
                     count_error=$((count_error + 1))
-                    item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to determine commit authorship - skipping this item for now")")
+                    item_status_log+=("$(record_item_status "PullRequest" "${item_id}" "${item_repo}" "failed to determine who owns the PR - skipping this item for now")")
                     skip_repos+=("${item_repo}")
                     continue
                     ;;

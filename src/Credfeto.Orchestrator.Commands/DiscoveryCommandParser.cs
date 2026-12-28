@@ -21,8 +21,7 @@ namespace Credfeto.Orchestrator.Commands;
 // discovery standoff-candidates --issue <n> --trusted <json> [--me <login>] [--creator <login>] (the open PRs on stdin)
 // discovery pr-fields (the pull request on stdin)
 // discovery pr-fields-for --me <login> (the pull request on stdin)
-// discovery pr-standoff --me <login> [--email <email>] [--creator <login>] [--trusted-users <json>] (the pull request
-//     on stdin)
+// discovery pr-standoff --me <login> [--creator <login>] [--trusted-users <json>] (the pull request on stdin)
 // discovery pr-ci-gate --state-file <path> [--head-sha <oid>] --now <seconds> --timeout-minutes <n> (the pull request
 //     on stdin)
 // discovery issue-fields [--me <login>] (the Issue on stdin)
@@ -70,7 +69,6 @@ public static class DiscoveryCommandParser
     private const string FIELD = "--field";
     private const string TITLE = "--title";
     private const string COUNT = "--count";
-    private const string EMAIL = "--email";
     private const string TRUSTED_USERS = "--trusted-users";
     private const string STATE_FILE = "--state-file";
     private const string HEAD_SHA = "--head-sha";
@@ -267,7 +265,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.STANDOFF_CANDIDATES => [ISSUE, ME, CREATOR, TRUSTED],
             DiscoveryRead.PR_FIELDS => [],
             DiscoveryRead.PR_FIELDS_FOR => [ME],
-            DiscoveryRead.PR_STANDOFF => [ME, EMAIL, CREATOR, TRUSTED_USERS],
+            DiscoveryRead.PR_STANDOFF => [ME, CREATOR, TRUSTED_USERS],
             DiscoveryRead.PR_CI_GATE => [STATE_FILE, HEAD_SHA, NOW, TIMEOUT_MINUTES],
             DiscoveryRead.ISSUE_FIELDS => [ME],
             DiscoveryRead.ISSUE_STANDOFF => [ME],
@@ -403,7 +401,7 @@ public static class DiscoveryCommandParser
         return me is null ? null : WorkItems with { Read = DiscoveryRead.PR_FIELDS_FOR, User = me };
     }
 
-    // The pull request comes on stdin; --me is required, --email and --creator are empty when missing, and a missing
+    // The pull request comes on stdin; --me is required, --creator is empty when missing, and a missing
     // --trusted-users is null (trusted_users_from failed, so no trusted user counts), which an empty one is not
     private static DiscoveryCommand? PrStandOff(Dictionary<string, List<string>> options, out string error)
     {
@@ -421,12 +419,7 @@ public static class DiscoveryCommandParser
         return WorkItems with
         {
             Read = DiscoveryRead.PR_STANDOFF,
-            PrStandOff = new(
-                Me: me,
-                Email: Optional(options: options, option: EMAIL),
-                Creator: Optional(options: options, option: CREATOR),
-                TrustedUsers: trustedUsers
-            ),
+            PrStandOff = new(Me: me, Creator: Optional(options: options, option: CREATOR), TrustedUsers: trustedUsers),
         };
     }
 
