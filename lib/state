@@ -294,6 +294,17 @@ load_issue_invocation_counts() {
     _load_invocation_counts Issue "$1" ISSUE_INVOCATION_TOTAL ISSUE_INVOCATION_IDLE
 }
 
+# Sets the in-memory invocation counters of an item of <item type> (PR_INVOCATION_TOTAL and PR_INVOCATION_IDLE for a
+# PullRequest, ISSUE_INVOCATION_TOTAL and ISSUE_INVOCATION_IDLE otherwise) to <total> and <idle>, as the tool's run
+# work-start read them (lib/work-item)
+set_invocation_counts() {
+    if [ "$1" = "PullRequest" ]; then
+        PR_INVOCATION_TOTAL="$2" PR_INVOCATION_IDLE="$3"
+    else
+        ISSUE_INVOCATION_TOTAL="$2" ISSUE_INVOCATION_IDLE="$3"
+    fi
+}
+
 # State file path for the current owner's rolling podman-pull-duration history (#1400): one
 # duration (seconds) per line, oldest first.
 pull_duration_state_file_path() {

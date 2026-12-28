@@ -14,8 +14,9 @@ CLAUDE_SCRATCH_TMPDIR=""
 # ensure_precheck_result call, with PRECHECK_ERROR saying why for error. PRECHECK_SECTION is the
 # prompt section prepare_precheck_section built for the next session, and PRECHECK_SESSION_LOG
 # the host path of the log prepare_claude_container_args copies to PRECHECK_CONTAINER_LOG for it
-# (empty: no log to copy). oneshot resets the last two for every item. PRECHECK_RESTORE_FAILED is 1 when the most
-# recent ensure_precheck_result ran the pre-check but could not put the checkout back (restore_checkout failed), so the
+# (empty: no log to copy). oneshot resets the last two for every item (lib/work-item, the log through
+# clear_precheck_session_log). PRECHECK_RESTORE_FAILED is 1 when the most recent ensure_precheck_result ran the
+# pre-check but could not put the checkout back (restore_checkout failed), so the
 # checkout may still be detached at the checked SHA with the hooks' fixes in it: oneshot skips the item's session.
 PRECHECK_STATUS=""
 PRECHECK_ERROR=""
@@ -784,6 +785,12 @@ ensure_precheck_result() {
         *) warn "pre-commit-check could not run for ${key} at ${sha}: ${PRECHECK_ERROR}; the session carries on without a result" ;;
     esac
     return 0
+}
+
+# Clears PRECHECK_SESSION_LOG for the next item, so a session whose pre-check is skipped never copies the previous
+# item's log
+clear_precheck_session_log() {
+    PRECHECK_SESSION_LOG=""
 }
 
 # Runs (or reuses) the pre-check for sha and builds the prompt section for the coming session
