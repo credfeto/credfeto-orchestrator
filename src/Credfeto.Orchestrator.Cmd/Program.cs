@@ -80,6 +80,11 @@ public static class Program
 
     private static Task<int> RunOneshotAsync(string[] args, CancellationToken cancellationToken)
     {
+        if (OperatingSystem.IsLinux() && TickCommand.Matches(args))
+        {
+            return TickFactory.Create().RunAsync(args: args, cancellationToken: cancellationToken).AsTask();
+        }
+
         if (OperatingSystem.IsLinux() && SessionCommand.Matches(args))
         {
             return RunSessionAsync(args: args, cancellationToken: cancellationToken);

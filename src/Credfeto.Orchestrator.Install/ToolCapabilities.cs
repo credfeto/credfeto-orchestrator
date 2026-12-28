@@ -57,7 +57,7 @@ public static class ToolCapabilities
             .. Prefixed(verb: RunCommandParser.Verb, names: RunCommandParser.Names),
             .. Prefixed(
                 verb: RunCommandParser.Verb,
-                names: [IssuePathCommand.Name, PullRequestPathCommand.Name, SessionCommand.Name]
+                names: [IssuePathCommand.Name, PullRequestPathCommand.Name, SessionCommand.Name, TickCommand.Name]
             ),
             .. Prefixed(verb: RunCommandParser.Verb, names: WorkCommand.Names),
             .. Prefixed(verb: RunCommandParser.Verb, names: RunCommandParser.OptionNames),

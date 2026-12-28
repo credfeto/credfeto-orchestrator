@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 
 namespace Credfeto.Orchestrator.Run;
@@ -12,6 +13,9 @@ namespace Credfeto.Orchestrator.Run;
 public sealed record WorkQueueOutcome(int? StopStatus, ReadOnlyMemory<byte> Login, int Descriptor)
 {
     public int ItemCount { get; init; }
+
+    // The answer's records when the queue was read (slice 128 of 128 of #252), which the tool's run tick takes
+    public IReadOnlyList<byte[]> Answer { get; init; } = [];
 
     public static WorkQueueOutcome Stopped(int status)
     {
