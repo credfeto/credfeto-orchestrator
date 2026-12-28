@@ -15,7 +15,6 @@ load oneshot_helper
     priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":2,"itemType":"Issue","repository":"other/repo2","priority":2,"status":"Open","isOnHold":false}]'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
 
     run main --owner org
@@ -79,7 +78,6 @@ load oneshot_helper
     priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false},{"id":2,"itemType":"Issue","repository":"other/repo2","priority":2,"status":"Open","isOnHold":false}]'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
 
     run main
@@ -87,37 +85,6 @@ load oneshot_helper
     [[ "${output}" == *"org/repo"* ]]
     [[ "${output}" == *"other/repo2"* ]]
     [[ "${output}" == *"No actionable work items found"* ]]
-}
-
-@test "find_ai_instructions returns repo work dir path when .ai-instructions exists there" {
-    mkdir -p "${REPO_WORK_DIR}"
-    printf 'instructions\n' > "${REPO_WORK_DIR}/.ai-instructions"
-    run find_ai_instructions
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "${REPO_WORK_DIR}/.ai-instructions" ]
-}
-
-@test "find_ai_instructions falls back to rules dir when repo work dir has no .ai-instructions" {
-    mkdir -p "${RULES_DIR}"
-    printf 'instructions\n' > "${RULES_DIR}/.ai-instructions"
-    run find_ai_instructions
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "${RULES_DIR}/.ai-instructions" ]
-}
-
-@test "find_ai_instructions prefers repo work dir over rules dir when both exist" {
-    mkdir -p "${REPO_WORK_DIR}" "${RULES_DIR}"
-    printf 'repo\n' > "${REPO_WORK_DIR}/.ai-instructions"
-    printf 'rules\n' > "${RULES_DIR}/.ai-instructions"
-    run find_ai_instructions
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "${REPO_WORK_DIR}/.ai-instructions" ]
-}
-
-@test "find_ai_instructions dies when neither path has .ai-instructions" {
-    run find_ai_instructions
-    [ "${status}" -ne 0 ]
-    [[ "${output}" == *".ai-instructions"* ]]
 }
 
 # --- input validation / security ------------------------------------------
@@ -334,40 +301,6 @@ write_validate_config_fixture() {
     done
 }
 
-# --- host_to_container_path ---------------------------------------------------
-
-@test "host_to_container_path maps REPO_WORK_DIR to CONTAINER_REPO_PATH" {
-    run host_to_container_path "${REPO_WORK_DIR}/.ai-instructions"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "${CONTAINER_REPO_PATH}/.ai-instructions" ]
-}
-
-@test "host_to_container_path maps REPO_WORK_DIR exactly to CONTAINER_REPO_PATH" {
-    run host_to_container_path "${REPO_WORK_DIR}"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "${CONTAINER_REPO_PATH}" ]
-}
-
-@test "host_to_container_path maps RULES_DIR to CONTAINER_RULES_PATH" {
-    run host_to_container_path "${RULES_DIR}/.ai-instructions"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "${CONTAINER_RULES_PATH}/.ai-instructions" ]
-}
-
-@test "host_to_container_path returns path unchanged when not matching a known dir" {
-    run host_to_container_path "/some/other/path"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "/some/other/path" ]
-}
-
-@test "host_to_container_path prefers REPO_WORK_DIR over RULES_DIR when path starts with both" {
-    # Construct a path that starts with REPO_WORK_DIR (which is a prefix match test).
-    # Since REPO_WORK_DIR is checked first, it wins.
-    run host_to_container_path "${REPO_WORK_DIR}/subdir"
-    [ "${status}" -eq 0 ]
-    [ "${output}" = "${CONTAINER_REPO_PATH}/subdir" ]
-}
-
 # --- tool checks -----------------------------------------------------------
 
 @test "check_required_tools asks the tool with PATH and HOME, and passes when it reports nothing missing (#252)" {
@@ -533,15 +466,6 @@ write_validate_config_fixture() {
     [[ "${output}" == *"Failed to migrate legacy session state"* ]]
 }
 
-# --- find_ai_instructions (updated behaviour) ---------------------------------
-
-@test "find_ai_instructions returns non-zero (not die) when neither path has .ai-instructions" {
-    # Function should return 1 and emit a warning, not call die/exit.
-    run find_ai_instructions
-    [ "${status}" -ne 0 ]
-    [[ "${output}" == *".ai-instructions"* ]]
-}
-
 # --- repository name validation -----------------------------------------------
 
 @test "main dies loudly (does not report success) when the priorities feed ultimately fails (#1089)" {
@@ -617,7 +541,7 @@ write_validate_config_fixture() {
     priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"../evil/path","priority":1,"status":"Open","isOnHold":false}]'
     }
-    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
+    tool_stub_session_log "${TEST_TMP}/claude_log" 'called\n'
 
     run main
     [ "${status}" -eq 0 ]
@@ -631,7 +555,7 @@ write_validate_config_fixture() {
     priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"noslash","priority":1,"status":"Open","isOnHold":false}]'
     }
-    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
+    tool_stub_session_log "${TEST_TMP}/claude_log" 'called\n'
 
     run main
     [ "${status}" -eq 0 ]
@@ -645,7 +569,6 @@ write_validate_config_fixture() {
     priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/my-repo","priority":1,"status":"Open","isOnHold":false}]'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 0; }
 
@@ -655,29 +578,12 @@ write_validate_config_fixture() {
     [[ "${output}" == *"Issue #1 in org/my-repo is blocked"* ]]
 }
 
-@test "main skips an Issue and does not die when the PR lookup fails transiently (#1085)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/my-repo","priority":1,"status":"Open","isOnHold":false}]'
-    }
-    find_open_nonblocked_pr_for_repo() { return 1; }
-    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
-
-    run main
-    # A transient PR-lookup failure must skip the item, not abort the run.
-    [ "${status}" -eq 0 ]
-    [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"Failed to query open PRs for org/my-repo - skipping"* ]]
-    [[ "${output}" == *"errors: 1"* ]]
-}
-
 @test "main accepts a repo name starting with underscore from priorities API" {
     # GitHub allows repo names like _git_ignore_patterns - must not die with "Malformed"
     setup_main_mocks
     priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"isaacs/_git_ignore_patterns","priority":1,"status":"Open","isOnHold":false}]'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[{"name":"Blocked"}],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 0; }
 
@@ -692,7 +598,7 @@ write_validate_config_fixture() {
     priorities_feed_stub() {
         printf '%s\n' '[{"id":"not-a-number","itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
-    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
+    tool_stub_session_log "${TEST_TMP}/claude_log" 'called\n'
 
     run main
     [ "${status}" -eq 0 ]
@@ -706,27 +612,12 @@ write_validate_config_fixture() {
     priorities_feed_stub() {
         printf '%s\n' '[{"id":1,"itemType":"Discussion","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
-    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
+    tool_stub_session_log "${TEST_TMP}/claude_log" 'called\n'
 
     run main
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/claude_log" ]
     [[ "${output}" == *"Unexpected itemType from priorities API"* ]]
-    [[ "${output}" == *"errors: 1"* ]]
-}
-
-@test "main skips (does not die on) a non-numeric open PR number from GitHub (#1090)" {
-    setup_main_mocks
-    priorities_feed_stub() {
-        printf '%s\n' '[{"id":1,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
-    }
-    find_open_nonblocked_pr_for_repo() { printf 'not-a-number\n'; }
-    invoke_claude() { printf 'called\n' >> "${TEST_TMP}/claude_log"; printf '12345678-1234-1234-1234-123456789abc\n'; }
-
-    run main
-    [ "${status}" -eq 0 ]
-    [ ! -f "${TEST_TMP}/claude_log" ]
-    [[ "${output}" == *"Non-numeric open PR number from GitHub"* ]]
     [[ "${output}" == *"errors: 1"* ]]
 }
 

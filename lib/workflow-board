@@ -653,8 +653,7 @@ _wf_set_item_field() {
 }
 
 # Runs `gh <arguments>` (the arguments after the first five) for a board write, or for another gh read whose response
-# the tool reads (repo_allows_auto_merge and arm_missing_auto_merge in lib/github-status, report_unparseable_rate_limit
-# in lib/state), and prints what the tool reads from gh's response as gh's --jq filter would, returning 0. Arguments:
+# the tool reads (report_unparseable_rate_limit in lib/state), and prints what the tool reads from gh's response as gh's --jq filter would, returning 0. Arguments:
 # the file gh's stderr goes to (as the caller's own 2> sent it before #252, so the shell's warnings still reach the
 # log), the tool's read (board-response-field, board-setup-issue, github-response-field or issue-number-by-title), its
 # option and value, and the pattern the tool's whole answer must match. A failed gh call prints its output as is and
@@ -757,31 +756,6 @@ issue_plan_approved() {
     local item_repo="$1" item_id="$2"
     fetch_board_approved_items
     if [ "${_WF_APPROVED_ITEMS["${item_repo}/${item_id}"]:-}" = "1" ]; then
-        printf 'true'
-    else
-        printf 'false'
-    fi
-}
-
-# Returns "true"/"false" on stdout: whether item_id's Workflow board card is CURRENTLY at or
-# past "Approved" in _WF_STATUS_ORDER (lib/globals), via an ordinal comparison rather than an
-# exact match against "Approved" alone - a present-moment snapshot of the card's position, not a
-# history check (a card a human drags backward, e.g. for a plan revision, reads false again here,
-# same as issue_plan_approved would). Unlike issue_plan_approved above (an exact-match check that
-# underpins fingerprint_issue_json's edge-trigger semantics and must never change behaviour - see
-# docs/fingerprinting.md), this predicate is for callers that need "is the card at or past
-# Approved right now", not "is it on exactly Approved right now": a card that has since moved on
-# to a later column is unambiguously still approved, and treating it as unapproved incorrectly
-# re-blocks an Issue whose work is already under way (#1321 - see there for the full rationale;
-# kept here rather than repeated at each call site). Fails closed to "false" when the board is
-# not configured or the item's status is unrecognised ("Unknown"), matching issue_plan_approved's
-# own no-board behaviour. Relies on REPO_FULL already being set for the item's repo (via
-# set_repo_context), same as board_substatus_for_item itself.
-issue_plan_approved_or_later() {
-    local item_id="$1" item_ord approved_ord
-    item_ord=$(_wf_status_ordinal "$(board_substatus_for_item "${item_id}")")
-    approved_ord=$(_wf_status_ordinal "Approved")
-    if [ -n "${item_ord}" ] && [ "${item_ord}" -ge "${approved_ord}" ]; then
         printf 'true'
     else
         printf 'false'
@@ -941,72 +915,6 @@ board_substatus_for_item() {
     fi
 }
 
-# Returns 0 (true) when a PR's own autoMergeRequest is null (auto-merge could not be armed - either
-# unsupported on this repo, or Phase D's P3 simply hasn't run yet) AND the Workflow Status board
-# substatus is "Human Review" - the fallback signal that the review pipeline actually finished
-# despite that, for pr_json_is_terminal's optional second argument (lib/github-status, #1479).
-# Phase D's P2 step (agent-roles.instructions.md) moves the board to Human Review
-# unconditionally, BEFORE attempting to enable auto-merge in P3, so it is set whether or not that
-# attempt succeeds - unlike autoMergeRequest, it does not depend on the repo supporting auto-merge
-# at all. Only ever consulted by a caller that already found autoMergeRequest null (checked here
-# too, rather than trusted from the caller, so this function's own contract holds on its own): a
-# repo where auto-merge IS supported and was armed never needs this board round-trip, and a repo
-# with no board configured (board_substatus_for_item returning "Unknown") simply never matches
-# "Human Review" and gets no fallback either - there being nothing else to check it against.
-# The caller has just run read_pr_fields on this pull request, so whether autoMergeRequest is null comes from the
-# tool's answer (pr_json_auto_merge_unset, #252).
-pr_review_pipeline_finished_without_auto_merge() {
-    local item_id="$1"
-    pr_json_auto_merge_unset || return 1
-    [ "$(board_substatus_for_item "${item_id}")" = "Human Review" ]
-}
-
-# Returns the current fine-grained Workflow-board sub-status name for a single Issue or PR via
-# one targeted GraphQL read of that item's own project-item field value - no per-repo board walk.
-# Unlike board_substatus_for_item (backed by fetch_board_item_statuses' per-repo-per-tick cache,
-# the right choice when several items in the same repo may need checking in the same tick), this
-# is for a caller that needs one fresh read of exactly one item without forcing everyone else's
-# already-cached board data in that repo to be re-fetched too - e.g. confirming a single PR's own
-# card moved during a session just run for it (#1474). Mirrors update_workflow_status's own
-# node-id-then-item-id resolution (above): addProjectV2ItemById is idempotent, so calling it again
-# for an item already on the board just returns its existing item id rather than duplicating it.
-# Outputs "Unknown" when the board isn't configured, the item can't be resolved, or the query
-# fails - the same fallback board_substatus_for_item uses for the same situations.
-fetch_single_item_workflow_status() {
-    local item_type="$1" item_number="$2" api_path item_node_id project_item_id opt_id
-    discover_or_create_workflow_project
-    [ -n "${_WF_PROJECT_ID}" ] || { printf 'Unknown'; return 0; }
-
-    if [ "${item_type}" = "Issue" ]; then
-        api_path="repos/${REPO_FULL}/issues/${item_number}"
-    else
-        api_path="repos/${REPO_FULL}/pulls/${item_number}"
-    fi
-    # The tool reads each response as gh's --jq filter did (#252); a response it cannot read gives Unknown.
-    item_node_id=$(_wf_gh_read /dev/null board-response-field --field node-id $'^[^\n]*\n$' \
-        api "${api_path}") || {
-        printf 'Unknown'
-        return 0
-    }
-
-    project_item_id=$(_wf_gh_read /dev/null board-response-field --field added-item-id $'^[^\n]*\n$' \
-        api graphql \
-        -f query="mutation(\$p:ID!,\$c:ID!){addProjectV2ItemById(input:{projectId:\$p,contentId:\$c}){item{id}}}" \
-        -f p="${_WF_PROJECT_ID}" -f c="${item_node_id}") || {
-        printf 'Unknown'
-        return 0
-    }
-
-    opt_id=$(_wf_gh_read /dev/null board-response-field --field status-option-id $'^([^\n]*\n)?$' \
-        api graphql \
-        -f query="query(\$i:ID!){node(id:\$i){... on ProjectV2Item{fieldValueByName(name:\"Status\"){... on ProjectV2ItemFieldSingleSelectValue{optionId}}}}}" \
-        -f i="${project_item_id}")
-
-    local substatus
-    substatus=$(workflow_status_name_for_option_id "${opt_id}")
-    printf '%s' "${substatus:-Unknown}"
-}
-
 # Returns the ordinal (0-based index into _WF_STATUS_ORDER, lib/globals) for a Workflow Status
 # name on stdout, or nothing if the name is blank or unrecognised (e.g. "Unknown" from
 # board_substatus_for_item, meaning the item isn't on the board at all).
@@ -1046,7 +954,7 @@ _wf_status_ordinal() {
 # Arguments: pr_number, is_first_touch ("true"/"false"). is_first_touch is only consulted for
 # the no-linked-issue fallback, to preserve the original first-touch-only "Not Started"
 # initialisation for PRs with no closing issue reference at all (e.g. dependency-update PRs,
-# which build_pr_claude_md's is_dependency_pr branch never gates on board status anyway).
+# which the PR CLAUDE.md's dependency branch never gates on board status anyway).
 sync_pr_workflow_status_from_linked_issues() {
     local pr_number="$1" is_first_touch="$2"
     [ -n "${_WF_PROJECT_ID}" ] || return 0
@@ -1132,6 +1040,32 @@ priority_name_for_rank() {
     esac
 }
 
+# Asks `ORCHESTRATOR_CMD checks <query>` (#252), which answers priority_for_labels below, with $2 on stdin as a
+# here-string (the labels JSON) and the further arguments as its options. Returns 0 when the tool answered, with what
+# it printed in checks_tool_output and its status, 0 or 1, in checks_tool_status, both locals of the caller. Returns 1
+# with a warning when the tool fails or refuses (exit 3: input it cannot read as bash would), and the caller then gives
+# its own answer for "unknown", named in its header. The tool's logic is tested in C#
+# (test/fixtures/checks-parity.json).
+_checks_tool_answers() {
+    local query="$1" input="$2" text status
+    shift 2
+    # The tool's exit status after a dot keeps the output's own trailing newlines, which $(...) would drop
+    text=$(
+        "${ORCHESTRATOR_CMD}" checks "${query}" "$@" <<< "${input}" 2> /dev/null
+        printf '.%s' "$?"
+    )
+    status=${text##*.}
+    case "${status}" in
+        0 | 1)
+            checks_tool_output=${text%.*}
+            checks_tool_status=${status}
+            return 0
+            ;;
+    esac
+    warn "${ORCHESTRATOR_CMD} checks ${query} failed (exit ${status})"
+    return 1
+}
+
 # Maps an item's labels (a JSON array of {name,...} objects) to its priority, matching
 # Security > Urgent > High > Medium > Low (first match wins, case-insensitive label name),
 # else "Undefined". Pure function - no I/O (#1136). Used only by notify_discord_blocked_item,
@@ -1176,7 +1110,7 @@ _round_marker_and_cap_for_substatus() {
 # Counts how many of a PR's comments contain the given literal marker substring - each
 # qualifying comment represents exactly one completed round of whichever phase that marker
 # belongs to (#1375). Arguments: item_id, marker, comments_json (optional - a PR's own
-# already-fetched .comments array, e.g. from fetch_pr_json/pr_json). When comments_json is
+# already-fetched .comments array, e.g. from the pr_json run pr-path read). When comments_json is
 # non-empty, filters it directly rather than fetching - the caller already paid for that data
 # this tick, so a fresh fetch here would be a redundant round-trip, including on ticks whose
 # resulting notification the dedup latch in lib/discord will discard unsent. Falls back to
@@ -1205,7 +1139,7 @@ count_pr_comments_matching() {
 
 # Extracts each language's Overall coverage percentage from a PR branch's own COVERAGE.md, for
 # appending to the "AI Coverage" sub-status (#1375). Reads it via `git show` against the branch's
-# already-fetched origin/<branch> ref, NOT the working tree: ensure_repo_current (lib/git) only
+# already-fetched origin/<branch> ref, NOT the working tree: the checkout update (run work-prepare) only
 # fetches - it never checks out the item's own branch, that happens later inside the agent's own
 # container session - so REPO_WORK_DIR's working tree can be sitting on a completely different
 # branch's checkout at the point this is called. Matches the same "**Overall (<Lang>)** |

@@ -17,7 +17,7 @@ internal static class RestIdle
         byte[] saved = run.State.SavedFingerprint;
         bool same = saved.Length > 0 && run.State.Fingerprint.AsSpan().SequenceEqual(saved);
 
-        if (!same)
+        if (!same || run.IssueChanged is { } changed && changed())
         {
             return PullRequestRest.Work;
         }

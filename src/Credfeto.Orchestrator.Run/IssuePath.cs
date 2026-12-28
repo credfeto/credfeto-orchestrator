@@ -68,7 +68,7 @@ public sealed partial class IssuePath
             ?? IssuePathDecision.Worked(fingerprint: fingerprint, idleAdvance: idleAdvance);
     }
 
-    private string? Fingerprint(IssuePathRequest request)
+    internal string? Fingerprint(IssuePathRequest request)
     {
         string planApproved = request.PlanApproved ? "true" : "false";
 

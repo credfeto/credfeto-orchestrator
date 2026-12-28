@@ -251,66 +251,7 @@ _discovery_with_orchestrator_cmd() {
     ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" "${ORCHESTRATOR_CMD}" discovery "$@" < /dev/null
 }
 
-# Fills _PR_FIELDS with the fields the main loop reads from a pull request it has just fetched (<pr_json>,
-# fetch_pr_json's JSON): what $(jq -r '.state'), $(jq -r '.isDraft // false'),
-# $(jq -r '.mergeStateStatus // "UNKNOWN"'), $(jq -r '.headRefName // empty'), $(jq -r '.title // empty') and
-# $(jq -r '.headRefOid // empty') give, then true or false for jq -e '.isCrossRepository == true', then what
-# $(jq -c '.comments // []') gives, then true or false for whether it is a same-repository depends/ or dependabot/
-# branch and whether a label name holds "dependencies" in any case; _PR_FIELDS_BLOCKED true or false for whether it
-# carries Blocked; _PR_FIELDS_MERGE true or false for whether its autoMergeRequest is null and whether its
-# reviewDecision is REVIEW_REQUIRED or APPROVED, then $(jq -r '.baseRefName // empty'); _PR_FIELDS_ROUTING true or
-# false for the changes-requested, review-required, DIRTY-or-BEHIND and placeholder-file tests; _PR_FIELDS_LABELS true
-# and the label names one per line for sync_pr_labels_from_linked_issues, or empty twice; and, when _GH_ME is
-# resolved, true or false in _PR_FIELDS[10] for whether it is assigned to someone other than _GH_ME (_PR_FIELDS_ME).
-# The tool reads them once (`ORCHESTRATOR_CMD discovery pr-fields-for --me <login>`, or `discovery pr-fields` without
-# the assignee answer, the pull request on stdin, each field ended by a NUL). Returns 1 with a warning, every array
-# left empty, when the tool fails (exit 3 for input jq fails on), prints the wrong number of fields, or cannot tell
-# whether a label means Blocked (an empty Blocked answer): the caller then skips the item for this tick rather than
-# guess any answer. The reads are tested in C# (test/fixtures/discovery-parity.json); there is no jq fallback
-# (slice 74 of ~98, #252).
-read_pr_fields() {
-    local pr_json="$1" fields_file cmd_rc=0 me="${_GH_ME}" expected=20
-    local -a args=(discovery pr-fields)
-    _PR_FIELDS=()
-    _PR_FIELDS_ME=""
-    _PR_FIELDS_BLOCKED=""
-    _PR_FIELDS_MERGE=()
-    _PR_FIELDS_ROUTING=()
-    _PR_FIELDS_LABELS=()
-
-    if [ -n "${me}" ]; then
-        args=(discovery pr-fields-for --me "${me}")
-        expected=21
-    fi
-    fields_file=$(mktemp) || return 1
-    printf '%s' "${pr_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
-        "${ORCHESTRATOR_CMD}" "${args[@]}" > "${fields_file}" || cmd_rc=$?
-    if [ "${cmd_rc}" -eq 0 ]; then
-        mapfile -d '' -t _PR_FIELDS < "${fields_file}"
-    fi
-    rm -f "${fields_file}"
-    if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} ${args[0]} ${args[1]} failed (exit ${cmd_rc}): cannot read the pull request's fields"
-    elif [ "${#_PR_FIELDS[@]}" -ne "${expected}" ]; then
-        warn "${ORCHESTRATOR_CMD} ${args[0]} ${args[1]} printed ${#_PR_FIELDS[@]} field(s), not ${expected}: cannot read the pull request's fields"
-    elif [ "${_PR_FIELDS[10]}" != true ] && [ "${_PR_FIELDS[10]}" != false ]; then
-        warn "${ORCHESTRATOR_CMD} ${args[0]} ${args[1]} cannot tell whether the pull request carries Blocked (a label name only grep can judge)"
-    else
-        # Fields 10 (Blocked), 11-13 (auto-merge, review, base branch), 14-17 (routing) and 18-19 (labels) move out,
-        # so the assignee answer, when asked for, is _PR_FIELDS[10]
-        _PR_FIELDS_BLOCKED="${_PR_FIELDS[10]}"
-        _PR_FIELDS_MERGE=("${_PR_FIELDS[@]:11:3}")
-        _PR_FIELDS_ROUTING=("${_PR_FIELDS[@]:14:4}")
-        _PR_FIELDS_LABELS=("${_PR_FIELDS[@]:18:2}")
-        _PR_FIELDS=("${_PR_FIELDS[@]:0:10}" "${_PR_FIELDS[@]:20}")
-        _PR_FIELDS_ME="${me}"
-        return 0
-    fi
-    _PR_FIELDS=()
-    return 1
-}
-
-# Prints field <name> of the pull request the caller has just read with read_pr_fields, as the main loop's jq call
+# Prints field <name> of the pull request run pr-path has just read (_pr_path_take), as the main loop's jq call
 # gives it: state (.state), draft (.isDraft // false), merge-state (.mergeStateStatus // "UNKNOWN"), head-branch
 # (.headRefName // empty), title (.title // empty), head-sha (.headRefOid // empty), cross-repository (true or false
 # for jq -e '.isCrossRepository == true'), comments (compact JSON, jq -c '.comments // []'), dependency-branch (true
@@ -336,42 +277,7 @@ pr_field() {
     printf '%s' "${_PR_FIELDS[index]}"
 }
 
-# Fills _ISSUE_FIELDS with what the main loop reads from an Issue it has just fetched (<issue_json>,
-# fetch_issue_json's JSON): $(jq -r '.state'), $(jq -r '.title // empty') and an empty assignee answer (none is asked
-# for: issue_standoff_verdict asks the tool whether main stands off the Issue, slice 104 of ~110), and
-# _ISSUE_FIELDS_BLOCKED true or false for whether it carries Blocked. The tool reads them once (`ORCHESTRATOR_CMD
-# discovery issue-fields`, the Issue on stdin, each field ended by a NUL). Returns 1 with a warning, the array left empty, when the tool fails (exit 3 for
-# input jq fails on), prints the wrong number of fields or cannot tell whether a label means Blocked: the caller then
-# skips the item for this tick, so an Issue it cannot read never passes for a closed or unassigned one. The read is
-# tested in C# (test/fixtures/discovery-parity.json); there is no jq fallback (slice 74 of ~98, #252).
-read_issue_fields() {
-    local issue_json="$1" fields_file cmd_rc=0
-    _ISSUE_FIELDS=()
-    _ISSUE_FIELDS_BLOCKED=""
-
-    fields_file=$(mktemp) || return 1
-    printf '%s' "${issue_json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
-        "${ORCHESTRATOR_CMD}" discovery issue-fields > "${fields_file}" || cmd_rc=$?
-    if [ "${cmd_rc}" -eq 0 ]; then
-        mapfile -d '' -t _ISSUE_FIELDS < "${fields_file}"
-    fi
-    rm -f "${fields_file}"
-    if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery issue-fields failed (exit ${cmd_rc}): cannot read the Issue's fields"
-    elif [ "${#_ISSUE_FIELDS[@]}" -ne 4 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery issue-fields printed ${#_ISSUE_FIELDS[@]} field(s), not 4: cannot read the Issue's fields"
-    elif [ "${_ISSUE_FIELDS[3]}" != true ] && [ "${_ISSUE_FIELDS[3]}" != false ]; then
-        warn "${ORCHESTRATOR_CMD} discovery issue-fields cannot tell whether the Issue carries Blocked (a label name only grep can judge)"
-    else
-        _ISSUE_FIELDS_BLOCKED="${_ISSUE_FIELDS[3]}"
-        _ISSUE_FIELDS=("${_ISSUE_FIELDS[@]:0:3}")
-        return 0
-    fi
-    _ISSUE_FIELDS=()
-    return 1
-}
-
-# Prints field <name> of the Issue the caller has just read with read_issue_fields, as the main loop's jq call gives
+# Prints field <name> of the Issue run issue-path has just read (issue_path_for_item), as the main loop's jq call gives
 # it: state (.state) or title (.title // empty). Prints nothing and returns 1 when no read filled it, and returns 2 for
 # an unknown name (#252).
 issue_field() {
@@ -383,56 +289,6 @@ issue_field() {
     esac
     [ "${#_ISSUE_FIELDS[@]}" -eq 3 ] || return 1
     printf '%s' "${_ISSUE_FIELDS[index]}"
-}
-
-# Decides whether main stands off an open Issue it has just read (<issue_json>, after read_issue_fields), in one call of
-# the tool (`ORCHESTRATOR_CMD discovery issue-standoff --me <login>`, slice 104 of ~110 of #252), and sets
-# _ISSUE_STANDOFF to the answer:
-#   assigned           it has assignees and the bot (_GH_ME) is not one of them, as the stand-off's jq -e test decided
-#                      it (#1142): a human owns it, so main stands off it rather than duplicate their work
-#   none               main works it
-#   me-unknown         the login lookup failed (resolve_gh_me), so the tool is not asked: main skips the item this tick
-#   assignees-unknown  the tool failed or answered with anything else (with a warning): main skips the item this tick,
-#                      rather than work an Issue a human may hold
-issue_standoff_verdict() {
-    local issue_json="$1" answer cmd_rc=0
-    _ISSUE_STANDOFF="me-unknown"
-    resolve_gh_me || return 0
-    _ISSUE_STANDOFF="assignees-unknown"
-    answer=$(printf '%s' "${issue_json}" | "${ORCHESTRATOR_CMD}" discovery issue-standoff --me "${_GH_ME}" \
-        && printf x) || cmd_rc=$?
-    if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery issue-standoff failed (exit ${cmd_rc}) - cannot tell whether someone else holds the Issue"
-        return 0
-    fi
-    case "${answer}" in
-        assigned$'\n'x | none$'\n'x)
-            _ISSUE_STANDOFF="${answer%$'\n'x}"
-            ;;
-        *)
-            warn "${ORCHESTRATOR_CMD} discovery issue-standoff printed an answer the shell cannot read - cannot tell whether someone else holds the Issue"
-            ;;
-    esac
-    return 0
-}
-
-# Prints field <index> (0-based) of what `ORCHESTRATOR_CMD <args...>` prints for <json> on stdin, fields ended by a
-# NUL, for an assignee answer the last read was not asked for (pr_json_assigned_to_another).
-# Returns 1, printing nothing, when the tool fails or prints too few fields (#252).
-_discovery_assignee_answer() {
-    local index="$1" json="$2" fields_file cmd_rc=0
-    shift 2
-    local -a answers=()
-    fields_file=$(mktemp) || return 1
-    printf '%s' "${json}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
-        "${ORCHESTRATOR_CMD}" "$@" > "${fields_file}" || cmd_rc=$?
-    [ "${cmd_rc}" -ne 0 ] || mapfile -d '' -t answers < "${fields_file}"
-    rm -f "${fields_file}"
-    if [ "${cmd_rc}" -ne 0 ] || [ "${#answers[@]}" -le "${index}" ]; then
-        warn "${ORCHESTRATOR_CMD} $2 failed (exit ${cmd_rc}, ${#answers[@]} field(s)): cannot read the assignees"
-        return 1
-    fi
-    printf '%s' "${answers[index]}"
 }
 
 # Sets _ITEM_GATE for item <index> (from 0) of the work list from _ITEM_GATES (read_work_queue), or to empty when it
@@ -471,27 +327,6 @@ resolve_gh_me() {
     return 1
 }
 
-# Lists the numbers of open PRs created by the bot (@me) in the given repo, one per line, in
-# gh pr list order.  Shared by find_open_nonblocked_pr_for_repo and
-# find_human_taken_over_pr_for_issue so the author filter cannot drift between the pivot and
-# stand-off paths (#1134).  PRs carrying the Blocked label are excluded unless include_blocked
-# is "true" - the pivot must never work a Blocked PR, but the takeover stand-off must still see
-# a Blocked human-driven PR, otherwise tagging it Blocked blinds the stand-off and a reopened
-# issue gets duplicate work (#1134 review).
-# Returns 1 if the identity lookup or the read fails.
-# The tool lists every open PR through the cfwf MCP server's pr_list and keeps those whose author is
-# _GH_ME (the AI agent) or PR_CREATOR_LOGIN (the PR create bot that opens the PRs for its work), the
-# logins compared without regard to case (#252).
-# _GH_ME is resolved lazily (with retries) on the first call and cached for subsequent calls.
-list_bot_created_open_prs() {
-    local repo_full="$1" include_blocked="${2:-false}"
-
-    resolve_gh_me || return 1
-
-    _github_read_with_orchestrator_cmd own-open-prs --repo "${repo_full}" --me "${_GH_ME}" \
-        --creator "${PR_CREATOR_LOGIN}" --include-blocked "${include_blocked}"
-}
-
 # Fetches the given comma-separated --json fields for a PR with the standard retry treatment
 # (#1090); single definition shared by every helper that needs a partial PR fetch (#1134).
 # Arguments: PR number, field list, repo (defaults to REPO_FULL from the current repo context).
@@ -523,459 +358,11 @@ _github_read_with_orchestrator_cmd() {
     ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" "${ORCHESTRATOR_CMD}" github "$@" < /dev/null
 }
 
-# Makes one of the CI-check reads through `ORCHESTRATOR_CMD checks <query>` (#252), which asks the cfwf MCP server
-# as _github_read_with_orchestrator_cmd does, with the same connection race and retries. Arguments: the query and its
-# options. Prints what the tool printed and returns its exit status; the tool's stderr goes to the journal.
-_checks_read_with_orchestrator_cmd() {
-    ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" "${ORCHESTRATOR_CMD}" checks "$@" < /dev/null
-}
-
-# Prints, as one line of JSON, every open PR in repo_full with the fields
-# find_human_taken_over_pr_for_issue reads, newest first:
-# [{"number":N,"author":{"login":L},"closingIssuesReferences":[{"number":M}],"headRefName":H}],
-# where L is empty when GitHub gives no author and M is the number of an issue the PR closes, in
-# any repository. Returns non-zero when the list cannot be read. The tool reads it through the cfwf
-# MCP server's pr_list, which lists every open PR (#252).
-fetch_open_prs_with_closing_issues() {
-    _github_read_with_orchestrator_cmd open-prs-closing-issues --repo "$1"
-}
-
-# Prints, as one line of JSON, the login and email of every author and co-author of each commit on
-# PR pr_number in repo_full, the fields json_has_commit_author_identity reads:
-# {"commits":[{"authors":[{"login":L,"email":E}]}]}, where L is empty when GitHub has not linked
-# the email to an account. Retries like fetch_pr_fields_json and returns non-zero once it gives up.
-# The tool reads them through the cfwf MCP server's pr_view (#252).
-fetch_pr_commit_authors_json() {
-    local repo_full="$1" pr_number="$2" attempt=1 result
-    while [ "${attempt}" -le "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" ]; do
-        if result=$(_github_read_with_orchestrator_cmd pr-commit-authors --repo "${repo_full}" --pr "${pr_number}"); then
-            printf '%s' "${result}"
-            return 0
-        fi
-        [ "${attempt}" -lt "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" ] && [ "${GH_ITEM_FETCH_RETRY_DELAY_SECS}" -gt 0 ] \
-            && sleep "${GH_ITEM_FETCH_RETRY_DELAY_SECS}"
-        attempt=$((attempt + 1))
-    done
-    return 1
-}
-
-# Prints how many commits branch head_branch of repo_full is behind base_branch (the compare API's
-# behind_by, counted from their merge base). Returns non-zero when the comparison cannot be read.
-# The tool reads it through the cfwf MCP server's branch_compare (#252).
-fetch_branch_behind_by() {
-    _github_read_with_orchestrator_cmd branch-behind-by --repo "$1" --base "$2" --head "$3"
-}
-
 # Prints the number of every issue PR pr_number in repo_full closes, in any repository, one per line in
 # GitHub's order; prints nothing when it closes none. Returns non-zero when the PR cannot be read. The
 # tool reads them through the cfwf MCP server's pr_view (#252).
 fetch_pr_closing_issue_numbers() {
     _github_read_with_orchestrator_cmd pr-closing-issues --repo "$1" --pr "$2"
-}
-
-# Prints the labels of every issue PR pr_number in repo_full closes, each read from the issue's own
-# repository, one per line, sorted (by code point) and without repeats. Blocked, On Hold and On-Hold, in
-# any case, are left out: they control the workflow of the issue they are on and are not copied (#1321).
-# An issue whose labels cannot be read is left out; returns non-zero only when the PR's closing issues
-# cannot be read. The tool reads them through the cfwf MCP server's closing_issue_labels (#252).
-fetch_closing_issue_labels() {
-    _github_read_with_orchestrator_cmd closing-issue-labels --repo "$1" --pr "$2"
-}
-
-# Prints the numbers of the open PRs in repo_full whose head branch is exactly branch, a fork's
-# branch of that name included, one per line, newest first; prints nothing when there is none.
-# Returns non-zero when the list cannot be read. The tool reads it through the cfwf MCP server's pr_list (#252).
-fetch_open_pr_numbers_on_head() {
-    _github_read_with_orchestrator_cmd open-prs --repo "$1" --head "$2"
-}
-
-# Prints how many open PRs in repo_full have exactly branch as their head branch, counted as
-# fetch_open_pr_numbers_on_head lists them. Returns non-zero when the list cannot be read.
-fetch_open_pr_count_on_head() {
-    _github_read_with_orchestrator_cmd open-pr-count --repo "$1" --head "$2"
-}
-
-# Prints a JSON array of the names of the checks on the PR's head commit that GitHub reports as
-# required for merging this PR (GitHub's isRequired(pullRequestNumber:) flag, which `gh pr view --json
-# statusCheckRollup` never carries, so this is the only way to tell a failing required check from a failing
-# optional one), unique and sorted, on one line. The tool reads them through the cfwf MCP server's pr_view (checks,
-# exact names; #252), which reads every page of the head commit's checks however many there are (#2211). Returns
-# non-zero when the read fails (the server fails it rather than give part of the checks) or the server gives no
-# required flag, so the caller treats required-ness as unknown instead of trusting a partial list.
-fetch_pr_required_check_names() {
-    _checks_read_with_orchestrator_cmd required-check-names --repo "${2:-${REPO_FULL}}" --pr "$1"
-}
-
-# Prints "true" when the base branch has any required status check configured, through classic
-# branch protection or a ruleset, and "false" when it has none. This is read from the branch
-# itself rather than from a head commit, so it tells apart the two cases where
-# fetch_pr_required_check_names prints "[]": a branch that requires nothing, and one whose required
-# checks have not reported on this commit yet (just after a push, or a workflow whose paths filter
-# this PR does not match). The tool reads it through the cfwf MCP server's pr_checks in its
-# required-only mode (#252, #2178). Returns 1 when the read fails or base_branch is empty, so the caller treats required-ness as
-# unknown.
-fetch_branch_requires_status_checks() {
-    local base_branch="$1" repo_full="${2:-${REPO_FULL}}"
-    [ -n "${base_branch}" ] || return 1
-    _github_read_with_orchestrator_cmd branch-requires-status-checks --repo "${repo_full}" --branch "${base_branch}"
-}
-
-# Returns 0 when a check run on commit head_sha in repository repo_full is still running: its status
-# is queued, in_progress, waiting, pending or requested and it has no conclusion yet (a run whose
-# conclusion is set is done, whatever its status says, as pr_json_has_pending_ci_checks also
-# assumes). Returns 1 when every check run on the commit has finished, or there is none, and 2 when
-# the lookup fails. Every run on the commit counts, including push-triggered ones that are not in
-# the PR's statusCheckRollup (#1860). The tool counts them through the cfwf MCP server's pr_checks
-# (runningCheckRuns), which reads every page (#252, #2178); any exit status but 0 or 1 is a failed lookup.
-head_commit_has_running_check_runs() {
-    local repo_full="$1" head_sha="$2" status=0
-    [ -n "${repo_full}" ] && [ -n "${head_sha}" ] || return 2
-    _checks_read_with_orchestrator_cmd has-running-check-runs --repo "${repo_full}" --sha "${head_sha}" > /dev/null \
-        || status=$?
-    case "${status}" in
-        0 | 1) return "${status}" ;;
-    esac
-    return 2
-}
-
-# Returns 0 when the PR's head branch is behind its base branch (the compare API's behind_by is
-# above zero), 1 when it is not, or when the PR comes from a fork or names no base/head branch, and
-# 2 when the lookup fails. Used only once a PR's merge state has stayed UNKNOWN past its timeout
-# (#1701): GitHub then gives no BEHIND signal, so this asks directly, through fetch_branch_behind_by.
-# The caller has just run read_pr_fields on this pull request, so the fork test and both branch names come from
-# _PR_FIELDS and _PR_FIELDS_MERGE; with no read to take them from it returns 2, as for a failed lookup (#252).
-pr_branch_behind_base() {
-    local repo_full="$1" base_branch head_branch behind_by
-    [ "${#_PR_FIELDS[@]}" -gt 6 ] && [ "${#_PR_FIELDS_MERGE[@]}" -eq 3 ] || return 2
-    [ "${_PR_FIELDS[6]}" = true ] && return 1
-    base_branch="${_PR_FIELDS_MERGE[2]}"
-    head_branch="${_PR_FIELDS[3]}"
-    [ -n "${base_branch}" ] && [ -n "${head_branch}" ] || return 1
-    behind_by=$(fetch_branch_behind_by "${repo_full}" "${base_branch}" "${head_branch}") || return 2
-    [[ "${behind_by}" =~ ^[0-9]+$ ]] || return 2
-    [ "${behind_by}" -gt 0 ]
-}
-
-# Reads JSON with a .commits array on stdin and succeeds when any commit matches the given
-# identity - by resolved GitHub login (of that commit's author OR co-author), or, ONLY when that
-# ENTIRE COMMIT has no resolved login at all (neither author nor any co-author), by raw
-# commit-author email. GitHub maps commit author emails to logins asynchronously after a push; a
-# freshly-pushed commit's login can be temporarily empty even though the raw email (whatever the
-# committer's git identity actually wrote) is present immediately (#1294 - confirmed live: a
-# genuinely bot-authored PR was misclassified as human-driven for ~1h48m purely because the login
-# resolution for its latest commit hadn't landed yet).
-#
-# The email match is deliberately gated per COMMIT, not per individual author entry (#1294
-# review, round 2): raw commit-author email is unauthenticated - anyone with push access can set
-# `git config user.email`, or add a free-text `Co-authored-by:` trailer, to any string, including
-# a value copied from the bot's own commit history (it is literally the author email on every
-# commit the bot makes). Gating per author-entry instead of per commit was itself found to be
-# bypassable: a commit resolved to a genuine human primary author, plus an attacker-added
-# co-author trailer whose email matched, still matched via that co-author entry even though the
-# commit as a whole was unambiguously human-authored. Grouping by commit and requiring NONE of
-# that commit's authors to have a resolved login before trusting any of their emails closes that
-# gap: a commit whose primary author OR any co-author DOES resolve - to the bot, to a human
-# taking over, or to anyone else - is decided by that verified signal alone; email only ever
-# fills the gap when GitHub has told us nothing at all about that commit's identity, never
-# overrides what GitHub has already told us about it.
-#
-# Comparison is case-insensitive on the email side: a commit's raw author email can be recorded
-# in different case than GIT_USER_EMAIL depending on how it was set, and this is not a security
-# boundary (unlike the login match, which is exact) - it only ever fires for the one identity we
-# supply statically in advance, so any is-obviously-a-different-string values still stay refused.
-#
-# The email match exists only for identities we know statically in advance (the bot's own
-# GIT_USER_EMAIL) - there is no general "trusted emails" list, so this is not a substitute for
-# the login check for OTHER (non-bot) trusted identities, only a lag-immune addition to it for
-# the one identity callers can supply an email for. Single definition shared by the pivot and
-# human-driven predicates so they cannot diverge (#1134).
-json_has_commit_author_identity() {
-    local json
-    json=$(cat)
-    commits_json_has_author_identity "${json}" "$1" "${2:-}"
-}
-
-# The same answer as json_has_commit_author_identity, for JSON given as the first argument: `ORCHESTRATOR_CMD predicate
-# commits-have-author-identity` answers (#252); any failure of the tool is read as no match.
-commits_json_has_author_identity() {
-    local json="$1" me="$2" my_email="${3:-}"
-    _predicate_with_orchestrator_cmd commits-have-author-identity "${json}" --me "${me}" --email "${my_email}" \
-        > /dev/null 2>&1 || return 1
-}
-
-# Queries GitHub for the first open, non-blocked PR in the given repo that the bot is actually
-# driving: created by @me AND containing at least one commit authored by @me (#1131).  PR
-# creation authorship alone is not enough - the issue workflow creates the draft PR, but a human
-# can take over the branch afterwards (rebasing the bot's placeholder commit away), and such a
-# PR must be left alone rather than re-invoked against the human's work.
-# Outputs the PR number on stdout, or empty string if no candidate qualifies.
-# A candidate whose commits cannot be fetched is scanned past - one broken PR (e.g. from a
-# deleted fork) must not block pivoting to a healthy later one (#1134) - but if no bot-driven PR
-# is found after such a failure the lookup returns 1, because misreading "could not tell" as
-# "PR-less" would let the issue workflow open a duplicate branch.
-# Returns 1 if the PR list fetch fails.
-# Optional second argument include_blocked ("true"/"false", default "false"): by default a
-# Blocked PR is filtered out of the candidate list entirely, same as list_bot_created_open_prs'
-# own default - right for a caller that only wants a PR it should actively pivot into and drive.
-# A caller that instead needs to recognize "this issue's own PR exists but is Blocked" (so it can
-# stand off explicitly, rather than fall through to Blocked-PR-shaped candidates being invisible
-# and misread as "no PR yet, still needs one opened") must pass "true" here (#1463 review - see
-# oneshot's issue-pivot call site, which pairs this with its own existing pr_json_has_blocked_label
-# check once the candidate is fetched).
-find_open_nonblocked_pr_for_repo() {
-    local repo_full="$1" include_blocked="${2:-false}"
-
-    local candidates candidate commit_rc scan_error=0
-    candidates=$(list_bot_created_open_prs "${repo_full}" "${include_blocked}") || return 1
-    while IFS= read -r candidate; do
-        [ -n "${candidate}" ] || continue
-        commit_rc=0
-        pr_has_bot_authored_commit "${repo_full}" "${candidate}" || commit_rc=$?
-        if [ "${commit_rc}" -eq 0 ]; then
-            printf '%s' "${candidate}"
-            return 0
-        fi
-        if [ "${commit_rc}" -eq 2 ]; then
-            warn "Failed to fetch commits for PR #${candidate} in ${repo_full} - continuing scan"
-            scan_error=1
-            continue
-        fi
-        # Diagnosable trail for a systemic misclassification: if GIT_USER_EMAIL stops mapping
-        # to the bot account, every bot PR lands here and the orchestrator goes quiet with only
-        # a "human-driven" count to show for it (#1134).
-        warn "PR #${candidate} in ${repo_full}: created by the bot but has no bot-authored commits - treating as human-driven"
-    done <<< "${candidates}"
-    [ "${scan_error}" -eq 0 ] || return 1
-    return 0
-}
-
-# Tests whether the bot (_GH_ME) has authored (or co-authored) at least one commit on the given
-# PR - the signal that the bot, not a human, is driving the branch (#1131).
-# Returns 0 when a bot-authored commit exists, 1 when none does, and 2 when the gh fetch fails
-# after retries - distinct from 1 so callers can propagate a transient error instead of
-# misreading it as "human-driven".
-pr_has_bot_authored_commit() {
-    local repo_full="$1" pr_number="$2" commits_json
-    # An unresolved identity would make every commit look human-authored, so it is a failure to
-    # classify, not an answer (#1517).
-    resolve_gh_me || return 2
-    commits_json=$(fetch_pr_commit_authors_json "${repo_full}" "${pr_number}") || return 2
-    commits_json_has_author_identity "${commits_json}" "${_GH_ME}" "${GIT_USER_EMAIL}"
-}
-
-# Prints, one a line, the numbers of the open PRs in <pr_list> (fetch_open_prs_with_closing_issues' JSON) that
-# find_human_taken_over_pr_for_issue checks for Issue <issue_id>: opened by the bot (own_pr_author) or by a login in
-# <trusted> (get_trusted_logins' JSON array), and either closing the Issue or, when closing nothing, on a branch named
-# for it (issue_branch_regex). The tool picks them (`ORCHESTRATOR_CMD discovery standoff-candidates`, the list on
-# stdin), as the original jq filter did. Returns 1 with a warning when the tool fails (where jq failed on the list) or
-# prints anything but whole numbers, so the caller cannot tell and skips the Issue (#252).
-standoff_candidates() {
-    local pr_list="$1" issue_id="$2" trusted="$3" answer cmd_rc=0
-    answer=$(printf '%s' "${pr_list}" | ORCHESTRATOR_CFWF_MCP_URL="${ORCHESTRATOR_CFWF_MCP_URL}" \
-        "${ORCHESTRATOR_CMD}" discovery standoff-candidates --issue "${issue_id}" --trusted "${trusted}" \
-        --me "${_GH_ME}" --creator "${PR_CREATOR_LOGIN}") || cmd_rc=$?
-    if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery standoff-candidates failed (exit ${cmd_rc}) - cannot tell which pull requests may own Issue #${issue_id}"
-        return 1
-    fi
-    if [ -z "${answer}" ] || [[ "${answer}" =~ ^[0-9]+($'\n'[0-9]+)*$ ]]; then
-        printf '%s' "${answer}"
-        return 0
-    fi
-    warn "${ORCHESTRATOR_CMD} discovery standoff-candidates printed an answer the shell cannot read - cannot tell which pull requests may own Issue #${issue_id}"
-    return 1
-}
-
-# Finds an open PR that belongs to the given issue and that a human is developing: it has zero
-# bot-authored commits (#1131). Such an issue must be stood off: it is invisible to the
-# find_open_nonblocked_pr_for_repo pivot (no bot commits), but re-working it as a fresh issue would
-# open a duplicate branch/PR alongside the human's work. The PR may have been opened by the bot and
-# taken over, by the PR create bot, or by a trusted person (the owner, a collaborator, a
-# whitelisted user) from the start; whoever opened it, only whose commits are on it decides (#1517).
-# A PR opened by anyone else is not considered: a stranger's PR that says "Closes #N" must not be
-# able to park an Issue, nor be tagged Blocked and commented on by the closed-issue path.
-# Ownership is matched via closingIssuesReferences; only when a PR declares NO closing
-# references at all does the branch-naming convention (issue_branch_regex, lib/git) serve as a
-# fallback - a human takeover can edit the "Closes #N" line out of the PR body entirely, and the
-# stand-off must not silently vanish with it, but explicit references pointing at a different
-# issue must win over a stale branch name (#1134). Blocked PRs are included: a Blocked
-# human-driven PR still owns its issue's work (#1134 review).
-# One fetch_open_prs_with_closing_issues call returns the author, references and branch name of
-# every open PR, so the ownership check costs no per-PR call and only the PR that owns the issue
-# needs its commits fetched. When the issue's own PR cannot be classified this returns 2: a permanently unfetchable
-# PR that owns the issue keeps its issue conservatively parked rather than risking duplicate work
-# alongside it (#1134 review round 3).
-# Uses REPO_FULL from the current repo context (set_repo_context).
-# Outputs the PR number and returns 0 when such a PR exists; returns 1 when none does; returns 2
-# on a gh failure, or when the identity or the trusted logins cannot be resolved (caller should skip
-# the item rather than risk duplicating work).
-find_human_taken_over_pr_for_issue() {
-    local issue_id="$1"
-
-    local pr_list trusted candidates candidate commit_rc
-    resolve_gh_me || return 2
-    trusted=$(get_trusted_logins) || return 2
-    pr_list=$(fetch_open_prs_with_closing_issues "${REPO_FULL}") || return 2
-    candidates=$(standoff_candidates "${pr_list}" "${issue_id}" "${trusted}") || return 2
-    while IFS= read -r candidate; do
-        [ -n "${candidate}" ] || continue
-        # This candidate owns the issue - commit authorship decides who is driving it.
-        commit_rc=0
-        pr_has_bot_authored_commit "${REPO_FULL}" "${candidate}" || commit_rc=$?
-        [ "${commit_rc}" -eq 2 ] && return 2
-        # Bot-driven PR - not a takeover; the pivot handles it.
-        [ "${commit_rc}" -eq 0 ] && continue
-        printf '%s' "${candidate}"
-        return 0
-    done <<< "${candidates}"
-    return 1
-}
-
-# Combines find_stale_issue_branch (lib/git) with a confirmation that no open pull request
-# already covers the candidate branch (#1262) - the one paid gh call, made only when a
-# candidate actually exists. This is a genuinely separate check from the stand-offs above: those
-# find a PR through the issue it closes (or its branch name when it closes none), so they cannot
-# catch a human who has independently opened their own PR from the exact branch name the bot's
-# earlier, now-dead session pushed without linking it to the issue.
-# Called from two places that both need the same answer: the fingerprint-unchanged skip
-# decision (should this Issue be re-run instead of skipped?) and the work-block prompt build
-# (what branch guidance, if any, should the agent be given?) - kept as one function so they
-# cannot silently diverge.
-# Uses REPO_FULL from the current repo context (set_repo_context), matching the convention of
-# find_human_taken_over_pr_for_issue above.
-# Outputs the branch name and returns 0 when a resumable stale branch is confirmed; returns 1
-# when there is no candidate, or an open PR already covers the one that was found.
-resolve_resumable_issue_branch() {
-    local issue_id="$1"
-    local branch open_pr_count
-
-    branch=$(find_stale_issue_branch "${issue_id}") || return 1
-    [ -n "${branch}" ] || return 1
-
-    open_pr_count=$(fetch_open_pr_count_on_head "${REPO_FULL}" "${branch}")
-    [[ "${open_pr_count}" =~ ^[0-9]+$ ]] || open_pr_count=1
-    [ "${open_pr_count}" -eq 0 ] || return 1
-
-    printf '%s' "${branch}"
-    return 0
-}
-
-# Says whether PR pr_number in repo carries the Blocked label (case-insensitive). Returns 0 when it
-# does, 1 when it does not, and 2 when its labels cannot be read.
-_dirty_owner_pr_is_blocked() {
-    local repo="$1" pr_number="$2" labels_json
-    labels_json=$(fetch_pr_fields_json "${pr_number}" labels "${repo}") || return 2
-    json_labels_include_blocked "${labels_json}"
-}
-
-# Says whether the .labels of a pull request's JSON (the first argument) hold one named Blocked in any ASCII case,
-# as [(.labels // [])[] | .name | ascii_downcase] | any(. == "blocked") decides it. Returns 0 when they do, and 1
-# when they do not. `ORCHESTRATOR_CMD predicate labels-include-blocked` answers (#252); any failure of the tool is read
-# as no Blocked label.
-json_labels_include_blocked() {
-    local json="$1"
-    _predicate_with_orchestrator_cmd labels-include-blocked "${json}" > /dev/null 2>&1 || return 1
-}
-
-# Prints, one a line, the itemType, id and on-hold flag, tab-separated, of each item of items_json (the priorities
-# feed) whose repository is repo, in order, as jq -r '.[] | select(.repository == $repo) | [.itemType, (.id |
-# tostring), ((.isOnHold // false) | tostring)] | @tsv' printed them: what dirty_branch_owned_by_queued_item reads
-# of the queue. `ORCHESTRATOR_CMD discovery queued-items` prints them (#252). Returns 1 with a warning when the tool
-# fails (where jq failed on the list) or prints something other than such lines.
-queued_items_in_repo() {
-    local items_json="$1" repo="$2" answer cmd_rc=0 line
-    line=$'[^\t\n]*\t[^\t\n]*\t[^\t\n]*'
-    answer=$(printf '%s' "${items_json}" | "${ORCHESTRATOR_CMD}" discovery queued-items --repo "${repo}") || cmd_rc=$?
-    if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery queued-items failed (exit ${cmd_rc}) - cannot read the queue for ${repo}"
-        return 1
-    fi
-    if [ -z "${answer}" ]; then
-        return 0
-    fi
-    if [[ "${answer}" =~ ^${line}($'\n'${line})*$ ]]; then
-        printf '%s\n' "${answer}"
-        return 0
-    fi
-    warn "${ORCHESTRATOR_CMD} discovery queued-items printed an answer the shell cannot read - cannot read the queue for ${repo}"
-    return 1
-}
-
-# Says whether another item in this run's queue (items_json, the priorities feed after the owner
-# filter) owns a dirty checkout's branch, by the same rule as dirty_branch_belongs_to_item
-# (lib/git): a queued Issue in the repository owns main and a branch named for it, and a queued
-# PR owns its head branch. The current item (item_type, item_id) is left out. An owner that cannot
-# be worked does not count (#2053): a queued PR that is on hold in the feed (the dispatcher's
-# record of its Blocked label), and a queued Issue when an open PR on the dirty branch carries the Blocked label (the
-# Issue's session pivots to that PR, which is skipped while it is Blocked). Without this the
-# checkout stayed dirty for good and every other item in the repository was skipped on every
-# tick. Outputs the owner as "<type> #<id>" and returns 0 when one is queued: that item recovers
-# the work, so the caller keeps skipping. Returns 1 when none is, and always for a detached HEAD
-# (an empty branch), so the caller may stash the checkout. Returns 2 when the queue itself, the open PRs on the
-# branch, or a candidate owner's labels, cannot be read: whether a queued item owns it is then
-# unknown, and the caller must not stash.
-dirty_branch_owned_by_queued_item() {
-    local items_json="$1" repo="$2" dirty_branch="$3" item_type="$4" item_id="$5"
-    [ -n "${dirty_branch}" ] || return 1
-
-    local queued queued_type queued_id queued_on_hold head_prs pr_number blocked_rc
-    local -a queued_prs=() owning_issues=()
-    # Read before the loop: in a process substitution a failed read would look like an empty queue (#252)
-    if ! queued=$(queued_items_in_repo "${items_json}" "${repo}"); then
-        warn "Could not read the queue for ${repo} to tell whether a queued item owns '${dirty_branch}'"
-        return 2
-    fi
-    while IFS=$'\t' read -r queued_type queued_id queued_on_hold; do
-        [ -n "${queued_id}" ] || continue
-        [ "${queued_type}" = "${item_type}" ] && [ "${queued_id}" = "${item_id}" ] && continue
-        if [ "${queued_type}" = "Issue" ]; then
-            if dirty_branch_belongs_to_item Issue "${queued_id}" "${dirty_branch}" ""; then
-                owning_issues+=("${queued_id}")
-            fi
-        elif [ "${queued_type}" = "PullRequest" ] && [ "${queued_on_hold}" != "true" ]; then
-            queued_prs+=("${queued_id}")
-        fi
-    done <<< "${queued}"
-
-    [ "${#owning_issues[@]}" -gt 0 ] || [ "${#queued_prs[@]}" -gt 0 ] || return 1
-    if ! head_prs=$(fetch_open_pr_numbers_on_head "${repo}" "${dirty_branch}"); then
-        warn "Could not list the open PRs on '${dirty_branch}' in ${repo} to tell whether a queued item owns it"
-        return 2
-    fi
-
-    # A queued Issue owns the branch unless an open PR on it is Blocked.
-    if [ "${#owning_issues[@]}" -gt 0 ]; then
-        local issue_blocked=false
-        while IFS= read -r pr_number; do
-            [ -n "${pr_number}" ] || continue
-            blocked_rc=0
-            _dirty_owner_pr_is_blocked "${repo}" "${pr_number}" || blocked_rc=$?
-            if [ "${blocked_rc}" -eq 2 ]; then
-                warn "Could not read the labels of PR #${pr_number} in ${repo} to tell whether a queued item owns '${dirty_branch}'"
-                return 2
-            fi
-            if [ "${blocked_rc}" -eq 0 ]; then
-                issue_blocked=true
-                break
-            fi
-        done <<< "${head_prs}"
-        if [ "${issue_blocked}" = false ]; then
-            printf 'Issue #%s' "${owning_issues[0]}"
-            return 0
-        fi
-    fi
-
-    [ "${#queued_prs[@]}" -gt 0 ] || return 1
-    while IFS= read -r pr_number; do
-        [ -n "${pr_number}" ] || continue
-        for queued_id in "${queued_prs[@]}"; do
-            if [ "${pr_number}" = "${queued_id}" ]; then
-                printf 'PullRequest #%s' "${queued_id}"
-                return 0
-            fi
-        done
-    done <<< "${head_prs}"
-    return 1
 }
 
 # A dependency-update PR is recognised by the branch its bump tooling pushed to ("depends/..."
@@ -985,11 +372,11 @@ dirty_branch_owned_by_queued_item() {
 # freely by whoever opens a PR, so only a same-repository branch (whose author has write access)
 # counts: a PR from a fork never does, whatever it is called, and so is never exempted from the
 # human-driven and assignee stand-off checks or given the verify-only prompt. isCrossRepository is
-# only ever true when fetch_pr_json says so, so a PR JSON without the field is treated as
-# same-repository. The tool answers it as read_pr_fields' dependency-branch field (pr_field), and whether a label name
+# only ever true when the pull request read says so, so a PR JSON without the field is treated as
+# same-repository. The tool answers it as the pull request read's dependency-branch field (pr_field), and whether a label name
 # holds "dependencies" in any case as its dependency-label field (#252).
 
-# Whether build_pr_claude_md should use its CI-verify-only dependency prompt: a same-repository
+# Whether the PR CLAUDE.md (run work-prompts) should use its CI-verify-only dependency prompt: a same-repository
 # dependency-update branch (pr_field dependency-branch, which refuses a fork PR). Falls back to
 # the full phase flow when a reviewer has requested changes (that prompt cannot make code changes),
 # when the branch has merge conflicts (DIRTY), when a required check has failed (or a failing
@@ -999,14 +386,14 @@ dirty_branch_owned_by_queued_item() {
 # (pr_json_is_owned_dependabot_pr, #2315: the PR is the automation's own from then on). A failed check needs a fix, which the verify-only prompt forbids: it could
 # only comment and add Blocked, so a dependency bump that breaks the build was parked for a human
 # instead of being made to build, as the repository instructions require. The full flow routes it
-# to PHASE C (pr_next_phase_for_board_status); once CI is green again, the next session gets this
+# to PHASE C (run pr-path's next phase); once CI is green again, the next session gets this
 # prompt back and arms auto-merge.
 # Optional second argument has_unaddressed_comment ("true"/"false", default "false"): a trusted
-# comment newer than the agent's last session (set_pr_has_unaddressed_comment, lib/github-status)
+# comment newer than the agent's last session (pr_has_unaddressed_comment, from run pr-path)
 # also gets the full flow (#1977). The verify-only prompt forbids code changes and never reads the
 # comments, so a maintainer's request on an adopted dependency PR was ignored while auto-merge was
 # armed or the PR waited; the full flow quotes the comment and acts on it in PHASE C.
-# The caller has just run read_pr_fields on this same pr_json, so the branch answer comes from pr_field
+# run pr-path has just read this same pr_json (_pr_path_take), so the branch answer comes from pr_field
 # dependency-branch and the changes-requested, merge-state and placeholder answers from _PR_FIELDS_ROUTING; any answer
 # it cannot take from there gives the full flow (#252).
 pr_should_use_dependency_prompt() {
@@ -1020,7 +407,7 @@ pr_should_use_dependency_prompt() {
     pr_json_has_failed_check_of_unknown_requiredness "${pr_json}" && return 1
     # A DIRTY or BEHIND branch reaches the agent only when the non-agentic rebase hit conflicts
     # or never ran: a successful one skips the agent for this tick, and it is skipped when the
-    # working tree is dirty (ensure_repo_current hands the checkout to the agent) or a trusted
+    # working tree is dirty (run work-prepare hands the checkout to the agent) or a trusted
     # comment is unaddressed. The verify-only prompt has no rebase or working-tree recovery
     # steps, so the agent found "nothing to do" and the PR was re-invoked every tick, still
     # behind or conflicted (#1706, #1714); the full flow rebases it and recovers the tree.
@@ -1049,150 +436,6 @@ pr_json_is_owned_dependabot_pr() {
               else any((.authors // [])[]; (.email // "") | ascii_downcase | endswith("+dependabot[bot]@users.noreply.github.com"))
               end;
         (.commits // []) | any(.[]; dependabot_commit | not)' > /dev/null 2>&1
-}
-
-# Whether a dependency-update PR (pr_field dependency-branch: a same-repository depends/ or
-# dependabot/ branch) is adopted by trusted maintainers (#1977): leaving out the neutral assignees,
-# the orchestrator's own login ($3, _GH_ME) and the PR create bot (PR_CREATOR_LOGIN), which never
-# decide it either way (#1981), it has at least one assignee, and every one of them is in the
-# trusted logins ($2, the JSON array get_trusted_logins gives: the repository's collaborators and
-# the extra trusted users), compared without regard to case. So a maintainer beside the PR create
-# bot adopts it, and the PR create bot alone does not. The neutral logins, the trusted Apps
-# get_trusted_logins adds (get_trusted_apps, left out by trusted_users_from, #2181) and any [bot]
-# login never count as adopters, and a GitHub bot as an assignee is not neutral: only a trusted human adopts one. That
-# is how a dependency PR is adopted: a maintainer assigns it (an organisation can never be an
-# assignee, so it is a person, not the repository owner), so the assignment is the adopted state,
-# not a person claiming the work, and the PR counts as the orchestrator's own. Its assignees are never changed: the agent's prompt for a dependency PR
-# has no assign step and forbids any assignee change (_build_dependency_pr_rule, lib/prompts), because
-# the cfwf MCP tools' assignSelf refuses such a PR like any other PR assigned to someone else. No assignee at
-# all, only neutral assignees, any other assignee who is not trusted, or a missing or unreadable
-# trusted list is not an adoption: an untrusted assignee is a claim like on any other item.
-pr_json_is_owner_adopted_dependency_pr() {
-    local pr_json="$1" trusted_logins="$2" me="${3:-}" trusted_users
-    [ -n "${trusted_logins}" ] || return 1
-    # Only a trusted person adopts: the trusted Apps (get_trusted_apps) never do (#2181)
-    trusted_users=$(trusted_users_from "${trusted_logins}") || return 1
-    # The caller has just run read_pr_fields on this pull request (#252)
-    [ "$(pr_field dependency-branch)" = true ] || return 1
-    printf '%s' "${pr_json}" | jq -e --argjson trusted "${trusted_users}" --arg me "${me}" --arg creator "${PR_CREATOR_LOGIN:-prpixie}" \
-        '([$trusted[] | strings | ascii_downcase | select(endswith("[bot]") | not)]
-          - [($me | ascii_downcase), ($creator | ascii_downcase), "copilot-pull-request-reviewer", ""]) as $adopters
-         | ([(.assignees // [])[] | .login // "" | ascii_downcase]
-            - ([$me, $creator] | map(ascii_downcase) - [""])) as $logins
-         | ($logins | length > 0) and all($logins[]; . as $login | $adopters | index($login) != null)' > /dev/null 2>&1 \
-        || return 1
-}
-
-# Whether a PR is assigned to someone other than the orchestrator ($2, _GH_ME), so that the
-# orchestrator stands off it (#1142) and the cfwf MCP tools' assignSelf refuses it (#1962): it has an assignee
-# and the orchestrator is not one of them (logins compared without regard to case). A dependency PR
-# adopted by trusted maintainers (pr_json_is_owner_adopted_dependency_pr, $3 the trusted logins JSON
-# the caller already holds from get_trusted_logins, so no API call is made here) is not: it is the
-# orchestrator's own (#1977). A dependency PR with any untrusted assignee is stood off like any other
-# PR: the agent's assign step would be refused, so a session there could only stop at once.
-# The caller has just run read_pr_fields on this same pr_json, so the dependency-branch answer comes from pr_field,
-# and the assignee answer from _PR_FIELDS when the read was asked about this same login (_PR_FIELDS_ME); otherwise
-# the tool is asked again about <me> (`discovery pr-fields-for --me <me>`). Returns 2 when the assignees cannot be
-# read, so the caller skips the PR rather than work one a human may hold (#252).
-pr_json_assigned_to_another() {
-    local pr_json="$1" me="$2" trusted_logins="${3:-}" answer
-    [ -n "${me}" ] || return 2
-    pr_json_is_owner_adopted_dependency_pr "${pr_json}" "${trusted_logins}" "${me}" && return 1
-    if [ "${#_PR_FIELDS[@]}" -eq 11 ] && [ "${_PR_FIELDS_ME}" = "${me}" ]; then
-        answer="${_PR_FIELDS[10]}"
-    else
-        answer=$(_discovery_assignee_answer 20 "${pr_json}" discovery pr-fields-for --me "${me}") || return 2
-    fi
-    case "${answer}" in
-        true) return 0 ;;
-        false) return 1 ;;
-    esac
-    return 2
-}
-
-# Decides whether main stands off an open pull request it has just read (<pr_json>, after read_pr_fields), in one call
-# of the tool (`ORCHESTRATOR_CMD discovery pr-standoff`, slice 102 of ~110 of #252), and sets _PR_STANDOFF to the
-# answer:
-#   human-driven        a human is developing it (#1131): the bot (_GH_ME, or by GIT_USER_EMAIL a commit whose login
-#                       has not resolved, #1294) authored none of its commits, and either the bot or the PR create bot
-#                       (PR_CREATOR_LOGIN) opened it (the issue workflow's draft PR, since taken over) or a trusted human
-#                       committed to it. A dependency PR never is: by its same-repository depends/ or dependabot/
-#                       branch (pr_field dependency-branch, set once at push time, so checked ahead of the author), or,
-#                       for a PR the bot did not open, by a "dependencies" label in any case (#1134: issue-label sync can
-#                       put such a label on any bot PR, so it is not consulted for one). Only the trusted people in
-#                       <trusted_logins> (get_trusted_logins' list) count (trusted_users_from, #2181), none when that
-#                       read fails; a trusted human's commit is seen by its resolved login only.
-#   assigned            it is assigned to someone other than _GH_ME (#1142), and is not a dependency PR adopted by
-#                       trusted maintainers (#1977: leaving out _GH_ME and the PR create bot, #1981, it has an assignee
-#                       and all are trusted people; pr_json_is_owner_adopted_dependency_pr)
-#   none                main works it
-#   authorship-unknown  who is developing it cannot be told: the login lookup fails (resolve_gh_me), jq would fail on
-#                       its author or commits, or the tool fails or answers with anything else (with a warning). The
-#                       caller skips the item for this tick.
-pr_standoff_verdict() {
-    local pr_json="$1" trusted_logins="$2" trusted_users answer cmd_rc=0
-    local -a trusted_args=()
-    _PR_STANDOFF=authorship-unknown
-    resolve_gh_me || return 0
-    if trusted_users=$(trusted_users_from "${trusted_logins}"); then
-        trusted_args=(--trusted-users "${trusted_users}")
-    fi
-    answer=$(printf '%s' "${pr_json}" | "${ORCHESTRATOR_CMD}" discovery pr-standoff --me "${_GH_ME}" \
-        --email "${GIT_USER_EMAIL:-}" --creator "${PR_CREATOR_LOGIN:-prpixie}" \
-        ${trusted_args[@]+"${trusted_args[@]}"} && printf x) || cmd_rc=$?
-    if [ "${cmd_rc}" -ne 0 ]; then
-        warn "${ORCHESTRATOR_CMD} discovery pr-standoff failed (exit ${cmd_rc}) - cannot tell who is developing the pull request"
-        return 0
-    fi
-    case "${answer}" in
-        human-driven$'\n'x | assigned$'\n'x | none$'\n'x | authorship-unknown$'\n'x)
-            _PR_STANDOFF="${answer%$'\n'x}"
-            ;;
-        *)
-            warn "${ORCHESTRATOR_CMD} discovery pr-standoff printed an answer the shell cannot read - cannot tell who is developing the pull request"
-            ;;
-    esac
-    return 0
-}
-
-# Copies labels from all closing issues linked to a PR onto the PR, adding any that are missing.
-# Never removes existing labels. Uses --add-label for each missing one.
-# Excludes Blocked, On Hold and On-Hold in any case (fetch_closing_issue_labels): those are
-# workflow-control labels scoped to the issue they were applied to, not classification labels meant to
-# propagate - task-workflow.instructions.md's PR Title/Body/Label Sync rule already states this
-# explicitly for the agent-driven sync path, but this shell-level helper previously copied them anyway,
-# silently re-adding Blocked to a PR every tick even after a human removed it, with no comment
-# explaining why (#1321).
-# This is the ONLY label sync: oneshot runs it before every PR session, so the generated PR
-# prompts no longer ask the agent to sync labels itself (the shell loop they used to prescribe was
-# always denied by the command hooks, #1657).
-# Arguments: pr_id pr_json [fields]
-# With "fields" the caller has just run read_pr_fields on this same JSON, so the PR's label names come from
-# _PR_FIELDS_LABELS when the tool gave them (plain-text names, one per line); otherwise the tool reads them from the
-# JSON (discovery github-response-names --field label-names). Either way they are compared here (#252). When the tool
-# cannot read them (slice 72 of ~95: no jq fallback) nothing is added this time, with a warning, rather than every
-# linked label being taken as missing.
-sync_pr_labels_from_linked_issues() {
-    local pr_id="$1" pr_json="$2"
-    local issue_labels
-    issue_labels=$(fetch_closing_issue_labels "${REPO_FULL}" "${pr_id}") || return 0
-    [ -n "${issue_labels}" ] || return 0
-
-    local pr_label_names="" issue_label
-    if [ "${3:-}" = fields ] && [ "${#_PR_FIELDS_LABELS[@]}" -eq 2 ] && [ "${_PR_FIELDS_LABELS[0]}" = true ]; then
-        pr_label_names="${_PR_FIELDS_LABELS[1]}"
-    elif ! pr_label_names=$(_discovery_tool_read github-response-names "${_LABEL_NAMES_PATTERN}" "${pr_json}" \
-        --field label-names); then
-        warn "PR #${pr_id}: could not read its labels - not syncing labels from its linked issues this time"
-        return 0
-    fi
-    while IFS= read -r issue_label; do
-        [ -n "${issue_label}" ] || continue
-        if [[ $'\n'"${pr_label_names}"$'\n' != *$'\n'"${issue_label}"$'\n'* ]]; then
-            info "PR #${pr_id}: adding label '${issue_label}' from a linked issue"
-            gh pr edit "${pr_id}" --repo "${REPO_FULL}" --add-label "${issue_label}" 2>/dev/null || true
-        fi
-    done <<< "${issue_labels}"
 }
 
 # Reads a work-queue answer (the tool's `discovery work-queue` answer, its NUL-ended fields given one an argument) into
@@ -1240,218 +483,292 @@ _work_queue_parse() {
     return 3
 }
 
-# The pull request read of main's direct pull-request path (slice 119 of ~126 of #252): pull request <number> of
-# REPO_FULL, the loop's item <index>. The tool's run reads it when it drives the loop (run_pr_read, lib/pinned-exec),
-# else main's own steps run here: pr_json=$(fetch_pr_json), read_pr_fields, and $(pr_field state). Sets main's pr_json
-# (dynamic scoping) and _PR_READ: fetch-failed (returning 1), fields-failed (read_pr_fields failed, after its warning),
-# closed (the state is not OPEN) or open.
-# shellcheck disable=SC2034  # pr_json is main's local, set by dynamic scoping
-pr_read_for_item() {
-    local index="$1" item_id="$2"
-    if ! run_pr_read "${index}" "${item_id}"; then
-        _PR_READ="fetch-failed"
-        pr_json=$(fetch_pr_json "${item_id}") || return 1
-        _PR_READ="fields-failed"
-        read_pr_fields "${pr_json}" || return 0
-        _PR_READ=open
-        [ "$(pr_field state)" = OPEN ] || _PR_READ=closed
+# Takes a pull request's path through the tool (run pr-path, slice 127 of 128 of #252) for <mode> and item #<number>
+# of <repository> with <priority> (main's item_priority) and, for the pivot, <plan approved> (issue_plan_approved's
+# answer). Mode direct is a pull request from the work queue, from its read to the Work block: the Blocked step with
+# the environment auto-unblock, the forgiveness mark and the Discord notice, the re-arm, the stand-off check, then the
+# comment reads, the required checks, the fingerprints, the merge state, the unaddressed-comment check, the CI gate,
+# settled, auto-merge and the idle budget with their blocks and notices. Mode pivot is an Issue: the tool looks for an
+# open pull request the bot is driving in the repository and, for one, takes the Issue's checks (its state, the
+# closed-Issue tagging, its Blocked step and re-arm), then the same pull-request path less the stand-off check, whose
+# unchanged branch also asks whether the Issue changed. The tool prints their info and warn lines; this links the
+# pivot's pull-request transcripts and CodeGraph index to its Issue's and sends an Issue's Discord blocked notice.
+# Returns 0 to go on to the Work block with main's locals and this shell's caches set (dynamic scoping) as main's own
+# lines left them, open_pr the pivot's pull request (empty when the pivot found none, so the Issue goes on); 1 when the
+# item is skipped this tick, counted and recorded, also when the tool gave no usable answer (it may have written, so
+# nothing is redone: the repository is serialised); dies as main did when the tool says so
+pr_path_for_item() {
+    local mode="$1" number="$2" item_repo="$3" priority="$4" plan="${5:-false}" answer status=0 count records
+    local blocked_hooks approval_hooks options="" option_ids="" presence="" DISCORD_RESOLVED_WEBHOOK_URL
+    local -a fields=()
+    open_pr=""
+    _discord_webhook_for blocked_pr
+    blocked_hooks="${DISCORD_RESOLVED_WEBHOOK_URL}"
+    _discord_webhook_for awaiting_approval
+    approval_hooks="${DISCORD_RESOLVED_WEBHOOK_URL}"
+    if options=$(_pr_path_entries _WF_OPTION_IDS "") \
+        && option_ids=$(_pr_path_entries _WF_ITEM_STATUS_OPTION_ID "${REPO_FULL}/") \
+        && presence=$(_pr_path_entries _WF_ITEM_BOARD_PRESENCE "${REPO_FULL}/") && answer=$(mktemp); then
+        printf '%s\0' "${mode}" "${number}" "${item_repo}" "${REPO_FULL}" "${OWNER}" "${SESSION_BASE_DIR}" \
+            "${ORCHESTRATOR_STATE_DIR}" "${ORCHESTRATOR_CMD}" "${ORCHESTRATOR_CFWF_MCP_URL:-}" "${_GH_ME}" "${priority}" \
+            "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" "${GH_ITEM_FETCH_RETRY_DELAY_SECS}" "${GH_USER_RETRY_ATTEMPTS}" \
+            "${GH_USER_RETRY_DELAY_SECS}" "${FINGERPRINT_SCHEMA_VERSION}" "${CI_CHECK_TIMEOUT_MINUTES}" \
+            "${UNKNOWN_MERGE_STATE_TIMEOUT_MINUTES}" "${MAX_PR_IDLE_INVOCATIONS}" "${MAX_PR_TOTAL_INVOCATIONS}" \
+            "${MAX_ISSUE_IDLE_INVOCATIONS}" "${MAX_ISSUE_TOTAL_INVOCATIONS}" "${MAX_PR_ENV_AUTO_UNBLOCKS}" \
+            "${ORCHESTRATOR_IMAGE}" "${DISCORD_WEBHOOK_URL}" "${blocked_hooks}" "${approval_hooks}" \
+            "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" "${_WF_PROJECT_ID}" \
+            "${_WF_ITEM_STATUS_FETCHED["${REPO_FULL}"]:-}" "${option_ids}" "${presence}" "${#_WF_OPTION_IDS[@]}" \
+            "${options}" "${_REPO_AUTO_MERGE_ALLOWED["${item_repo}"]:-}" "${MAX_SIMPLIFY_ITERATIONS}" \
+            "${MAX_CODE_REVIEW_ITERATIONS}" "${MAX_SECURITY_REVIEW_ITERATIONS}" "${MAX_COVERAGE_ITERATIONS}" \
+            "${REPO_WORK_DIR}" "${WHITELISTED_USERS:-}" "${TRUSTED_APPS:-}" "${PR_CREATOR_LOGIN:-}" \
+            "${GH_COLLABORATORS_RETRY_ATTEMPTS}" "${GH_COLLABORATORS_RETRY_DELAY_SECS}" "${GIT_USER_EMAIL:-}" \
+            "${_TRUSTED_LOGINS_JSON}" "${plan}" \
+            | "${ORCHESTRATOR_CMD}" run pr-path --answer "${answer}" || status=$?
+        [ "${status}" -ne 0 ] || mapfile -d '' -t fields < "${answer}"
+        rm -f "${answer}"
     fi
-    [ "${_PR_READ}" != fetch-failed ]
-}
-
-# The Blocked step of main's direct pull-request path (slice 120 of ~127 of #252) for pull request <number> in
-# <repository>, the loop's item <index>: the tool's run takes it when it read that pull request (run_pr_blocked,
-# lib/pinned-exec), else main's own lines run here: 1 when pr_json_has_blocked_label (from read_pr_fields' fields) says
-# the pull request carries Blocked, else reset_pr_invocation_counts_if_capped's status. Returns 0 (un-blocked, a capped
-# budget reset), 1 (Blocked) or 2 (unknown: skip it this tick), or does not return when the counters could not be
-# written; sets _PR_BLOCKED_REARMED to 1 when the run re-armed it too (clear_blocked_marker and
-# reset_env_unblock_attempts), which main then does not run again, else 0. It declares no locals, so the commands of
-# main's step see the variables they saw from main.
-pr_blocked_for_item() {
-    _PR_BLOCKED_REARMED=0
-    run_pr_blocked "$1" "$2" "$3"
-    case "$?" in
-        0) return 0 ;;
-        1) return 1 ;;
-        2) return 2 ;;
+    # The answer's nine verdict fields, the login, trusted logins, pivot pull request, Issue and pull request JSON, the
+    # count of the read's fields (none, or the pull request read's 20 or 21) and those fields, then the records of what main's
+    # locals hold after the rest of the path (none when it did not get that far)
+    count="${fields[14]:-}"
+    case "${count}" in
+        0 | 20 | 21) records=$((${#fields[@]} - 15 - count)) ;;
+        *) records=-1 ;;
     esac
-    ! pr_json_has_blocked_label "${pr_json}" fields || return 1
-    reset_pr_invocation_counts_if_capped "$2" "$3"
-}
-
-# The Blocked side of main's direct pull-request path (slice 121 of ~128 of #252), less the Discord notice, for pull
-# request <number> in <repository>, the loop's item <index>, which main takes for one its Blocked step found Blocked:
-# the tool's run takes it when its Blocked step answered that (run_pr_blocked_side, lib/pinned-exec), else main's own
-# lines run here: try_auto_unblock_env_diagnosed_pr, then the "is blocked" line and mark_capped_block_for_forgiveness.
-# Returns 4 when the pull request was auto-unblocked, 1 when it stays Blocked (its Discord notice then posted,
-# pr_blocked_notice_for_item, slice 122 of ~128) and 2 when the run gave no usable answer for the side or the notice
-# (unknown: skip it this tick), or does not return when the attempts count could not be written. It declares no locals,
-# so the commands of main's side see the variables they saw from main.
-pr_blocked_side_for_item() {
-    run_pr_blocked_side "$1" "$2" "$3"
-    case "$?" in
-        1)
-            pr_blocked_notice_for_item "$1" "$2" "$3"
-            return
-            ;;
-        2) return 2 ;;
-        4) return 4 ;;
-        5)
-            mark_capped_block_for_forgiveness "PullRequest" "$2" "$3"
-            pr_blocked_notice_for_item "$1" "$2" "$3"
-            return
-            ;;
+    if [ "${records}" -lt 0 ] || ! _pr_path_verdict "${fields[@]:0:9}" \
+        || { [ "${fields[1]}" = work ] && [ "${records}" -eq 0 ]; } \
+        || ! _pr_path_take "${fields[@]:9:6}" "${fields[@]:15:count}" \
+        || { [ "${records}" -gt 0 ] && ! _pr_path_take_records "${item_repo}" "${fields[@]:$((15 + count))}"; }; then
+        _pr_path_unusable "${mode}" "${number}" "${item_repo}" "${status}"
+        return 1
+    fi
+    if [ -n "${open_pr}" ] && [ "${count}" -gt 0 ] && [ "${fields[15]}" = OPEN ]; then
+        _pr_path_link "${open_pr}" "${item_repo}"
+    fi
+    [ "${fields[6]}" != 1 ] || skip_repos+=("${item_repo}")
+    case "${fields[1]}" in
+        work | no-pr) return 0 ;;
+        died) _pr_path_die "${fields[7]}" "${number}" "${open_pr:-${number}}" "${item_repo}" ;;
     esac
-    ! try_auto_unblock_env_diagnosed_pr "$2" "$3" "${pr_json}" || return 4
-    info "PR #$2 in $3 is blocked - skipping (not counting as active work)"
-    mark_capped_block_for_forgiveness "PullRequest" "$2" "$3"
-    pr_blocked_notice_for_item "$1" "$2" "$3"
-}
-
-# The Discord blocked notice of main's direct pull-request path (slice 122 of ~128 of #252) for pull request <number>
-# in <repository>, the loop's item <index>, which pr_blocked_side_for_item found Blocked: the tool's run posts it when
-# its Blocked side answered that (run_pr_blocked_notice, lib/pinned-exec), else main's notify_discord_blocked_item runs
-# here. Returns 1 (the pull request stays Blocked) or 2 when the run gave no usable answer (unknown: skip it this tick).
-# It declares no locals, so the notice's commands see the variables they saw from main.
-pr_blocked_notice_for_item() {
-    run_pr_blocked_notice "$1" "$2" "$3"
-    case "$?" in
-        0) return 1 ;;
-        2) return 2 ;;
+    case "${fields[2]}" in
+        error) count_error=$((count_error + 1)) ;;
+        unchanged) count_unchanged=$((count_unchanged + 1)) ;;
+        blocked) count_blocked=$((count_blocked + 1)) ;;
+        not-open) count_not_open=$((count_not_open + 1)) ;;
+        human-driven) count_human_driven=$((count_human_driven + 1)) ;;
     esac
-    notify_discord_blocked_item "PullRequest" "$2"
+    [ -z "${fields[8]}" ] || notify_discord_blocked_item "${fields[8]}" "${number}"
+    [ -z "${fields[5]}" ] || item_status_log+=("$(record_item_status "${fields[3]}" "${fields[4]}" "${item_repo}" "${fields[5]}")")
     return 1
 }
 
-# The stand-off check of main's direct pull-request path (slice 123 of ~132 of #252) for pull request <number> in
-# <repository>, the loop's item <index>, which main takes for one its Blocked step found not Blocked: the tool's run
-# takes it when its Blocked step answered unblocked (run_pr_standoff, lib/pinned-exec), else main's own lines run here:
-# require_trusted_logins, then pr_standoff_verdict on main's pr_json and trusted_logins. Returns 1 when the trusted
-# logins could not be read (after the warning, count_error bumped: main serialises the repository and moves on), else 0
-# with _PR_STANDOFF set (authorship-unknown, with the run's warning, when the run gave no usable answer) and main's
-# trusted_logins as require_trusted_logins sets it. It declares no locals, so the commands of main's check see the
-# variables they saw from main.
-pr_standoff_for_item() {
-    run_pr_standoff "$1" "$2" "$3"
-    case "$?" in
-        0 | 2) return 0 ;;
-        1) return 1 ;;
-    esac
-    require_trusted_logins || return 1
-    pr_standoff_verdict "${pr_json}" "${trusted_logins}"
+# Prints the entries of the associative array named <name> whose keys start with <prefix> (every entry for an empty
+# one), each key and value joined by a unit separator and ended by a record separator, as run pr-path reads them;
+# returns 1 when one holds either separator
+_pr_path_entries() {
+    local -n _pr_path_map="$1"
+    local key
+    for key in "${!_pr_path_map[@]}"; do
+        [[ "${key}" == "$2"* ]] || continue
+        case "${key}${_pr_path_map[${key}]}" in
+            *$'\x1e'* | *$'\x1f'*) return 1 ;;
+        esac
+        printf '%s\x1f%s\x1e' "${key}" "${_pr_path_map[${key}]}"
+    done
 }
 
-# Takes Issue #<id> of <repository>'s path from its board read on through the tool (run issue-path, slices 125 and 126
-# of 128 of #252), given <issue json>, <trusted logins>, <plan approved> and <plan approved or later>: the plan-block
-# marker, the fingerprint, the unchanged-fingerprint tree with the plan gate, its Blocked writes and self-heal, and the
-# stand-off from a pull request a human is developing. The tool prints their info and warn lines; this sends the Discord
-# blocked notice after a Blocked write. Returns 0 to work the Issue, main's issue_fp and issue_idle_advance set (dynamic
-# scoping); 1 when it is skipped this tick, counted and recorded, also when the tool gave no usable answer (it may have
-# written, so nothing is redone); dies as main did when the tool says so
+# Returns 0 when <kind> <verdict> <counter> <type> <number> <status> <serialise> <reason> <notice> are an answer of
+# run pr-path: work, no-pr, died with a reason oneshot dies for, or skip with a counter
+_pr_path_verdict() {
+    [ "$1" = pr-path ] && { [ "$4" = PullRequest ] || [ "$4" = Issue ]; } || return 1
+    [[ "$5" =~ ^[1-9][0-9]{0,8}$ ]] && { [ "$7" = 0 ] || [ "$7" = 1 ]; } || return 1
+    { [ -z "$9" ] || [ "$9" = Issue ]; } || return 1
+    case "$2:$3:$8" in
+        work:: | no-pr::) return 0 ;;
+        died::pr-counters | died::env-unblocks | died::issue-counters | died::fingerprint) return 0 ;;
+        died::issue-fingerprint | died::session-dir | died::merge-state-file | died::ci-state-file) return 0 ;;
+        skip:error: | skip:unchanged: | skip:blocked: | skip:not-open: | skip:human-driven: | skip::) return 0 ;;
+    esac
+    return 1
+}
+
+# Sets _GH_ME (<login>, when the tool resolved one), main's trusted_logins and the repository's trusted-logins cache
+# (<trusted logins>, when it read them), open_pr (<pivot pull request>), pr_json (when given; the Issue JSON before it
+# is not read here) and
+# the pull request read's fields (from <count> and the fields), as main's own lines left them (dynamic scoping).
+# Returns 1, after setting the login and logins only, when the fields are not that read's answer
+# shellcheck disable=SC2034  # main's locals and lib/github's fields globals, read elsewhere
+_pr_path_take() {
+    [ -z "$1" ] || _GH_ME="$1"
+    if [ -n "$2" ]; then
+        trusted_logins="$2"
+        _TRUSTED_LOGINS_JSON="$2"
+    fi
+    [ -z "$3" ] || [[ "$3" =~ ^[1-9][0-9]{0,8}$ ]] || return 1
+    open_pr="$3"
+    [ -z "$5" ] || pr_json="$5"
+    local count="$6"
+    shift 6
+    [ "${count}" -eq 0 ] && return 0
+    { [ "${count}" -eq 20 ] || [ -n "${_GH_ME}" ]; } && { [ "${11}" = true ] || [ "${11}" = false ]; } || return 1
+    # The read's fields, peeled into their arrays
+    _PR_FIELDS_MERGE=("${@:12:3}")
+    _PR_FIELDS_ROUTING=("${@:15:4}")
+    _PR_FIELDS_LABELS=("${@:19:2}")
+    _PR_FIELDS=("${@:1:10}" "${@:21}")
+}
+
+# Sets main's locals (dynamic scoping), pr_is_draft, pr_merge_state, the invocation counters, the repository's
+# auto-merge cache and the board listing from the records run pr-path handed back for <repository>, in that order:
+# pr_json, pr_review_comments, pr_issue_comments, pr_required_checks, pr_base_requires_checks,
+# the lookup-failed flag, both fingerprints (not kept), pr_is_draft, pr_merge_state, pr_has_unaddressed_comment,
+# whether the review pipeline finished (not kept), pr_idle_advance, pr_next_phase, "set" or nothing and
+# PR_INVOCATION_TOTAL and PR_INVOCATION_IDLE, the auto-merge setting, "1" or nothing for a listing fetched for
+# REPO_FULL, then key and option id pairs for the listing's entries. Returns 1, setting nothing, when the records are
+# not that
+_pr_path_take_records() {
+    local repo="$1"
+    shift
+    [ "$#" -ge 19 ] && [ $((($# - 19) % 2)) -eq 0 ] || return 1
+    case "${15}:${19}:${13}" in
+        set:1:0 | set:1:1 | set::0 | set::1 | :1:0 | :1:1 | ::0 | ::1) ;;
+        *) return 1 ;;
+    esac
+    # The names are given as words, as the assignments are to the caller's locals (dynamic scoping)
+    # An empty name is a record the shell no longer reads (the lookup-failed flag, both fingerprints and whether the
+    # review pipeline finished), kept so the records keep their places
+    local -a record_names=(pr_json pr_review_comments pr_issue_comments pr_required_checks pr_base_requires_checks
+        "" "" "" pr_is_draft pr_merge_state pr_has_unaddressed_comment "" pr_idle_advance pr_next_phase)
+    local -a values=("$@")
+    local at
+    for at in "${!record_names[@]}"; do
+        [ -n "${record_names[at]}" ] || continue
+        printf -v "${record_names[at]}" '%s' "${values[at]}"
+    done
+    if [ "${15}" = set ]; then
+        record_names=(PR_INVOCATION_TOTAL PR_INVOCATION_IDLE)
+        printf -v "${record_names[0]}" '%s' "${16}"
+        printf -v "${record_names[1]}" '%s' "${17}"
+    fi
+    [ -z "${18}" ] || _REPO_AUTO_MERGE_ALLOWED["${repo}"]="${18}"
+    [ -z "${19}" ] || _WF_ITEM_STATUS_FETCHED["${REPO_FULL}"]=1
+    shift 19
+    while [ "$#" -gt 0 ]; do
+        _WF_ITEM_STATUS_OPTION_ID["$1"]="$2"
+        shift 2
+    done
+}
+
+# Links the pivot's pull request #<number> of <repository> (in pr_json) to the transcripts and CodeGraph index of the
+# Issue it closes, not to the Issue the pivot came from: the pivot's pull request is the repository's open bot pull
+# request, which need not belong to it
+_pr_path_link() {
+    local closing
+    if closing=$(pr_json_lowest_closing_issue "${pr_json}" "$2"); then
+        link_pivot_pr_transcripts "${closing}" "$1"
+        link_pivot_pr_codegraph_index "${closing}" "$1"
+    else
+        info "PR #$1 in $2 does not close any Issue in the repository, so its transcripts and CodeGraph index are not linked to an Issue's"
+    fi
+}
+
+# Warns, counts an error, serialises the repository and records the item (an Issue for the pivot) as given no usable
+# answer by run pr-path for <mode>, #<number> of <repository>, the tool having exited with <status>
+_pr_path_unusable() {
+    local type=PullRequest noun=PR
+    [ "$1" = direct ] || type=Issue noun=Issue
+    warn "${ORCHESTRATOR_CMD} run pr-path gave no usable answer for ${noun} #$2 in $3 (exit $4) - skipping this item for now"
+    count_error=$((count_error + 1))
+    skip_repos+=("$3")
+    item_status_log+=("$(record_item_status "${type}" "$2" "$3" "the tool gave no usable answer - skipping this item for now")")
+}
+
+# Dies with main's message for run pr-path's <reason>, for item #<number> (the Issue on the pivot), pull request
+# #<pull request> of <repository>
+_pr_path_die() {
+    case "$1" in
+        pr-counters) die "Failed to write invocation guard file: $(pr_invocation_guard_file_path "$3")" ;;
+        env-unblocks) die "Failed to write env-unblock-attempts guard file: $(env_unblock_attempts_file_path "$3")" ;;
+        issue-counters) die "Failed to write invocation guard file: $(issue_invocation_guard_file_path "$2")" ;;
+        fingerprint) die "Failed to compute fingerprint for PR #$3 in $4" ;;
+        issue-fingerprint) die "Failed to compute fingerprint for Issue #$2 in $4" ;;
+        session-dir) die "Failed to create session directory: ${SESSION_BASE_DIR}" ;;
+        merge-state-file) die "Failed to write merge state file: $(pr_unknown_merge_state_file_path "$3")" ;;
+        *) die "Failed to write CI state file: $(pr_head_oid_file_path "$3")" ;;
+    esac
+}
+
+# Takes Issue #<id> of <repository>, which has no bot-driven pull request, through the tool (run issue-path, slices 125
+# to 127 of 128 of #252): its fetch and fields, a closed Issue's takeover tagging, the Blocked re-plan, the Blocked skip
+# and the capped reset, the markers re-armed, the assignee stand-off, the trusted logins, the board's plan-approval
+# reads, the fingerprint, the unchanged-fingerprint tree with the plan gate, its Blocked writes and self-heal, and the
+# stand-off from a pull request a human is developing. The board's project, options and this shell's board caches are
+# sent as discover_or_create_workflow_project and the earlier reads left them. The tool prints the info and warn lines;
+# this caches the trusted logins it fetched and sends the Discord re-plan and blocked notices, and the missing-board
+# report once the Issue reached the board step. Returns 0 to work the Issue, main's issue_idle_advance,
+# trusted_logins and plan_approved_or_later set and its fields read for issue_field (dynamic scoping); 1 when it is
+# skipped this tick, counted and recorded, also when the tool gave no usable answer (it may have written, so nothing is
+# redone); dies as main did when the tool says so
 issue_path_for_item() {
-    local answer status=0 board=0 trusted_users
-    local -a fields=()
-    trusted_users=$(trusted_users_from "$4") || trusted_users=""
-    [ -z "${_WF_PROJECT_ID}" ] || board=1
+    local answer status=0 key fetched=0 name
+    local -a fields=() options=()
+    key="$2/$1"
+    [ -n "${_GH_ME}" ] || resolve_gh_me || true
+    [ "${_WF_ITEM_STATUS_FETCHED["$2"]:-}" != 1 ] || fetched=1
+    for name in "${!_WF_OPTION_IDS[@]}"; do
+        options+=("${name}" "${_WF_OPTION_IDS[${name}]}")
+    done
     if answer=$(mktemp); then
         printf '%s\0' "$1" "$2" "${ORCHESTRATOR_CMD}" "${REPO_WORK_DIR}" "${SESSION_BASE_DIR}" \
             "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" "${LC_ALL:-${LC_COLLATE:-${LANG:-}}}" "${FINGERPRINT_SCHEMA_VERSION}" \
-            "${MAX_ISSUE_IDLE_INVOCATIONS}" "${MAX_ISSUE_TOTAL_INVOCATIONS}" "${_GH_ME}" "$5" "$6" "${board}" "$4" \
-            "${trusted_users}" "${ORCHESTRATOR_CFWF_MCP_URL:-}" "${PR_CREATOR_LOGIN:-}" "${GIT_USER_EMAIL:-}" \
-            "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" "${GH_ITEM_FETCH_RETRY_DELAY_SECS}" "$3" \
+            "${MAX_ISSUE_IDLE_INVOCATIONS}" "${MAX_ISSUE_TOTAL_INVOCATIONS}" "${_GH_ME}" "${ORCHESTRATOR_CFWF_MCP_URL:-}" \
+            "${PR_CREATOR_LOGIN:-}" "${GIT_USER_EMAIL:-}" "${GH_ITEM_FETCH_RETRY_ATTEMPTS}" \
+            "${GH_ITEM_FETCH_RETRY_DELAY_SECS}" "${OWNER}" "${WHITELISTED_USERS}" "${TRUSTED_APPS:-}" \
+            "${GH_COLLABORATORS_RETRY_ATTEMPTS}" "${GH_COLLABORATORS_RETRY_DELAY_SECS}" "${_TRUSTED_LOGINS_JSON}" \
+            "$(get_trusted_apps)" "${_WF_PROJECT_ID}" "${fetched}" "${_WF_ITEM_STATUS_OPTION_ID["${key}"]:-}" \
+            "${_WF_ITEM_BOARD_PRESENCE["${key}"]:-}" "${#_WF_OPTION_IDS[@]}" ${options[@]+"${options[@]}"} \
             | "${ORCHESTRATOR_CMD}" run issue-path --answer "${answer}" || status=$?
         [ "${status}" -ne 0 ] || mapfile -d '' -t fields < "${answer}"
         rm -f "${answer}"
     fi
     case "${#fields[@]}:${fields[0]:-}:${fields[1]:-}:${fields[3]:-}:${fields[4]:-}" in
-        8:issue:work:[01]:)
+        16:issue:work:[01]:)
+            _issue_path_steps "$1"
             # shellcheck disable=SC2034  # main's locals (dynamic scoping), read by its work block
-            issue_fp="${fields[2]}"
+            trusted_logins="${fields[10]}" plan_approved_or_later="${fields[12]}"
             # shellcheck disable=SC2034  # as above
             [ "${fields[3]}" != 1 ] || issue_idle_advance=1
+            _ISSUE_FIELDS=("${fields[8]}" "${fields[9]}" "")
             return 0
             ;;
-        8:issue:died:0:) die "${fields[7]}" ;;
-        8:issue:skip:0:unchanged) count_unchanged=$((count_unchanged + 1)) ;;
-        8:issue:skip:0:human-driven) count_human_driven=$((count_human_driven + 1)) ;;
-        8:issue:skip:0:error) count_error=$((count_error + 1)) ;;
+        16:issue:died:0:) die "${fields[7]}" ;;
+        16:issue:skip:0:unchanged) count_unchanged=$((count_unchanged + 1)) ;;
+        16:issue:skip:0:human-driven) count_human_driven=$((count_human_driven + 1)) ;;
+        16:issue:skip:0:error) count_error=$((count_error + 1)) ;;
+        16:issue:skip:0:not-open) count_not_open=$((count_not_open + 1)) ;;
+        16:issue:skip:0:blocked) count_blocked=$((count_blocked + 1)) ;;
         *)
             warn "${ORCHESTRATOR_CMD} run issue-path gave no usable answer for Issue #$1 in $2 (exit ${status}) - skipping this item for now"
             count_error=$((count_error + 1))
-            fields[5]="the tool gave no usable answer - skipping this item for now" fields[6]=""
+            item_status_log+=("$(record_item_status "Issue" "$1" "$2" "the tool gave no usable answer - skipping this item for now")")
+            return 1
             ;;
     esac
+    _issue_path_steps "$1"
     [ -z "${fields[6]}" ] || notify_discord_blocked_item "Issue" "$1" "${fields[6]}"
-    item_status_log+=("$(record_item_status "Issue" "$1" "$2" "${fields[5]}")")
+    [ -z "${fields[5]}" ] || item_status_log+=("$(record_item_status "Issue" "$1" "$2" "${fields[5]}")")
     return 1
 }
 
-# The rest of main's direct pull-request path (slice 124 of ~128 of #252) for pull request <number> in <repository>,
-# the loop's item <index>, with <priority> (main's item_priority), whose stand-off check found no one to stand off for: the tool's run takes it when its
-# stand-off check answered none (run_pr_rest, lib/pinned-exec), from the review and issue comment reads to the Work
-# block, and this counts its verdict as main's own lines count it. Returns 0 when the pull request goes on to the Work
-# block (main's locals set as main's lines would set them), 1 when the item is done for this tick (main's count and
-# status-log entry added here, by dynamic scoping; the run printed main's lines), and 2 when the run did not take the
-# path, so main runs it itself. A run that gave no usable answer skips the item (after run_pr_rest's warning); a
-# death the run met is this shell's, with the message main's die gives, and an arithmetic error bash's own read of
-# the UNKNOWN-merge-state record or the needs-approval notice's recorded time would meet ends main as it would.
-pr_rest_for_item() {
-    local outcome="" reason=""
-    _PR_REST="" _PR_REST_REASON=""
-    run_pr_rest "$1" "$2" "$3" "$4"
-    case "$?" in
-        0) ;;
-        2)
-            count_error=$((count_error + 1))
-            item_status_log+=("$(record_item_status "PullRequest" "$2" "$3" "the tool's run gave no usable answer - skipping this item for now")")
-            return 1
-            ;;
-        *) return 2 ;;
-    esac
-    case "${_PR_REST}" in
-        work) return 0 ;;
-        died)
-            case "${_PR_REST_REASON}" in
-                fingerprint) die "Failed to compute fingerprint for PR #$2 in $3" ;;
-                session-dir) die "Failed to create session directory: ${SESSION_BASE_DIR}" ;;
-                merge-state-file) die "Failed to write merge state file: $(pr_unknown_merge_state_file_path "$2")" ;;
-                merge-state-arithmetic | notice-dedup)
-                    # bash's own arithmetic error on the saved UNKNOWN-merge-state record, or on the recorded time of
-                    # the needs-approval notice, ended main: the read is repeated here (it changes nothing), so it
-                    # ends main as it did; a record that changed since is an unusable answer
-                    if [ "${_PR_REST_REASON}" = merge-state-arithmetic ]; then
-                        pr_unknown_merge_state_recheck_due "$2" UNKNOWN || true
-                    else
-                        _discord_dedup_allowed "$(_discord_dedup_state_file pr_needs_approval "${REPO_FULL}/$2")" \
-                            "$(date +%s)" || true
-                    fi
-                    run_pr_rest_unusable "$2"
-                    count_error=$((count_error + 1))
-                    item_status_log+=("$(record_item_status "PullRequest" "$2" "$3" "the tool's run gave no usable answer - skipping this item for now")")
-                    return 1
-                    ;;
-                *) die "Failed to write CI state file: $(pr_head_oid_file_path "$2")" ;;
-            esac
-            ;;
-        review-comments-failed) reason="failed to fetch review comments - skipping this item for now" ;;
-        issue-comments-failed) reason="failed to fetch issue comments - skipping this item for now" ;;
-        ci-unknown) reason="failed to determine whether CI checks are pending - skipping this item for now" ;;
-        counters-unknown) reason="could not read the invocation counters - skipping this item for now" ;;
-        ci-pending) outcome="CI checks pending" ;;
-        auto-merge-armed) outcome="auto-merge armed after missing auto-merge" ;;
-        settled) outcome="settled (ready to merge, nothing failed/pending) - no agent needed" ;;
-        idle-exhausted-merge-state) outcome="idle budget exhausted while unchanged and ${_PR_REST_REASON} - blocking" ;;
-        idle-exhausted-failure) outcome="idle budget exhausted with a failed required check - blocking" ;;
-        idle-exhausted-review) outcome="idle budget exhausted with an unaddressed review request - blocking" ;;
-        idle-exhausted-comment) outcome="idle budget exhausted with an unaddressed trusted comment - blocking" ;;
-        *) outcome="idle budget exhausted with no known blocking reason - blocking" ;;
-    esac
-    if [ -n "${reason}" ]; then
-        count_error=$((count_error + 1))
-        item_status_log+=("$(record_item_status "PullRequest" "$2" "$3" "${reason}")")
-    else
-        count_unchanged=$((count_unchanged + 1))
-        item_status_log+=("$(record_item_status "PullRequest" "$2" "$3" "${outcome}")")
+# The steps issue_path_for_item takes after a usable answer (its fields, by dynamic scoping) for Issue #<id>, whatever
+# the verdict: the trusted logins the tool fetched cached for the repository, the Discord re-plan notice of a Blocked
+# Issue re-planned, the Discord blocked notice of an Issue skipped as Blocked, and the missing-board report once the
+# Issue reached the board step on a repository whose Workflow board could not be made
+_issue_path_steps() {
+    [ -z "${fields[11]}" ] || _TRUSTED_LOGINS_JSON="${fields[11]}"
+    [ "${fields[13]}" != 1 ] || notify_discord_blocked_issue_replanning "$1"
+    [ "${fields[14]}" != 1 ] || notify_discord_blocked_item "Issue" "$1"
+    if [ "${fields[15]}" = 1 ] && [ -n "${_WF_CREATION_FAILED}" ]; then
+        report_missing_workflow_project
     fi
-    return 1
 }

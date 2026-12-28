@@ -38,12 +38,6 @@ public sealed partial class ToolCapabilitiesTests : TestBase
         "mcp-url",
         "outage-status",
         "owner",
-        "pr-blocked",
-        "pr-blocked-notice",
-        "pr-blocked-side",
-        "pr-read",
-        "pr-rest",
-        "pr-standoff",
         "priorities-attempts",
         "priorities-delay",
         "priorities-url",
@@ -303,7 +297,11 @@ public sealed partial class ToolCapabilitiesTests : TestBase
                 _ = PromptCommandParser.Parse(args: args, error: out error);
 
                 return error;
-            case RunCommandParser.Verb when IssuePathCommand.Matches(args):
+            case RunCommandParser.Verb
+                when IssuePathCommand.Matches(args)
+                    || PullRequestPathCommand.Matches(args)
+                    || WorkCommand.Matches(args)
+                    || SessionCommand.Matches(args):
                 return string.Empty;
             case RunCommandParser.Verb:
                 _ = RunCommandParser.Parse(args: args, error: out error);

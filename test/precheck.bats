@@ -248,35 +248,6 @@ setup_full_agent_environment() {
     [ ! -e "${ORCHESTRATOR_CACHE_DIR}/global" ]
 }
 
-@test "the agent launch still gets the token secrets, signing, database and Claude session state" {
-    mkdir -p "${REPO_WORK_DIR}" "${RULES_DIR}"
-    stub_precheck_podman
-    write_run_body \
-        'printf "{\"session_id\":\"12345678-1234-1234-1234-123456789abc\",\"result\":\"done\"}\n"' \
-        'exit 0'
-    setup_full_agent_environment
-
-    invoke_claude "prompt" "PullRequest" "7" "# mock CLAUDE.md" 2> /dev/null
-
-    local args="${TEST_TMP}/podman_run_args" secrets="${TEST_TMP}/podman_secret"
-    [ "$(grep -c 'ORCHESTRATOR_PRECHECK' "${args}")" -eq 0 ]
-    grep -qx -- "${SSH_AUTH_SOCK}:/tmp/ssh-agent.sock:ro" "${args}"
-    grep -qx -- "claude-oauth-orchestrator-credfeto,type=env,target=CLAUDE_CODE_OAUTH_TOKEN" "${args}"
-    grep -q -- "^gh-enterprise-token-orchestrator-credfeto,type=mount,target=gh-token," "${args}"
-    grep -qx -- "secret create claude-oauth-orchestrator-credfeto -" "${secrets}"
-    grep -qx -- "secret create gh-enterprise-token-orchestrator-credfeto -" "${secrets}"
-    grep -qx -- "GIT_SIGNING_KEY=ABCD1234" "${args}"
-    grep -q -- ":/home/developer/.gnupg:rw$" "${args}"
-    grep -q -- ":/home/developer/.gnupg/S.gpg-agent:ro$" "${args}"
-    grep -qx -- "${HOME}/.database:/home/developer/.database:ro" "${args}"
-    local d
-    for d in sessions session-env plans cache backups; do
-        grep -qx -- "${CLAUDE_STATE_DIR}/${d}:/home/developer/.claude/${d}:rw" "${args}"
-    done
-    grep -q -- ":/home/developer/.claude/projects:rw$" "${args}"
-    grep -qx -- "${ORCHESTRATOR_CACHE_DIR}/global:/home/developer/.cache/orchestrator/global:rw" "${args}"
-}
-
 @test "the pre-check runs with the PR head checked out, and fixer changes are reset afterwards (#1785)" {
     setup_precheck_repo
     stub_precheck_podman
@@ -354,21 +325,6 @@ setup_full_agent_environment() {
     [[ "${PRECHECK_SECTION}" != *"pre-commit (global linters)"* ]]
     [[ "${PRECHECK_SECTION}" != *"pre-commit hook failed"* ]]
     [[ "${PRECHECK_SECTION}" == *$'\ncontainer-log=/workspace/tmp/pre-commit-check.log'* ]]
-}
-
-@test "the failing-hook summary reaches the generated PR CLAUDE.md (#1785)" {
-    setup_precheck_repo
-    stub_precheck_podman
-    write_failing_run_body
-    prepare_precheck_section pr "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> /dev/null
-
-    run build_pr_claude_md 7 "/resolved/.ai-instructions" "CLEAN" "feat/x" "/workspace/repo" "" "false" "" "false" "" "" "${PRECHECK_SECTION}"
-
-    [ "${status}" -eq 0 ]
-    # Where it sits in the CLAUDE.md is the tool's (PullRequestClaudeMd.md); here the stub prints its records.
-    [[ "${output}" == *$'\nprecheck-section=tool stub: prompt precheck-section\n'* ]]
-    [[ "${output}" == *"sha=${HEAD_SHA}"* ]]
-    [[ "${output}" == *"  - shellcheck"* ]]
 }
 
 @test "summarise_precheck_log quotes the last lines before a hook script's die line (#1785)" {
@@ -691,11 +647,6 @@ podman remove-container --name orchestrator-${OWNER} --hide-output" ]
     prepare_precheck_section main main "${MAIN_SHA}" Issue 11 2> /dev/null
     [ "$(podman_run_count)" = "1" ]
     [[ "${PRECHECK_SECTION}" == *$'\nstatus=pass\n'* ]]
-
-    run build_issue_claude_md 11 "/resolved/.ai-instructions" "/workspace/repo" "true" "" "" "" "false" "${PRECHECK_SECTION}"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *$'\nprecheck-section=tool stub: prompt precheck-section\n'* ]]
-    [[ "${output}" == *$'\nkind=main\nsha='"${MAIN_SHA}"$'\nstatus=pass\n'* ]]
 }
 
 @test "an issue session on a main with failures lists them as already failing (#1785)" {
@@ -712,64 +663,32 @@ podman remove-container --name orchestrator-${OWNER} --hide-output" ]
     [[ "${PRECHECK_SECTION}" == *$'\ncontainer-log=/workspace/tmp/pre-commit-check.log'* ]]
 }
 
-# --- the session's container gets the log ------------------------------------------------------
-
-@test "the agent session's container finds the pre-check log in its scratch directory (#1785)" {
-    mkdir -p "${REPO_WORK_DIR}" "${RULES_DIR}"
-    printf 'the full pre-check log\n' > "${TEST_TMP}/saved.log"
-    PRECHECK_SESSION_LOG="${TEST_TMP}/saved.log"
-    cat > "${STUB_BIN}/podman" << 'STUBEOF'
-#!/usr/bin/env bash
-[ "$1" = "pull" ] && exit 0
-[ "$1" = "inspect" ] && exit 1
-if [ "$1" = "run" ]; then
-    for a in "$@"; do
-        case "${a}" in
-            *:/workspace/tmp:rw) cat "${a%%:*}/pre-commit-check.log" > "${TEST_TMP}/seen_log" ;;
-        esac
-    done
-    printf '{"session_id":"12345678-1234-1234-1234-123456789abc","result":"done"}\n'
-fi
-exit 0
-STUBEOF
-    chmod +x "${STUB_BIN}/podman"
-
-    invoke_claude "prompt" "PullRequest" "7" "# mock CLAUDE.md" 2> /dev/null
-
-    [ "$(cat "${TEST_TMP}/seen_log")" = "the full pre-check log" ]
-}
-
 # --- main() wiring ------------------------------------------------------------------------------
 
 # main mocks for one open full-flow PR #5 with head abc123; prepare_precheck_section logs its
-# arguments and sets a section, and build_pr_claude_md logs its 12th argument.
+# arguments and sets a section, which main hands to the tool's work-prompts step.
 setup_main_precheck_pr() {
     setup_main_mocks
     local merge_state="${1:-CLEAN}"
     priorities_feed_stub() {
         printf '%s\n' '[{"id":5,"itemType":"PullRequest","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
-    eval "fetch_pr_json() { printf '%s\n' '{\"state\":\"OPEN\",\"title\":\"T\",\"body\":\"\",\"isDraft\":false,\"labels\":[],\"headRefOid\":\"abc123\",\"headRefName\":\"feat/test\",\"comments\":[],\"reviews\":[],\"statusCheckRollup\":[],\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"${merge_state}\"}'; }"
-    fingerprint_pr_json() { printf 'fp-new\n'; }
-    load_pr_fingerprint() { printf 'fp-old\n'; }
+    tool_stub_pr_json "$(printf '{"state":"OPEN","title":"T","body":"","isDraft":false,"labels":[],"headRefOid":"abc123","headRefName":"feat/test","comments":[],"reviews":[],"statusCheckRollup":[],"mergeable":"MERGEABLE","mergeStateStatus":"%s"}' "${merge_state}")"
+    tool_stub_pr_rest merge_state "${merge_state}"
     prepare_precheck_section() {
         printf '%s\n' "$*" >> "${TEST_TMP}/precheck_calls"
         PRECHECK_SECTION="PRECHECK-SECTION-MARKER"
     }
-    build_pr_claude_md() {
-        printf '%s\n' "${12:-}" > "${TEST_TMP}/pr_md_precheck_arg"
-        printf 'mock-pr-claude-md\n'
-    }
 }
 
-@test "main runs the pre-check on a full-flow PR's head and passes the section to build_pr_claude_md (#1785)" {
+@test "main runs the pre-check on a full-flow PR's head and passes the section to the session prompts (#1785)" {
     setup_main_precheck_pr CLEAN
 
     run main
 
     [ "${status}" -eq 0 ]
     [ "$(cat "${TEST_TMP}/precheck_calls")" = "pr PullRequest_5 abc123 PullRequest 5" ]
-    [ "$(cat "${TEST_TMP}/pr_md_precheck_arg")" = "PRECHECK-SECTION-MARKER" ]
+    [ "$(tool_stub_record "run work-prompts" precheck-section)" = "PRECHECK-SECTION-MARKER" ]
 }
 
 @test "main skips a PR, running no session, when the pre-check could not put its checkout back (#252)" {
@@ -779,13 +698,13 @@ setup_main_precheck_pr() {
         PRECHECK_SECTION="PRECHECK-SECTION-MARKER"
         PRECHECK_RESTORE_FAILED=1
     }
-    invoke_claude() { : > "${TEST_TMP}/claude_ran"; }
+    tool_stub_session_log "${TEST_TMP}/claude_ran" ''
 
     run main
 
     [ "$(cat "${TEST_TMP}/precheck_calls")" = "pr PullRequest_5 abc123 PullRequest 5" ]
     [[ "${output}" == *"Skipping PullRequest #5 in org/repo: the checkout could not be put back after the pre-check"* ]]
-    [ ! -f "${TEST_TMP}/pr_md_precheck_arg" ]
+    [ "$(tool_stub_record "run work-prompts" precheck-section 2> /dev/null || printf missing)" = "missing" ]
     [ ! -f "${TEST_TMP}/claude_ran" ]
 }
 
@@ -796,7 +715,7 @@ setup_main_precheck_pr() {
 
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/precheck_calls" ]
-    [ -z "$(cat "${TEST_TMP}/pr_md_precheck_arg")" ]
+    [ "$(tool_stub_record "run work-prompts" precheck-section || printf missing)" = "" ]
 }
 
 @test "main skips the pre-check for a dependency PR (#1785)" {
@@ -809,24 +728,19 @@ setup_main_precheck_pr() {
     [ ! -f "${TEST_TMP}/precheck_calls" ]
 }
 
-# main mocks for one open Issue #10 with no PR; plan_approved_or_later comes from the stub.
+# main mocks for one open Issue #10 with no PR; plan_approved_or_later comes from the tool stub's run issue-path.
 setup_main_precheck_issue() {
     setup_main_mocks
     local approved="$1"
     priorities_feed_stub() {
         printf '%s\n' '[{"id":10,"itemType":"Issue","repository":"org/repo","priority":1,"status":"Open","isOnHold":false}]'
     }
-    find_open_nonblocked_pr_for_repo() { printf ''; }
     fetch_issue_json() { printf '{"title":"T","body":"","state":"OPEN","labels":[],"comments":[],"assignees":[],"milestone":null}\n'; }
     issue_json_has_blocked_label() { return 1; }
-    eval "issue_plan_approved_or_later() { printf '%s' '${approved}'; }"
+    export TOOL_STUB_ISSUE_OR_LATER="${approved}"
     prepare_precheck_section() {
         printf '%s\n' "$*" >> "${TEST_TMP}/precheck_calls"
         PRECHECK_SECTION="PRECHECK-SECTION-MARKER"
-    }
-    build_issue_claude_md() {
-        printf '%s\n' "${9:-}" > "${TEST_TMP}/issue_md_precheck_arg"
-        printf 'mock-issue-claude-md\n'
     }
 }
 
@@ -837,7 +751,7 @@ setup_main_precheck_issue() {
 
     [ "${status}" -eq 0 ]
     [[ "$(cat "${TEST_TMP}/precheck_calls")" == "main main "*" Issue 10" ]]
-    [ "$(cat "${TEST_TMP}/issue_md_precheck_arg")" = "PRECHECK-SECTION-MARKER" ]
+    [ "$(tool_stub_record "run work-prompts" precheck-section)" = "PRECHECK-SECTION-MARKER" ]
 }
 
 @test "main skips an issue, running no session, when the pre-check could not put its checkout back (#252)" {
@@ -846,12 +760,12 @@ setup_main_precheck_issue() {
         PRECHECK_SECTION="PRECHECK-SECTION-MARKER"
         PRECHECK_RESTORE_FAILED=1
     }
-    invoke_claude() { : > "${TEST_TMP}/claude_ran"; }
+    tool_stub_session_log "${TEST_TMP}/claude_ran" ''
 
     run main
 
     [[ "${output}" == *"Skipping Issue #10 in org/repo: the checkout could not be put back after the pre-check"* ]]
-    [ ! -f "${TEST_TMP}/issue_md_precheck_arg" ]
+    [ "$(tool_stub_record "run work-prompts" precheck-section 2> /dev/null || printf missing)" = "missing" ]
     [ ! -f "${TEST_TMP}/claude_ran" ]
 }
 
@@ -862,29 +776,5 @@ setup_main_precheck_issue() {
 
     [ "${status}" -eq 0 ]
     [ ! -f "${TEST_TMP}/precheck_calls" ]
-    [ -z "$(cat "${TEST_TMP}/issue_md_precheck_arg")" ]
-}
-
-@test "the pre-check and the agent launch share one host-sized memory limit, logged once (#2089)" {
-    setup_precheck_repo
-    stub_precheck_podman
-    write_run_body \
-        'printf "\n-> orchestrator-precheck: running pre-commit-check\n"' \
-        'exit 0'
-    setup_full_agent_environment
-    HOST_MEMINFO_PATH="${TEST_TMP}/meminfo"
-    printf 'MemTotal:        7969178 kB\n' > "${HOST_MEMINFO_PATH}"
-
-    prepare_precheck_section pr "PullRequest_7" "${HEAD_SHA}" PullRequest 7 2> "${TEST_TMP}/log"
-    [ "${PRECHECK_STATUS}" = "pass" ]
-    write_run_body \
-        'printf "{\"session_id\":\"12345678-1234-1234-1234-123456789abc\",\"result\":\"done\"}\n"' \
-        'exit 0'
-    invoke_claude "prompt" "PullRequest" "7" "# mock CLAUDE.md" 2>> "${TEST_TMP}/log"
-
-    [ "$(podman_run_count)" -eq 2 ]
-    local args="${TEST_TMP}/podman_run_args"
-    [ "$(grep -cx -- '--memory=6246m' "${args}")" -eq 2 ]
-    [ "$(grep -cx -- '--memory-swap=6246m' "${args}")" -eq 2 ]
-    [ "$(grep -c 'Agent container memory limit:' "${TEST_TMP}/log")" -eq 1 ]
+    [ "$(tool_stub_record "run work-prompts" precheck-section || printf missing)" = "" ]
 }

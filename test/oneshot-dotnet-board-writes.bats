@@ -181,55 +181,6 @@ take_gh_calls_without_filters() {
     [ ! -f "${TEST_TMP}/cmd_args" ]
 }
 
-@test "fetch_single_item_workflow_status makes its gh calls without a --jq filter and reads the status the tool reads (#252)" {
-    make_board_writes_gh_stub
-    make_board_writes_cmd_stub
-    _board_writes_globals
-    [ "$(fetch_single_item_workflow_status PullRequest 42)" = Development ]
-    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 3 ]
-    [ "$(grep -c -- ' --jq ' "${TEST_TMP}/gh_calls")" -eq 0 ]
-    [ "$(grep -c '^discovery board-response-field --field status-option-id$' "${TEST_TMP}/cmd_args")" -eq 1 ]
-
-    rm -f "${TEST_TMP}/gh_calls"
-    printf 'opt_2\n' > "${TEST_TMP}/answer_board-response-field_status-option-id"
-    [ "$(fetch_single_item_workflow_status PullRequest 42)" = "${_WF_STATUS_ORDER[2]}" ]
-}
-
-@test "fetch_single_item_workflow_status reads Unknown when the tool cannot read a response (#252)" {
-    make_board_writes_gh_stub
-    make_board_writes_cmd_stub
-    _board_writes_globals
-    printf '3' > "${TEST_TMP}/status"
-    run --separate-stderr fetch_single_item_workflow_status PullRequest 42
-    [ "${output}" = Unknown ]
-    [[ "${stderr}" == *"discovery board-response-field could not read the response (exit 3)"* ]]
-    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 1 ]
-}
-
-@test "fetch_single_item_workflow_status reads Unknown for a card with no status (#252)" {
-    make_board_writes_gh_stub
-    make_board_writes_cmd_stub
-    _board_writes_globals
-    printf '{"data":{"node":{"fieldValueByName":null}}}' > "${TEST_TMP}/card"
-    printf '' > "${TEST_TMP}/answer_board-response-field_status-option-id"
-    run --separate-stderr fetch_single_item_workflow_status Issue 42
-    [ "${output}" = Unknown ]
-    [ -z "${stderr}" ]
-    [ "$(grep -c -- ' --jq ' "${TEST_TMP}/gh_calls")" -eq 0 ]
-    grep -q '"fieldValueByName":null' "${TEST_TMP}/cmd_stdin"
-}
-
-@test "fetch_single_item_workflow_status reads Unknown when addProjectV2ItemById fails (#252)" {
-    make_board_writes_gh_stub
-    make_board_writes_cmd_stub
-    _board_writes_globals
-    printf 'boom' > "${TEST_TMP}/fail_add"
-    run --separate-stderr fetch_single_item_workflow_status Issue 42
-    [ "${output}" = Unknown ]
-    [ -z "${stderr}" ]
-    [ "$(wc -l < "${TEST_TMP}/gh_calls")" -eq 2 ]
-}
-
 @test "report_missing_workflow_project files the setup issue when the tool reads no open one (#252)" {
     make_board_writes_gh_stub
     make_board_writes_cmd_stub
