@@ -151,8 +151,8 @@ STUBEOF
     issue_path_for_item 7 org/repo || true
     call=$(tool_stub_calls | grep -n '^run issue-path ' | tail -n 1 | cut -d: -f1)
     mapfile -d '' -t fields < <(tool_stub_stdin "${call}")
-    # The tool leaves the Apps (field 23, get_trusted_apps) out of the approvers itself (TrustedUsersTests)
-    [ "${fields[18]}" = review-app ]
-    [ "$(jq -c . <<< "${fields[22]}")" = "$(get_trusted_apps | jq -c .)" ]
-    [[ "${fields[22]}" == *'"review-app"'* ]]
+    # The tool leaves the Apps (field 22, get_trusted_apps) out of the approvers itself (TrustedUsersTests)
+    [ "${fields[17]}" = review-app ]
+    [ "$(jq -c . <<< "${fields[21]}")" = "$(get_trusted_apps | jq -c .)" ]
+    [[ "${fields[21]}" == *'"review-app"'* ]]
 }

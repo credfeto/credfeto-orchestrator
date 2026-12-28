@@ -679,11 +679,11 @@ case "$1 ${2:-}" in
             printf '\n\342\206\222 Issue #%s in %s is assigned to another user - standing off\n' "${fields[0]}" "${fields[1]}"
             _issue_answer skip "" human-driven "assigned to another user - standing off" "" 0 0
         fi
-        trusted="${fields[21]}"
+        trusted="${fields[20]}"
         if [ -z "${trusted}" ]; then
             trusted=$(ORCHESTRATOR_CFWF_MCP_URL="${fields[11]}" "$0" discovery trusted-logins --repo "${fields[1]}" \
-                --owner "${fields[16]}" --whitelist "${fields[17]}" --creator "${fields[12]}" \
-                --attempts "${fields[19]}" --delay-secs "${fields[20]}" < /dev/null) || trusted=""
+                --owner "${fields[15]}" --whitelist "${fields[16]}" --creator "${fields[12]}" \
+                --attempts "${fields[18]}" --delay-secs "${fields[19]}" < /dev/null) || trusted=""
             fetched="${trusted}"
         fi
         if [ -z "${trusted}" ]; then

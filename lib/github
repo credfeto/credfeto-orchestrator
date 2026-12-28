@@ -489,7 +489,7 @@ _work_queue_parse() {
 # the environment auto-unblock, the forgiveness mark and the Discord notice, the re-arm, the stand-off check, then the
 # comment reads, the required checks, the fingerprints, the merge state, the unaddressed-comment check, the CI gate,
 # settled, auto-merge and the idle budget with their blocks and notices. Mode pivot is an Issue: the tool looks for an
-# open pull request the bot is driving in the repository and, for one, takes the Issue's checks (its state, the
+# open pull request the bot owns (by its assignees, #1745) in the repository and, for one, takes the Issue's checks (its state, the
 # closed-Issue tagging, its Blocked step and re-arm), then the same pull-request path less the stand-off check, whose
 # unchanged branch also asks whether the Issue changed. The tool prints their info and warn lines; this links the
 # pivot's pull-request transcripts and CodeGraph index to its Issue's and sends an Issue's Discord blocked notice.
@@ -521,8 +521,8 @@ pr_path_for_item() {
             "${options}" "${_REPO_AUTO_MERGE_ALLOWED["${item_repo}"]:-}" "${MAX_SIMPLIFY_ITERATIONS}" \
             "${MAX_CODE_REVIEW_ITERATIONS}" "${MAX_SECURITY_REVIEW_ITERATIONS}" "${MAX_COVERAGE_ITERATIONS}" \
             "${REPO_WORK_DIR}" "${WHITELISTED_USERS:-}" "${TRUSTED_APPS:-}" "${PR_CREATOR_LOGIN:-}" \
-            "${GH_COLLABORATORS_RETRY_ATTEMPTS}" "${GH_COLLABORATORS_RETRY_DELAY_SECS}" "${GIT_USER_EMAIL:-}" \
-            "${_TRUSTED_LOGINS_JSON}" "${plan}" \
+            "${GH_COLLABORATORS_RETRY_ATTEMPTS}" "${GH_COLLABORATORS_RETRY_DELAY_SECS}" "${_TRUSTED_LOGINS_JSON}" \
+            "${plan}" \
             | "${ORCHESTRATOR_CMD}" run pr-path --answer "${answer}" || status=$?
         [ "${status}" -ne 0 ] || mapfile -d '' -t fields < "${answer}"
         rm -f "${answer}"
