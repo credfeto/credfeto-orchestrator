@@ -1,0 +1,114 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Credfeto.Orchestrator.Run.Tests;
+
+// A minimal HTTP/1.1 server on a loopback port the system picks, for the whole-tick test: each GET is answered with
+// the body registered for its path (404 otherwise) and the connection closed, and every requested path is recorded
+internal sealed class LocalFeedServer : IAsyncDisposable
+{
+    private const int MAX_REQUEST_BYTES = 65536;
+
+    private readonly IReadOnlyDictionary<string, string> _bodies;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly TcpListener _listener;
+
+    public LocalFeedServer(IReadOnlyDictionary<string, string> bodies)
+    {
+        this._bodies = bodies;
+        this._listener = new(localaddr: IPAddress.Loopback, port: 0);
+        this._listener.Start();
+        int port = ((IPEndPoint)this._listener.LocalEndpoint).Port;
+        this.BaseUrl = "http://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture);
+        _ = this.ServeAsync(this._stop.Token);
+    }
+
+    public string BaseUrl { get; }
+
+    public ConcurrentQueue<string> Requested { get; } = new();
+
+    public async ValueTask DisposeAsync()
+    {
+        await this._stop.CancelAsync();
+        this._listener.Stop();
+        this._listener.Dispose();
+        this._stop.Dispose();
+    }
+
+    // Answers one connection at a time until the server is disposed, which ends the loop by cancelling the accept or
+    // stopping the listener under it
+    private async Task ServeAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                using TcpClient client = await this._listener.AcceptTcpClientAsync(cancellationToken);
+                await this.AnswerAsync(client: client, cancellationToken: cancellationToken);
+            }
+        }
+        catch (Exception exception)
+            when (exception is OperationCanceledException or SocketException or ObjectDisposedException)
+        {
+            this.Requested.Enqueue("(stopped)");
+        }
+    }
+
+    private async ValueTask AnswerAsync(TcpClient client, CancellationToken cancellationToken)
+    {
+        await using NetworkStream stream = client.GetStream();
+        string path = await ReadPathAsync(stream: stream, cancellationToken: cancellationToken);
+        this.Requested.Enqueue(path);
+        bool found = this._bodies.TryGetValue(key: path, value: out string? body);
+        byte[] content = Encoding.UTF8.GetBytes(found ? body ?? string.Empty : "not found");
+        string head =
+            (found ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found")
+            + "\r\nContent-Type: application/json\r\nContent-Length: "
+            + content.Length.ToString(CultureInfo.InvariantCulture)
+            + "\r\nConnection: close\r\n\r\n";
+        await stream.WriteAsync(buffer: Encoding.ASCII.GetBytes(head), cancellationToken: cancellationToken);
+        await stream.WriteAsync(buffer: content, cancellationToken: cancellationToken);
+        await stream.FlushAsync(cancellationToken);
+    }
+
+    // The request's path (without its query), read from the request line once the headers have all arrived
+    private static async ValueTask<string> ReadPathAsync(NetworkStream stream, CancellationToken cancellationToken)
+    {
+        byte[] buffer = new byte[MAX_REQUEST_BYTES];
+        int length = 0;
+
+        while (length < buffer.Length)
+        {
+            int read = await stream.ReadAsync(
+                buffer: buffer.AsMemory(start: length),
+                cancellationToken: cancellationToken
+            );
+
+            if (read == 0)
+            {
+                break;
+            }
+
+            length += read;
+
+            if (buffer.AsSpan(start: 0, length: length).IndexOf("\r\n\r\n"u8) >= 0)
+            {
+                break;
+            }
+        }
+
+        string request = Encoding.ASCII.GetString(bytes: buffer, index: 0, count: length);
+        string[] parts = request.Split(separator: ' ', count: 3);
+        string target = parts.Length >= 2 ? parts[1] : string.Empty;
+        int query = target.IndexOf(value: '?', comparisonType: StringComparison.Ordinal);
+
+        return query < 0 ? target : target[..query];
+    }
+}
