@@ -187,9 +187,9 @@ public sealed class PullRequestBlockedSideTests : TestBase
                 SAVE + "3",
                 "info PR #5 in acme/r1: environment-block image sha abc superseded by def - auto-clearing Blocked "
                     + "(attempt 3/03)",
-                "gh-discard /bin/gh gh pr edit 5 --repo acme/r1 --remove-label Blocked",
+                "github-discard /opt/tool /opt/tool github-api pr edit 5 --repo acme/r1 --remove-label Blocked",
                 "heredoc /bin/cat cat",
-                "gh-quiet /bin/gh gh pr comment 5 --repo acme/r1 --body " + UNBLOCKED_BODY,
+                "github-quiet /opt/tool /opt/tool github-api pr comment 5 --repo acme/r1 --body " + UNBLOCKED_BODY,
             ],
             actual: tools.Calls
         );
@@ -219,20 +219,6 @@ public sealed class PullRequestBlockedSideTests : TestBase
                     + "); taking the state change as not made",
             ],
             actual: tools.Calls
-        );
-    }
-
-    // bash's not-found message for gh goes to the calls' /dev/null; the bodies' cat still runs
-    [Fact]
-    public static void AMissingGhRunsNothingButTheBodysCat()
-    {
-        FakePullRequestBlockedSideTools tools = new();
-        tools.Found.Remove("gh");
-
-        Assert.Equal(expected: @"blocked-side\0auto-unblocked\0", actual: Take(tools));
-        Assert.Equal(expected: "heredoc /bin/cat cat", actual: tools.Calls[^1]);
-        Assert.DoesNotContain(collection: tools.Calls, filter: static c =>
-            c.StartsWith(value: "gh", comparisonType: StringComparison.Ordinal)
         );
     }
 
@@ -266,7 +252,7 @@ public sealed class PullRequestBlockedSideTests : TestBase
                     + "underlying failure clearing - leaving Blocked for a human",
                 NOTICE_MARK,
                 "heredoc /bin/cat cat",
-                "gh-quiet /bin/gh gh pr comment 5 --repo acme/r1 --body " + body,
+                "github-quiet /opt/tool /opt/tool github-api pr comment 5 --repo acme/r1 --body " + body,
                 .. Blocked,
             ],
             actual: tools.Calls
@@ -409,7 +395,7 @@ public sealed class PullRequestBlockedSideTests : TestBase
 
         _ = Take(tools);
 
-        string[] paths = ["/opt/tool", "/opt/tool", "/opt/tool", "/opt/tool", "/bin/gh", "/bin/cat", "/bin/gh"];
+        string[] paths = ["/opt/tool", "/opt/tool", "/opt/tool", "/opt/tool", "/opt/tool", "/bin/cat", "/opt/tool"];
         Assert.Equal(expected: paths.Length, actual: tools.Environments.Count);
 
         for (int i = 0; i < paths.Length; ++i)

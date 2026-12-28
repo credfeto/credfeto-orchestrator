@@ -14,6 +14,7 @@ using Credfeto.Orchestrator.Discovery;
 using Credfeto.Orchestrator.Fingerprints;
 using Credfeto.Orchestrator.Git;
 using Credfeto.Orchestrator.GitHub;
+using Credfeto.Orchestrator.GitHub.Api;
 using Credfeto.Orchestrator.Install;
 using Credfeto.Orchestrator.Podman;
 using Credfeto.Orchestrator.Predicates;
@@ -321,6 +322,17 @@ public static class Program
     {
         await using Stream input = Console.OpenStandardInput();
         using HttpClient httpClient = CfwfMcpHttpClient.Create();
+
+        if (GitHubApiCommandParser.IsVerb(args))
+        {
+            return await RunGitHubApiAsync(
+                args: args,
+                input: input,
+                httpClient: httpClient,
+                cancellationToken: cancellationToken
+            );
+        }
+
         CommandRunner runner = CreateRunner(httpClient);
 
         return await runner.RunAsync(
@@ -330,5 +342,49 @@ public static class Program
             error: Console.Error,
             cancellationToken: cancellationToken
         );
+    }
+
+    // github-api: the GitHub calls oneshot made with gh, made by the tool itself (cfwf MCP server, else GitHub's API)
+    private static async Task<int> RunGitHubApiAsync(
+        string[] args,
+        Stream input,
+        HttpClient httpClient,
+        CancellationToken cancellationToken
+    )
+    {
+        await using Stream output = Console.OpenStandardOutput();
+        string? hostsPath = GhHostsFile.Path(Environment.GetEnvironmentVariable);
+        string? hosts = hostsPath is null ? null : await ReadTextAsync(path: hostsPath, cancellationToken);
+        GitHubApiCommandRunner runner = new(
+            api: new GitHubApiClient(httpClient: httpClient, settings: () =>
+                GitHubApiSettingsLoader.Load(environment: Environment.GetEnvironmentVariable, readFile: path =>
+                    StringComparer.Ordinal.Equals(x: path, y: hostsPath) ? hosts : null
+                )
+            ),
+            mcp: new McpToolCaller(httpClient: httpClient, settings: static () =>
+                CfwfMcpSettingsLoader.Load(Environment.GetEnvironmentVariable)
+            )
+        );
+
+        return await runner.RunAsync(
+            args: args,
+            input: input,
+            output: output,
+            error: Console.Error,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // A file's text, null when it cannot be read (gh's hosts.yml for the token fallback)
+    private static async ValueTask<string?> ReadTextAsync(string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await File.ReadAllTextAsync(path: path, cancellationToken: cancellationToken);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 }

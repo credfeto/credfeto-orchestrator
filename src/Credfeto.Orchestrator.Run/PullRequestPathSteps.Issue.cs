@@ -71,32 +71,28 @@ public sealed partial class PullRequestPathSteps
     {
         _ = PullRequestRead.Plain(text: request.FetchAttempts.Span, value: out int attempts);
         _ = PullRequestRead.Plain(text: request.FetchDelay.Span, value: out int delay);
-        byte[]? gh = this.Find("gh");
-
         for (int attempt = 1; attempt <= attempts; ++attempt)
         {
-            if (gh is not null)
-            {
-                ChildOutput output = ChildProcess.Capture(
-                    path: gh,
-                    arguments: Words(
-                        "gh",
-                        "issue",
-                        "view",
-                        request.NumberText,
-                        "--repo",
-                        Text(request.RepositoryFull),
-                        "--json",
-                        "title,body,state,labels,comments,assignees,milestone"
-                    ),
-                    environment: this._environment,
-                    blockedSignals: 0
-                );
+            ChildOutput output = ChildProcess.Capture(
+                path: request.Command.Span,
+                arguments: Words(
+                    Text(request.Command),
+                    "github-api",
+                    "issue",
+                    "view",
+                    request.NumberText,
+                    "--repo",
+                    Text(request.RepositoryFull),
+                    "--json",
+                    "title,body,state,labels,comments,assignees,milestone"
+                ),
+                environment: this.WithMcp(request),
+                blockedSignals: 0
+            );
 
-                if (output is { Started: true, Status: 0 })
-                {
-                    return CommandSubstitution.Text(output.Output.Span);
-                }
+            if (output is { Started: true, Status: 0 })
+            {
+                return CommandSubstitution.Text(output.Output.Span);
             }
 
             if (attempt < attempts)
@@ -213,7 +209,7 @@ public sealed partial class PullRequestPathSteps
 
         foreach (string[] command in commands)
         {
-            tagged |= this.GitHubCli(command);
+            tagged |= this.GitHubCli(request: request, arguments: command);
         }
 
         return tagged;
@@ -293,20 +289,14 @@ public sealed partial class PullRequestPathSteps
         );
     }
 
-    // gh with its stderr on /dev/null and its stdout copied to this process's: whether it exited 0
-    private bool GitHubCli(IReadOnlyList<string> arguments)
+    // gh (the tool's github-api since #2348) with its stderr on /dev/null and its stdout copied to this process's:
+    // whether it exited 0
+    private bool GitHubCli(PullRequestPathRequest request, IReadOnlyList<string> arguments)
     {
-        byte[]? gh = this.Find("gh");
-
-        if (gh is null)
-        {
-            return false;
-        }
-
         ChildOutput output = ChildProcess.Capture(
-            path: gh,
-            arguments: Words(["gh", .. arguments]),
-            environment: this._environment,
+            path: request.Command.Span,
+            arguments: Words([Text(request.Command), "github-api", .. arguments]),
+            environment: this.WithMcp(request),
             blockedSignals: 0
         );
         _ = PullRequestReadTools.WriteAll(descriptor: Terminal.OUTPUT, bytes: output.Output.ToArray());

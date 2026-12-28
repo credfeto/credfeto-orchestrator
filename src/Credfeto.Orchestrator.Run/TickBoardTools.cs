@@ -10,7 +10,7 @@ using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Run;
 
-// TickWorkflowBoard's tools as the run gives them (slice 128 of 128 of #252): the log lines, gh and the shell's
+// TickWorkflowBoard's tools as the run gives them (slice 128 of 128 of #252): the log lines, the tool's github-api and the shell's
 // temporary stderr file through SessionTools, the tool's own reads as WorkTools runs them (the cfwf MCP URL assigned),
 // the project cache read in process, the files and curl
 [SupportedOSPlatform("linux")]
@@ -20,12 +20,17 @@ public sealed class TickBoardTools : ITickBoardTools
 
     private const int NOT_FOUND = 127;
 
-    private readonly SessionTools _session = new(answer: string.Empty);
+    private readonly SessionTools _session;
     private readonly TickSettings _settings;
 
     public TickBoardTools(TickSettings settings)
     {
         this._settings = settings;
+        this._session = new(
+            answer: string.Empty,
+            command: settings.OrchestratorCmd,
+            mcpEndpoint: settings.OrchestratorCfwfMcpEndpoint
+        );
     }
 
     public void Info(string message)

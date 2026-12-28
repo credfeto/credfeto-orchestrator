@@ -9,15 +9,16 @@ using Xunit;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // The Discord blocked notice of main's direct pull-request path (slice 122 of ~128): notify_discord_blocked_item's
-// marker test, gh's pr view, the tool's field, slice and priority reads, board_substatus_for_item's board reads, the
-// payload, the webhooks, mkdir and the marker, with lib's warning lines held until the payload command runs
+// marker test, the tool's github-api pr view, the tool's field, slice and priority reads, board_substatus_for_item's
+// board reads, the payload, the webhooks, mkdir and the marker, with lib's warning lines held until the payload command
+// runs
 public sealed class PullRequestBlockedNoticeTests : TestBase
 {
     private const string TOOL = "/opt/tool /opt/tool ";
 
     private const string MARKER = "/s d/PullRequest_5.blocked";
 
-    private const string VIEW = "capture /bin/gh gh pr view 5 --repo acme/r1 --json title,labels,comments";
+    private const string VIEW = "capture " + TOOL + "github-api pr view 5 --repo acme/r1 --json title,labels,comments";
 
     private const string TITLE = "here " + TOOL + "discord item-field --field title";
 
@@ -31,9 +32,10 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
 
     private const string REASON_SLICE = "here " + TOOL + "discord slice --max-length 900";
 
-    private const string PAGE = "capture /bin/gh gh api graphql -f query=query($p:ID!,$cursor:String)";
+    private const string PAGE = "capture " + TOOL + "github-api api graphql -f query=query($p:ID!,$cursor:String)";
 
-    private const string CARD = "capture /bin/gh gh api graphql -f query=query($o:String!,$n:String!,$i:Int!)";
+    private const string CARD =
+        "capture " + TOOL + "github-api api graphql -f query=query($o:String!,$n:String!,$i:Int!)";
 
     // started as a command of the process substitution bash reads the listing's page from (SIGINT and SIGQUIT ignored)
     private const string STATUSES = "async " + TOOL + "discovery board-item-statuses";
@@ -88,7 +90,7 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
             actual: tools.Inputs
         );
         Assert.Equal(
-            expected: ["A=1", "_=/bin/gh"],
+            expected: ["A=1", "_=/opt/tool"],
             actual: tools.Environments[0].Select(static e => Encoding.UTF8.GetString(e.Span)).ToArray()
         );
         Assert.Equal(
@@ -269,20 +271,6 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
         );
     }
 
-    // gh not found: its message on the /dev/null, the JSON empty
-    [Fact]
-    public static void WithoutGhTheItemJsonIsEmpty()
-    {
-        FakePullRequestBlockedNoticeTools tools = new();
-        tools.Found.Remove("gh");
-
-        Assert.Equal(expected: @"blocked-notice\0posted\0", actual: Take(tools));
-        Assert.Equal(expected: string.Empty, actual: tools.Inputs[0]);
-        Assert.DoesNotContain(collection: tools.Calls, filter: static call =>
-            call.StartsWith("capture", StringComparison.Ordinal)
-        );
-    }
-
     // The payload command failing: its two warnings, nothing posted and no marker
     [Theory]
     [InlineData(1)]
@@ -423,7 +411,7 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
         );
     }
 
-    // fetch_board_item_statuses: each page from gh and the tool's read, the cursor of the one before; the pull request's
+    // fetch_board_item_statuses: each page from the tool's github-api and its read, the cursor of the one before; the pull request's
     // last entry gives the option id over bash's cached one
     [Fact]
     public static void TheBoardListingIsReadPageByPage()
@@ -723,8 +711,7 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
     [InlineData("page_listing=x")]
     [InlineData("opt_id=x")]
     [InlineData("urls=x")]
-    // and an exported function bash would run in place of gh, curl, mkdir or a builtin
-    [InlineData("BASH_FUNC_gh%%=() {  echo fn-gh\n}")]
+    // and an exported function bash would run in place of curl, mkdir or a builtin
     [InlineData("BASH_FUNC_curl%%=() {  echo fn-curl\n}")]
     [InlineData("BASH_FUNC_mkdir%%=() {  :\n}")]
     [InlineData("BASH_FUNC_printf%%=() {  :\n}")]
@@ -766,6 +753,7 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
     [InlineData("=card")]
     [InlineData("BASH_FUNC_card%%=() {  :\n}")]
     [InlineData("BASH_FUNC_gh=x")]
+    [InlineData("BASH_FUNC_gh%%=() {  echo fn-gh\n}")]
     [InlineData("BASH_FUNC_tool%%=() {  :\n}")]
     [InlineData("BASH_FUNC_%%=x")]
     public static void OtherEntriesAreNotRefused(string entry)
@@ -820,7 +808,7 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
         Assert.Empty(tools.Calls);
     }
 
-    // The tool by name, found in PATH as bash finds it; gh, curl and mkdir by name too
+    // The tool by name, found in PATH as bash finds it; curl and mkdir by name too
     [Fact]
     public static void TheToolNamedWithoutASlashIsSearchedFor()
     {

@@ -13,14 +13,9 @@ internal sealed class FakePullRequestBlockedNoticeTools : IPullRequestBlockedNot
 {
     // The commands Find finds, by name
     public Dictionary<string, string> Found { get; } =
-        new(StringComparer.Ordinal)
-        {
-            ["gh"] = "/bin/gh",
-            ["curl"] = "/bin/curl",
-            ["mkdir"] = "/bin/mkdir",
-        };
+        new(StringComparer.Ordinal) { ["curl"] = "/bin/curl", ["mkdir"] = "/bin/mkdir" };
 
-    // gh's answers in turn (pr view, then the board's reads); failing once they are used up
+    // The github-api answers in turn (pr view, then the board's reads); failing once they are used up
     public Queue<ChildOutput> GitHub { get; } = new([Output(status: 0, text: "{\"title\":\"t\"}\n")]);
 
     // The tool's discord and checks answers, by their words after the command; the slice echoes its input and the

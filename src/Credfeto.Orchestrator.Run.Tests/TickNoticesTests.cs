@@ -78,7 +78,7 @@ public sealed class TickNoticesTests : TestBase
     {
         FakeTickTools tools = new();
         tools.Answer(
-            prefix: "gh issue view 7",
+            prefix: "mcp tool github-api issue view 7",
             status: 0,
             output: """{"title":"Widget fails","labels":[{"name":"High"}],"comments":[{"body":"last word"}]}"""
         );
@@ -283,10 +283,10 @@ public sealed class TickNoticesTests : TestBase
     public async Task WithoutTheCallersCommentsTheReadIsTriedAgainAfterTheDelayAsync()
     {
         FakeTickTools tools = new();
-        tools.AnswerOnce(prefix: "gh pr view 9", status: 1);
-        tools.AnswerOnce(prefix: "gh pr view 9", status: 1);
+        tools.AnswerOnce(prefix: "mcp tool github-api pr view 9", status: 1);
+        tools.AnswerOnce(prefix: "mcp tool github-api pr view 9", status: 1);
         tools.Answer(
-            prefix: "gh pr view 9",
+            prefix: "mcp tool github-api pr view 9",
             status: 0,
             output: """{"comments":[{"body":"Code review round 1"},{"body":"x"}]}"""
         );
@@ -296,11 +296,11 @@ public sealed class TickNoticesTests : TestBase
         Assert.Equal(
             expected:
             [
-                "gh pr view 9 --repo acme/widgets --json comments",
+                "mcp tool github-api pr view 9 --repo acme/widgets --json comments",
                 "sleep 2",
-                "gh pr view 9 --repo acme/widgets --json comments",
+                "mcp tool github-api pr view 9 --repo acme/widgets --json comments",
                 "sleep 2",
-                "gh pr view 9 --repo acme/widgets --json comments",
+                "mcp tool github-api pr view 9 --repo acme/widgets --json comments",
             ],
             actual: tools.Calls
         );
@@ -315,13 +315,15 @@ public sealed class TickNoticesTests : TestBase
     public async Task CommentsThatCannotBeReadCountNoRoundsAsync()
     {
         FakeTickTools tools = new();
-        tools.Answer(prefix: "gh pr view 9", status: 1);
+        tools.Answer(prefix: "mcp tool github-api pr view 9", status: 1);
 
         string post = await this.ReviewRoundPostAsync(tools);
 
         Assert.Equal(
             expected: 3,
-            actual: tools.Calls.Count(static call => call.StartsWith("gh pr view 9", StringComparison.Ordinal))
+            actual: tools.Calls.Count(static call =>
+                call.StartsWith("mcp tool github-api pr view 9", StringComparison.Ordinal)
+            )
         );
         Assert.Equal(
             expected: 2,

@@ -76,10 +76,8 @@ public sealed class TickBlocked : ITickBlocked
 
             if (attempt == 1)
             {
-                _ = await this._tools.CommandAsync(
-                    program: "gh",
-                    arguments:
-                    [
+                _ = await this._tools.ToolAsync(
+                    call: TickGitHub.Call([
                         "label",
                         "create",
                         "Blocked",
@@ -89,7 +87,7 @@ public sealed class TickBlocked : ITickBlocked
                         "d73a4a",
                         "--description",
                         "Needs human attention",
-                    ],
+                    ]),
                     cancellationToken: cancellationToken
                 );
             }
@@ -199,9 +197,8 @@ public sealed class TickBlocked : ITickBlocked
         CancellationToken cancellationToken
     )
     {
-        return this._tools.CommandAsync(
-            program: "gh",
-            arguments: [Noun(item.ItemType), verb, item.ItemId, "--repo", item.ItemRepo, .. more],
+        return this._tools.ToolAsync(
+            call: TickGitHub.Call([Noun(item.ItemType), verb, item.ItemId, "--repo", item.ItemRepo, .. more]),
             cancellationToken: cancellationToken
         );
     }

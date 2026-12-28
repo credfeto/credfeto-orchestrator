@@ -220,9 +220,16 @@ public sealed partial class TickNotices
 
         for (long attempt = 1; attempt <= attempts; ++attempt)
         {
-            TickToolOutput read = await this._tools.CommandAsync(
-                program: "gh",
-                arguments: ["pr", "view", request.ItemId, "--repo", request.Repository.RepoFull, "--json", "comments"],
+            TickToolOutput read = await this._tools.ToolAsync(
+                call: TickGitHub.Call([
+                    "pr",
+                    "view",
+                    request.ItemId,
+                    "--repo",
+                    request.Repository.RepoFull,
+                    "--json",
+                    "comments",
+                ]),
                 cancellationToken: cancellationToken
             );
 

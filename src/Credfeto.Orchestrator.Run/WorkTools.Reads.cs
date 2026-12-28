@@ -240,20 +240,23 @@ public sealed partial class WorkTools
         }
     }
 
-    // gh pr view --json <fields>, its errors thrown away; null when it failed
+    // The tool's github-api pr view --json <fields>, its errors thrown away; null when it failed
     private static string? PullRequestFields(WorkContext context, string number, string fields)
     {
-        byte[]? gh = FindOnPath("gh");
-
-        if (gh is null)
-        {
-            return null;
-        }
-
         ChildOutput output = ChildProcess.Capture(
-            path: gh,
-            arguments: Words("gh", "pr", "view", number, "--repo", context.Repository, "--json", fields),
-            environment: ProcessEnvironment.ReadOwn(),
+            path: Bytes(context.Command),
+            arguments: Words(
+                context.Command,
+                "github-api",
+                "pr",
+                "view",
+                number,
+                "--repo",
+                context.Repository,
+                "--json",
+                fields
+            ),
+            environment: McpEnvironment(context),
             blockedSignals: 0
         );
 
@@ -288,31 +291,32 @@ public sealed partial class WorkTools
         ChildOutput output = ChildProcess.Read(
             path: Bytes(context.Command),
             arguments: Words([context.Command, .. arguments]),
-            environment: ChildEnvironment.WithTemporaryAssignment(
-                environment: ProcessEnvironment.ReadOwn(),
-                name: MCP_URL_VARIABLE,
-                value: Bytes(context.McpEndpoint)
-            ),
+            environment: McpEnvironment(context),
             blockedSignals: 0
         );
 
         return (Status(output), Text(output.Output.Span));
     }
 
-    // A gh command; gh not found is no answer, as bash's not-found message went to the same /dev/null
-    private static int GitHubCli(IReadOnlyList<string> arguments, bool discardOutput)
+    // The tool's github-api command; a tool that did not start is no answer, as gh not found was
+    private static int GitHubCli(WorkContext context, IReadOnlyList<string> arguments, bool discardOutput)
     {
-        byte[]? gh = FindOnPath("gh");
+        return ChildProcess.Run(
+            path: Bytes(context.Command),
+            arguments: Words([context.Command, "github-api", .. arguments]),
+            environment: McpEnvironment(context),
+            discardOutput: discardOutput,
+            blockedSignals: 0
+        );
+    }
 
-        return gh is null
-            ? NOT_FOUND
-            : ChildProcess.Run(
-                path: gh,
-                arguments: Words(["gh", .. arguments]),
-                environment: ProcessEnvironment.ReadOwn(),
-                discardOutput: discardOutput,
-                blockedSignals: 0
-            );
+    private static IReadOnlyList<ReadOnlyMemory<byte>> McpEnvironment(WorkContext context)
+    {
+        return ChildEnvironment.WithTemporaryAssignment(
+            environment: ProcessEnvironment.ReadOwn(),
+            name: MCP_URL_VARIABLE,
+            value: Bytes(context.McpEndpoint)
+        );
     }
 
     private static byte[]? FindOnPath(string name)

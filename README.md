@@ -32,7 +32,7 @@ long as it keeps pivoting, because each pivot counts as activity; see
 - `curl`
 - `jq`
 - `claude` (Claude Code CLI)
-- `gh` (GitHub CLI, authenticated)
+- `gh` (GitHub CLI, authenticated), for `setup-owner` and `create-project`; the tick makes no `gh` calls (#2348)
 
 ### Per-owner OAuth token
 
@@ -108,6 +108,7 @@ GH_TOKEN=ghp_<your-proxy-token>
 ```
 
 If either key is absent, `gh` on the host falls back to its own `~/.config/gh/hosts.yml`.
+The tool's own GitHub calls (#2348) take the same host and token in the same order, `hosts.yml` last.
 Inside the agent container there is no `hosts.yml`: the image bakes the proxy `GH_HOST` with a
 placeholder token, so without both keys `gh` in the container is unauthenticated. For direct,
 unproxied access set `GH_HOST=github.com` with a real token; the container's `gh` then gets it as

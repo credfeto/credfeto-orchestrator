@@ -67,10 +67,8 @@ public sealed partial class TickNotices
         CancellationToken cancellationToken
     )
     {
-        TickToolOutput created = await this._tools.CommandAsync(
-            program: "gh",
-            arguments:
-            [
+        TickToolOutput created = await this._tools.ToolAsync(
+            call: TickGitHub.Call([
                 "issue",
                 "create",
                 "--repo",
@@ -83,7 +81,7 @@ public sealed partial class TickNotices
                 "Medium",
                 "--body",
                 body,
-            ],
+            ]),
             cancellationToken: cancellationToken
         );
 
@@ -104,10 +102,8 @@ public sealed partial class TickNotices
         CancellationToken cancellationToken
     )
     {
-        TickToolOutput listed = await this._tools.CommandAsync(
-            program: "gh",
-            arguments:
-            [
+        TickToolOutput listed = await this._tools.ToolAsync(
+            call: TickGitHub.Call([
                 "issue",
                 "list",
                 "--state",
@@ -118,7 +114,7 @@ public sealed partial class TickNotices
                 "100",
                 "--json",
                 "number,title",
-            ],
+            ]),
             cancellationToken: cancellationToken
         );
 
@@ -145,9 +141,8 @@ public sealed partial class TickNotices
         CancellationToken cancellationToken
     )
     {
-        TickToolOutput viewed = await this._tools.CommandAsync(
-            program: "gh",
-            arguments: ["issue", "view", issue, "--repo", repo, "--json", "body,comments"],
+        TickToolOutput viewed = await this._tools.ToolAsync(
+            call: TickGitHub.Call(["issue", "view", issue, "--repo", repo, "--json", "body,comments"]),
             cancellationToken: cancellationToken
         );
         TickToolOutput texts =
@@ -183,9 +178,8 @@ public sealed partial class TickNotices
             return;
         }
 
-        TickToolOutput commented = await this._tools.CommandAsync(
-            program: "gh",
-            arguments: ["issue", "comment", issue, "--repo", repo, "--body", body],
+        TickToolOutput commented = await this._tools.ToolAsync(
+            call: TickGitHub.Call(["issue", "comment", issue, "--repo", repo, "--body", body]),
             cancellationToken: cancellationToken
         );
 

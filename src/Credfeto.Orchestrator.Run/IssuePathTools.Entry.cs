@@ -25,15 +25,19 @@ public sealed partial class IssuePathTools
     {
         for (int attempt = 1; attempt <= request.FetchAttempts; ++attempt)
         {
-            string? json = GitHubQuietly([
-                "issue",
-                "view",
-                request.Number,
-                "--repo",
-                request.Repository,
-                "--json",
-                "title,body,state,labels,comments,assignees,milestone",
-            ]);
+            string? json = GitHubQuietly(
+                request: request,
+                arguments:
+                [
+                    "issue",
+                    "view",
+                    request.Number,
+                    "--repo",
+                    request.Repository,
+                    "--json",
+                    "title,body,state,labels,comments,assignees,milestone",
+                ]
+            );
 
             if (json is not null)
             {
@@ -242,29 +246,31 @@ public sealed partial class IssuePathTools
         foreach (string label in ClosedIssueLabels)
         {
             tagged |=
-                GitHubQuietly(["pr", "edit", number, "--repo", request.Repository, "--add-label", label]) is not null;
+                GitHubQuietly(
+                    request: request,
+                    arguments: ["pr", "edit", number, "--repo", request.Repository, "--add-label", label]
+                )
+                    is not null;
         }
 
         string body = "Issue #" + request.Number + CLOSED_ISSUE_COMMENT;
-        tagged |= GitHubQuietly(["pr", "comment", number, "--repo", request.Repository, "--body", body]) is not null;
+        tagged |=
+            GitHubQuietly(
+                request: request,
+                arguments: ["pr", "comment", number, "--repo", request.Repository, "--body", body]
+            )
+                is not null;
 
         return tagged;
     }
 
-    // $(gh <arguments> 2>/dev/null): what gh printed when it exited 0, else null (gh not found included)
-    private static string? GitHubQuietly(IReadOnlyList<string> arguments)
+    // $(gh <arguments> 2>/dev/null), the tool's github-api since #2348: what it printed when it exited 0, else null
+    private static string? GitHubQuietly(IssuePathRequest request, IReadOnlyList<string> arguments)
     {
-        byte[]? gh = FindOnPath("gh");
-
-        if (gh is null)
-        {
-            return null;
-        }
-
         ChildOutput output = ChildProcess.Capture(
-            path: gh,
-            arguments: Words(["gh", .. arguments]),
-            environment: ProcessEnvironment.ReadOwn(),
+            path: Bytes(request.Command),
+            arguments: Words([request.Command, "github-api", .. arguments]),
+            environment: WithMcp(request),
             blockedSignals: 0
         );
 
