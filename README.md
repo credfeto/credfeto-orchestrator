@@ -185,7 +185,7 @@ An incident on GitHub's **Packages** component (the container registry) only bre
 repositories that build containers, so it does not stop the tick. Instead, while Packages meets the
 same rule (major or critical impact, or the component in partial or major outage), `oneshot` skips
 **pull requests** in container repositories of the owners listed in `GITHUB_REGISTRY_OWNERS`
-(`lib/globals`; `credfeto` by default), logging one line for each:
+(the tool's settings; `credfeto` by default), logging one line for each:
 
 ```text
 GitHub Packages incident open (<incident name>) - skipping PR #<number> in <owner>/<repo> (container repository)

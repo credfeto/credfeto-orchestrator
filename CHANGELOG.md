@@ -108,6 +108,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - PR rebases route ordinary conflicts to Code Fixer and re-run the review loop instead of stopping
 - Required and running check reads ask pr_checks; the server dropped the old tools (#2178)
 ### Changed
+- .NET rewrite (#252): oneshot is a launcher that self-installs the tool and runs its run tick
 - .NET rewrite (#252): the test bed runs the tick through the tool (ORCHESTRATOR_DOTNET_RUN=1)
 - .NET rewrite (#252): the tool works out the resume time of a Claude 429 rate limit
 - .NET rewrite (#252): the tool decides oneshot's runaway backstop and a PR's first touch
@@ -156,6 +157,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Remove em and en dashes from the repository so the no-em-dashes lint passes
 ### Deprecated
 ### Removed
+- .NET rewrite (#252): the bash tick, pinned exec and the .NET test-bed switch are deleted
 - .NET rewrite (#252): the bash-vs-tool parity bats tests; the C# tests keep their fixtures
 - .NET rewrite (#252): main-loop list reads lose their jq and curl fallback; failed reads skip
 - .NET rewrite (#252): board and GitHub response reads lose their jq fallback; failed reads skip

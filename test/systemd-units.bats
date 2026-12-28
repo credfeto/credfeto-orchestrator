@@ -431,7 +431,7 @@ local_ownership_heal_cmd_for() {
 
     local svc="${TEST_TMP}/units/credfeto-orchestrator-testuser-myorg.service"
     [ -f "${svc}" ]
-    # lib/podman names the container orchestrator-${OWNER} (the GitHub owner), NOT the host unix
+    # The tool names the container orchestrator-${OWNER} (the GitHub owner), NOT the host unix
     # user. They coincide only when setup-owner's naming convention is followed; using
     # the unit user here would remove the wrong name and silently fail to prevent the orphan.
     grep -q "ExecStop=-/usr/bin/podman rm -f orchestrator-myorg" "${svc}"
