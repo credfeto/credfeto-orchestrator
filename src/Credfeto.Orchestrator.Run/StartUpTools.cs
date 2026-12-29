@@ -99,6 +99,10 @@ public sealed class StartUpTools : IStartUpTools
         this._time = time;
     }
 
+    // How many bytes a new here-string pipe holds, given its write end: null for the kernel's F_GETPIPE_SZ
+    // (HereString); a test sets it to decide pipe or file whatever the host's pipe limits
+    public Func<int, int>? PipeCapacity { get; init; }
+
     public async ValueTask<ToolAnswer> ConfigAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         await using MemoryStream output = new();
@@ -469,7 +473,11 @@ public sealed class StartUpTools : IStartUpTools
             commandPath: Array.Empty<byte>()
         );
 
-        return HereString.Open(content: content, temporaryDirectory: HereString.TemporaryDirectory(environment));
+        return HereString.Open(
+            content: content,
+            temporaryDirectory: HereString.TemporaryDirectory(environment),
+            pipeCapacity: this.PipeCapacity ?? HereString.PipeCapacity
+        );
     }
 
     public byte[]? ReadHereStringLine(int descriptor)
