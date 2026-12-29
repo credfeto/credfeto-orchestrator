@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -26,7 +27,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
     // A waiting notice posts its payload to each webhook and records what it posted, keyed by the item
     [Fact]
-    public static void AWaitingNoticeIsPostedAndRecorded()
+    public async Task AWaitingNoticeIsPostedAndRecordedAsync()
     {
         FakePullRequestRestTools tools = Pending()
             .Answer(start: PAYLOAD + "work-item", RestCases.Output(status: 0, text: "{\"p\":1}\n"))
@@ -35,7 +36,12 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
         Assert.Equal(
             expected: RestCases.Answer(PullRequestRest.CiPending),
-            actual: RestCases.Take(tools: tools, request: request, read: RestCases.Read())
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: request,
+                read: RestCases.Read(),
+                cancellationToken: this.CancellationToken()
+            )
         );
         RestCases.AssertOrdered(
             calls: tools.Calls,
@@ -50,7 +56,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
     // The same notice again: nothing posted
     [Fact]
-    public static void AWaitingNoticeAlreadyPostedIsNotPostedAgain()
+    public async Task AWaitingNoticeAlreadyPostedIsNotPostedAgainAsync()
     {
         FakePullRequestRestTools tools = Pending()
             .Answer(start: PAYLOAD + "work-item", RestCases.Output(status: 0, text: "{\"p\":1}\n"))
@@ -58,7 +64,12 @@ public sealed class PullRequestRestNoticesTests : TestBase
         tools.Files["/st/.work_item_waiting_acme_r1_5.state"] = "h1\n"u8.ToArray();
         PullRequestRestRequest request = RestCases.Request() with { WorkItemWebhooks = "hook-a"u8.ToArray() };
 
-        _ = RestCases.Take(tools: tools, request: request, read: RestCases.Read());
+        _ = await RestCases.TakeAsync(
+            tools: tools,
+            request: request,
+            read: RestCases.Read(),
+            cancellationToken: this.CancellationToken()
+        );
         Assert.DoesNotContain(tools.Calls, static call =>
             call.StartsWith(value: CURL, comparisonType: StringComparison.Ordinal)
         );
@@ -66,11 +77,11 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
     // No webhook: no notice is built at all past its field reads
     [Fact]
-    public static void NoWebhookPostsNothing()
+    public async Task NoWebhookPostsNothingAsync()
     {
         FakePullRequestRestTools tools = Pending();
 
-        _ = RestCases.Take(tools);
+        _ = await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken());
         Assert.DoesNotContain(tools.Calls, static call =>
             call.StartsWith(value: PAYLOAD, comparisonType: StringComparison.Ordinal)
         );
@@ -81,7 +92,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
     // A settled pull request waiting on a review approval: the hourly needs-approval nudge, then the waiting notice
     [Fact]
-    public static void ASettledPullRequestNeedingApprovalNudgesTheApprovers()
+    public async Task ASettledPullRequestNeedingApprovalNudgesTheApproversAsync()
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(start: SETTLED, RestCases.Output(status: 0, text: string.Empty))
@@ -99,7 +110,12 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
         Assert.Equal(
             expected: RestCases.Answer(PullRequestRest.Settled),
-            actual: RestCases.Take(tools: tools, request: request, read: read)
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: request,
+                read: read,
+                cancellationToken: this.CancellationToken()
+            )
         );
         RestCases.AssertOrdered(
             calls: tools.Calls,
@@ -113,7 +129,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
     // Within the hour of the last nudge: not posted again
     [Fact]
-    public static void ANudgeWithinTheHourIsNotPostedAgain()
+    public async Task ANudgeWithinTheHourIsNotPostedAgainAsync()
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(start: SETTLED, RestCases.Output(status: 0, text: string.Empty));
@@ -121,7 +137,12 @@ public sealed class PullRequestRestNoticesTests : TestBase
         PullRequestRestRequest request = RestCases.Request() with { ApprovalWebhooks = "hook-c"u8.ToArray() };
         PullRequestOpenRead read = RestCases.Read((RestCases.REVIEW_REQUIRED_FIELD, "true"));
 
-        _ = RestCases.Take(tools: tools, request: request, read: read);
+        _ = await RestCases.TakeAsync(
+            tools: tools,
+            request: request,
+            read: read,
+            cancellationToken: this.CancellationToken()
+        );
         Assert.DoesNotContain(tools.Calls, static call =>
             call.StartsWith(value: PAYLOAD + "pr-needs-approval", comparisonType: StringComparison.Ordinal)
         );
@@ -129,7 +150,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
     // A block posts the blocked notice with the reason to the blocked pull-request webhooks and writes the marker
     [Fact]
-    public static void ABlockPostsTheBlockedNoticeWithItsReason()
+    public async Task ABlockPostsTheBlockedNoticeWithItsReasonAsync()
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(start: GATE, RestCases.Output(status: 0, text: "timed-out\n"))
@@ -142,7 +163,12 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
         Assert.Equal(
             expected: RestCases.Answer(PullRequestRest.CiPending),
-            actual: RestCases.Take(tools: tools, request: request, read: RestCases.Read())
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: request,
+                read: RestCases.Read(),
+                cancellationToken: this.CancellationToken()
+            )
         );
         RestCases.AssertOrdered(
             calls: tools.Calls,
@@ -158,13 +184,18 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
     // The label not confirmed after the retry: the warning, no comment, no notice, the pending state kept
     [Fact]
-    public static void ALabelThatCannotBeConfirmedIsWarnedAbout()
+    public async Task ALabelThatCannotBeConfirmedIsWarnedAboutAsync()
     {
         FakePullRequestRestTools tools = Worked().Answer(start: GATE, RestCases.Output(status: 0, text: "timed-out\n"));
         tools.PipelineStatus = 1;
         PullRequestRestRequest request = RestCases.Request() with { BlockedWebhooks = "hook-b"u8.ToArray() };
 
-        _ = RestCases.Take(tools: tools, request: request, read: RestCases.Read());
+        _ = await RestCases.TakeAsync(
+            tools: tools,
+            request: request,
+            read: RestCases.Read(),
+            cancellationToken: this.CancellationToken()
+        );
         Assert.Contains(
             expected: "warn Failed to verify Blocked label on PullRequest #5 in acme/r1 after retry",
             collection: tools.Calls,
@@ -185,7 +216,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
     // A settled, finished pull request with no auto-merge request on a repository that allows it: armed, no agent
     [Fact]
-    public static void AMissingAutoMergeIsArmed()
+    public async Task AMissingAutoMergeIsArmedAsync()
     {
         FakePullRequestRestTools tools = Armable()
             .Answer(
@@ -195,7 +226,12 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
         Assert.Equal(
             expected: RestCases.Answer(PullRequestRest.AutoMergeArmed),
-            actual: RestCases.Take(tools: tools, request: Finished(), read: Unarmed())
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: Finished(),
+                read: Unarmed(),
+                cancellationToken: this.CancellationToken()
+            )
         );
         RestCases.AssertOrdered(
             calls: tools.Calls,
@@ -212,7 +248,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
     // The re-read after the merge (a write) answering with a NUL: bash's $(...) dropped it (its warning a known
     // difference after the first write), so the discovery read gets the answer without it
     [Fact]
-    public static void AReReadWithANulAfterTheMergeIsReadAsBashsSubstitutionKeptIt()
+    public async Task AReReadWithANulAfterTheMergeIsReadAsBashsSubstitutionKeptItAsync()
     {
         FakePullRequestRestTools tools = Armable()
             .Answer(
@@ -226,7 +262,12 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
         Assert.Equal(
             expected: RestCases.Answer(PullRequestRest.AutoMergeArmed),
-            actual: RestCases.Take(tools: tools, request: Finished(), read: Unarmed())
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: Finished(),
+                read: Unarmed(),
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Contains(
             expected: "{\"autoMergeRequest\":{}}\n",
@@ -239,7 +280,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
     // The re-read does not confirm it: main's warning, the pipeline taken as not finished, and the terminal check then
     // decides (the predicate here says terminal: settled)
     [Fact]
-    public static void AnAutoMergeThatIsNotConfirmedLeavesThePipelineUnfinished()
+    public async Task AnAutoMergeThatIsNotConfirmedLeavesThePipelineUnfinishedAsync()
     {
         FakePullRequestRestTools tools = Armable()
             .Answer(
@@ -249,7 +290,12 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
         Assert.Equal(
             expected: RestCases.Answer(PullRequestRest.Settled),
-            actual: RestCases.Take(tools: tools, request: Finished(), read: Unarmed())
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: Finished(),
+                read: Unarmed(),
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Contains(
             expected: "warn PR #5 in acme/r1: could not arm the missing auto-merge - not settled",
@@ -267,7 +313,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
     [InlineData("true\n", "false", HEAD)]
     [InlineData("true\n", "unknown", HEAD)]
     [InlineData("true\n", "true", "XYZ")]
-    public static void AMissingAutoMergeIsNotArmedWhereBashWouldNotArmIt(string allowed, string gated, string head)
+    public async Task AMissingAutoMergeIsNotArmedWhereBashWouldNotArmItAsync(string allowed, string gated, string head)
     {
         FakePullRequestRestTools tools = Armable().Answer(start: ALLOWS, RestCases.Output(status: 0, text: allowed));
         PullRequestOpenRead read = RestCases.Read(
@@ -276,7 +322,12 @@ public sealed class PullRequestRestNoticesTests : TestBase
             (RestCases.HEAD_SHA_FIELD, head)
         );
 
-        _ = RestCases.Take(tools: tools, request: Finished(), read: read);
+        _ = await RestCases.TakeAsync(
+            tools: tools,
+            request: Finished(),
+            read: read,
+            cancellationToken: this.CancellationToken()
+        );
         Assert.DoesNotContain(tools.Calls, static call =>
             call.StartsWith(
                 value: "ino /opt/tool /opt/tool github-api pr merge",
@@ -287,19 +338,24 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
     // The repository's setting cached: not read again
     [Fact]
-    public static void ACachedAutoMergeSettingIsNotReadAgain()
+    public async Task ACachedAutoMergeSettingIsNotReadAgainAsync()
     {
         FakePullRequestRestTools tools = Armable();
         PullRequestRestRequest request = Finished() with { AutoMergeAllowed = "false"u8.ToArray() };
 
-        _ = RestCases.Take(tools: tools, request: request, read: Unarmed());
+        _ = await RestCases.TakeAsync(
+            tools: tools,
+            request: request,
+            read: Unarmed(),
+            cancellationToken: this.CancellationToken()
+        );
         Assert.DoesNotContain(expected: ALLOWS, collection: tools.Calls, comparer: StringComparer.Ordinal);
         Assert.Equal(expected: "false", actual: RestCases.Records(tools)[RestCases.AUTO_MERGE_RECORD]);
     }
 
     // The required checks could not be looked up: the warning, and the failure recorded for the Work block
     [Fact]
-    public static void RequiredChecksThatCannotBeLookedUpAreWarnedAbout()
+    public async Task RequiredChecksThatCannotBeLookedUpAreWarnedAboutAsync()
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(
@@ -311,7 +367,10 @@ public sealed class PullRequestRestNoticesTests : TestBase
                 RestCases.Output(status: 3, text: string.Empty)
             );
 
-        Assert.Equal(expected: RestCases.Answer(PullRequestRest.Work), actual: RestCases.Take(tools));
+        Assert.Equal(
+            expected: RestCases.Answer(PullRequestRest.Work),
+            actual: await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken())
+        );
         Assert.Contains(
             expected: "warn Failed to look up the required checks for PR #5: a failed required check cannot be detected this tick",
             collection: tools.Calls,

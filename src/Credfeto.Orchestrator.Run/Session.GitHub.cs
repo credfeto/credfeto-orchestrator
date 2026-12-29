@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -15,11 +17,11 @@ public sealed partial class Session
         + "commits,files,isCrossRepository,closingIssuesReferences";
 
     // fetch_pr_json: the pull request's JSON, or null once every try failed
-    private string? FetchPullRequestJson(SessionState state)
+    private ValueTask<string?> FetchPullRequestJsonAsync(SessionState state, CancellationToken cancellationToken)
     {
         SessionRequest request = state.Request;
 
-        return this.Retried(state: state, read: () =>
+        return this.RetriedAsync(state: state, cancellationToken: cancellationToken, read: () =>
             this._tools.GitHub(
                 arguments: ["pr", "view", request.ItemId, "--repo", request.RepoFull, "--json", PULL_REQUEST_FIELDS],
                 input: null
@@ -28,11 +30,15 @@ public sealed partial class Session
     }
 
     // fetch_issue_json
-    private string? FetchIssueJson(SessionState state, string number)
+    private ValueTask<string?> FetchIssueJsonAsync(
+        SessionState state,
+        string number,
+        CancellationToken cancellationToken
+    )
     {
         SessionRequest request = state.Request;
 
-        return this.Retried(state: state, read: () =>
+        return this.RetriedAsync(state: state, cancellationToken: cancellationToken, read: () =>
             this._tools.GitHub(
                 arguments:
                 [
@@ -50,11 +56,15 @@ public sealed partial class Session
     }
 
     // fetch_pr_review_comments and fetch_pr_issue_comments (the tool's github pr-review-comments and pr-issue-comments)
-    private string? FetchCommentList(SessionState state, string read)
+    private ValueTask<string?> FetchCommentListAsync(
+        SessionState state,
+        string read,
+        CancellationToken cancellationToken
+    )
     {
         SessionRequest request = state.Request;
 
-        return this.Retried(state: state, read: () =>
+        return this.RetriedAsync(state: state, cancellationToken: cancellationToken, read: () =>
             this._tools.Tool(
                 request: request,
                 arguments: ["github", read, "--repo", request.RepoFull, "--pr", request.ItemId],
@@ -65,7 +75,11 @@ public sealed partial class Session
     }
 
     // GH_ITEM_FETCH_RETRY_ATTEMPTS tries, the delay slept between them: what $(...) kept of the first that succeeded
-    private string? Retried(SessionState state, Func<SessionOutput> read)
+    private async ValueTask<string?> RetriedAsync(
+        SessionState state,
+        Func<SessionOutput> read,
+        CancellationToken cancellationToken
+    )
     {
         SessionRequest request = state.Request;
         int attempts = request.Number("GH_ITEM_FETCH_RETRY_ATTEMPTS");
@@ -82,7 +96,7 @@ public sealed partial class Session
 
             if (attempt < attempts && delay > 0)
             {
-                this._tools.Pause(delay);
+                await this._tools.PauseAsync(delay, cancellationToken: cancellationToken);
             }
         }
 
@@ -212,9 +226,13 @@ public sealed partial class Session
     }
 
     // fetch_pr_latest_trusted_comment_timestamp: over the JSON given, or one fetched now, with the comments fetched now
-    private string? FetchLatestTrustedComment(SessionState state, string? prJson)
+    private async ValueTask<string?> FetchLatestTrustedCommentAsync(
+        SessionState state,
+        string? prJson,
+        CancellationToken cancellationToken
+    )
     {
-        string? json = prJson ?? this.FetchPullRequestJson(state);
+        string? json = prJson ?? await this.FetchPullRequestJsonAsync(state, cancellationToken: cancellationToken);
         string trusted = state.Request.Text("FINGERPRINT_TRUSTED");
 
         if (json is null || trusted.Length == 0)
@@ -222,10 +240,18 @@ public sealed partial class Session
             return null;
         }
 
-        string? reviewComments = this.FetchCommentList(state: state, read: "pr-review-comments");
+        string? reviewComments = await this.FetchCommentListAsync(
+            state: state,
+            read: "pr-review-comments",
+            cancellationToken: cancellationToken
+        );
         string? issueComments = reviewComments is null
             ? null
-            : this.FetchCommentList(state: state, read: "pr-issue-comments");
+            : await this.FetchCommentListAsync(
+                state: state,
+                read: "pr-issue-comments",
+                cancellationToken: cancellationToken
+            );
 
         return reviewComments is null || issueComments is null
             ? null

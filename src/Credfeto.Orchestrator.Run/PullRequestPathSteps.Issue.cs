@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Orchestrator.Config;
 using Credfeto.Orchestrator.Fingerprints;
 
@@ -15,9 +17,10 @@ public sealed partial class PullRequestPathSteps
 {
     private const string MCP_URL_VARIABLE = "ORCHESTRATOR_CFWF_MCP_URL";
 
-    private readonly IssuePathTools _issueTools = new();
-
-    public byte[]? ResolveLogin(PullRequestPathRequest request)
+    public async ValueTask<byte[]?> ResolveLoginAsync(
+        PullRequestPathRequest request,
+        CancellationToken cancellationToken
+    )
     {
         _ = PullRequestRead.Plain(text: request.UserAttempts.Span, value: out int attempts);
         _ = PullRequestRead.Plain(text: request.UserDelay.Span, value: out int delay);
@@ -34,7 +37,7 @@ public sealed partial class PullRequestPathSteps
 
             if (attempt < attempts)
             {
-                Pause(delay);
+                await this.PauseAsync(seconds: delay, cancellationToken: cancellationToken);
             }
         }
 
@@ -67,7 +70,7 @@ public sealed partial class PullRequestPathSteps
             : null;
     }
 
-    public byte[]? FetchIssue(PullRequestPathRequest request)
+    public async ValueTask<byte[]?> FetchIssueAsync(PullRequestPathRequest request, CancellationToken cancellationToken)
     {
         _ = PullRequestRead.Plain(text: request.FetchAttempts.Span, value: out int attempts);
         _ = PullRequestRead.Plain(text: request.FetchDelay.Span, value: out int delay);
@@ -97,7 +100,7 @@ public sealed partial class PullRequestPathSteps
 
             if (attempt < attempts)
             {
-                Pause(delay);
+                await this.PauseAsync(seconds: delay, cancellationToken: cancellationToken);
             }
         }
 
@@ -305,9 +308,9 @@ public sealed partial class PullRequestPathSteps
     }
 
     // sleep <seconds> between two tries, as bash slept
-    private static void Pause(int seconds)
+    private ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
-        LocalSteps.Pause(seconds);
+        return LocalSteps.PauseAsync(seconds: seconds, timeProvider: this._time, cancellationToken: cancellationToken);
     }
 
     private IReadOnlyList<ReadOnlyMemory<byte>> WithMcp(PullRequestPathRequest request)

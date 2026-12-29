@@ -2,12 +2,15 @@ using System;
 using System.IO;
 using System.Runtime.Versioning;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// The coreutils steps done in this process (slice 129 of 141 of #252): mktemp, rm -f, mkdir -p, touch, cat and date
+// The coreutils steps done in this process (slice 129 of 141 of #252): mktemp, rm -f, mkdir -p, touch, cat and sleep
 [SupportedOSPlatform("linux")]
 public sealed class LocalStepsTests : TestBase, IDisposable
 {
@@ -131,41 +134,79 @@ public sealed class LocalStepsTests : TestBase, IDisposable
 
     // $(cat file 2>/dev/null): NULs and the trailing newlines dropped; nothing for a file that is not there
     [Fact]
-    public void ReadTextIsWhatACommandSubstitutionKeeps()
+    public async Task ReadTextIsWhatACommandSubstitutionKeepsAsync()
     {
         string file = Path.Combine(this._directory, "text");
-        File.WriteAllBytes(path: file, bytes: "a\0b\n\nc\n\n"u8.ToArray());
+        await File.WriteAllBytesAsync(
+            path: file,
+            bytes: "a\0b\n\nc\n\n"u8.ToArray(),
+            cancellationToken: this.CancellationToken()
+        );
 
-        byte[] text = LocalSteps.ReadText(Encoding.UTF8.GetBytes(file));
+        byte[] text = await LocalSteps.ReadTextAsync(
+            path: Encoding.UTF8.GetBytes(file),
+            cancellationToken: this.CancellationToken()
+        );
+        byte[] none = await LocalSteps.ReadTextAsync(
+            path: Encoding.UTF8.GetBytes(Path.Combine(this._directory, "none")),
+            cancellationToken: this.CancellationToken()
+        );
+        byte[] directory = await LocalSteps.ReadTextAsync(
+            path: Encoding.UTF8.GetBytes(this._directory),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: "ab\n\nc", actual: Encoding.UTF8.GetString(text));
-        Assert.Empty(LocalSteps.ReadText(Encoding.UTF8.GetBytes(Path.Combine(this._directory, "none"))));
+        Assert.Empty(none);
+        Assert.Empty(directory);
     }
 
-    // date +%s: the clock's seconds since the epoch
+    // sleep: nothing for none or for what is not a plain number, else the seconds asked for on the clock given
     [Fact]
-    public static void NowIsTheClocksSeconds()
+    public async Task PauseWaitsTheSecondsAskedForOnTheClockAsync()
     {
-        long before = TimeProvider.System.GetUtcNow().ToUnixTimeSeconds();
-        long now = LocalSteps.Now();
+        FakeTimeProvider time = new();
 
-        Assert.InRange(actual: now, low: before, high: TimeProvider.System.GetUtcNow().ToUnixTimeSeconds());
+        // The clock has not moved, so these end only because they do not wait
+        await LocalSteps.PauseAsync(seconds: 0, timeProvider: time, cancellationToken: this.CancellationToken());
+        await LocalSteps.PauseAsync(
+            seconds: "x"u8.ToArray(),
+            timeProvider: time,
+            cancellationToken: this.CancellationToken()
+        );
+        Task two = LocalSteps
+            .PauseAsync(seconds: "2"u8.ToArray(), timeProvider: time, cancellationToken: this.CancellationToken())
+            .AsTask();
+
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.False(condition: two.IsCompleted, userMessage: "still waiting after a second");
+        time.Advance(TimeSpan.FromSeconds(1));
+        await two;
     }
 
-    // sleep: no time for none, else at least the seconds asked for
+    // A cancelled tick ends the wait rather than sleeping it out
     [Fact]
-    public static void PauseSleepsTheSecondsAskedFor()
+    public async Task CancellingEndsThePauseAsync()
     {
-        DateTimeOffset started = TimeProvider.System.GetUtcNow();
-        LocalSteps.Pause(0);
-        LocalSteps.Pause("x"u8);
-        TimeSpan none = TimeProvider.System.GetUtcNow() - started;
+        FakeTimeProvider time = new();
+        using CancellationTokenSource cancellation = new();
 
-        LocalSteps.Pause("1"u8);
-        TimeSpan one = TimeProvider.System.GetUtcNow() - started;
+        Task pause = LocalSteps
+            .PauseAsync(seconds: 60, timeProvider: time, cancellationToken: cancellation.Token)
+            .AsTask();
+        await cancellation.CancelAsync();
+        bool cancelled = false;
 
-        Assert.True(condition: none < TimeSpan.FromSeconds(1), userMessage: "no sleep");
-        Assert.True(condition: one >= TimeSpan.FromSeconds(1), userMessage: "slept");
+        try
+        {
+            await pause;
+        }
+        catch (OperationCanceledException)
+        {
+            cancelled = true;
+        }
+
+        Assert.True(condition: cancelled, userMessage: "the wait ended when cancelled");
     }
 
     private ReadOnlyMemory<byte> TemporaryDirectory()

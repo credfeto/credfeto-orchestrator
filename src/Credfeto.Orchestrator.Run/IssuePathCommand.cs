@@ -35,13 +35,16 @@ public static class IssuePathCommand
             input: input,
             error: error,
             command: (Name, IssueEntryRequest.FieldCount),
-            decide: Decide,
+            decide: DecideAsync,
             cancellationToken: cancellationToken
         );
     }
 
     [SupportedOSPlatform("linux")]
-    private static byte[]? Decide(IReadOnlyList<byte[]> fields)
+    private static async ValueTask<byte[]?> DecideAsync(
+        IReadOnlyList<byte[]> fields,
+        CancellationToken cancellationToken
+    )
     {
         IssueEntryRequest? request = IssueEntryRequest.Read(fields);
 
@@ -50,9 +53,9 @@ public static class IssuePathCommand
             return null;
         }
 
-        IssuePath path = new(tools: new IssuePathTools(), fingerprints: new FingerprintCalculator());
+        IssuePath path = new(tools: new IssuePathTools(TimeProvider.System), fingerprints: new FingerprintCalculator());
 
-        return IssuePath.Answer(path.Enter(request));
+        return IssuePath.Answer(await path.EnterAsync(entry: request, cancellationToken: cancellationToken));
     }
 
     // The NUL-ended values in input; what follows the last NUL is not a value

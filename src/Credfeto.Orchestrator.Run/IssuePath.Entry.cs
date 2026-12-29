@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -21,10 +23,10 @@ public sealed partial class IssuePath
     // The trusted logins this run fetched, for the shell to cache; empty when it fetched none
     private string _fetchedTrustedLogins = string.Empty;
 
-    public IssueEntryDecision Enter(IssueEntryRequest entry)
+    public async ValueTask<IssueEntryDecision> EnterAsync(IssueEntryRequest entry, CancellationToken cancellationToken)
     {
         IssuePathRequest request = entry.Path;
-        string? json = this._tools.IssueJson(request);
+        string? json = await this._tools.IssueJsonAsync(request, cancellationToken: cancellationToken);
 
         if (json is null)
         {

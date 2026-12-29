@@ -65,8 +65,8 @@ public interface IStartUpTools
     // date +%s
     long Now();
 
-    // sleep <seconds>, in this process
-    void Pause(int seconds);
+    // sleep <seconds>, in this process: a delay on the tool's clock
+    ValueTask PauseAsync(int seconds, CancellationToken cancellationToken);
 
     // touch <path> 2>/dev/null, in this process: null when it was done, else why not
     string? Touch(ReadOnlySpan<byte> path);

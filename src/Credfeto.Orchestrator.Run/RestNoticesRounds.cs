@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -25,7 +27,13 @@ internal static class RestNoticesRounds
 
     private static readonly byte[] CountProgram = RestRun.Ascii(COUNT_PROGRAM);
 
-    public static byte[] Enrich(RestRun run, byte[] substatus, byte[] branch, byte[] comments)
+    public static async ValueTask<byte[]> EnrichAsync(
+        RestRun run,
+        byte[] substatus,
+        byte[] branch,
+        byte[] comments,
+        CancellationToken cancellationToken
+    )
     {
         string name = Encoding.UTF8.GetString(substatus);
         (string Marker, ReadOnlyMemory<byte> Cap)? round = Round(run: run, name: name);
@@ -35,7 +43,12 @@ internal static class RestNoticesRounds
             return substatus;
         }
 
-        byte[] count = Count(run: run, marker: tracked.Marker, comments: comments);
+        byte[] count = await CountAsync(
+            run: run,
+            marker: tracked.Marker,
+            comments: comments,
+            cancellationToken: cancellationToken
+        );
         byte[] summary = StringComparer.Ordinal.Equals(x: name, y: "AI Coverage")
             ? Coverage(run: run, branch: branch)
             : [];
@@ -67,9 +80,17 @@ internal static class RestNoticesRounds
     }
 
     // count_pr_comments_matching <number> <marker> <comments>: jq's count, "0" for anything that is not digits
-    private static byte[] Count(RestRun run, string marker, byte[] comments)
+    private static async ValueTask<byte[]> CountAsync(
+        RestRun run,
+        string marker,
+        byte[] comments,
+        CancellationToken cancellationToken
+    )
     {
-        byte[] source = comments.Length > 0 ? [.. "{\"comments\":"u8, .. comments, (byte)'}'] : FetchComments(run);
+        byte[] source =
+            comments.Length > 0
+                ? [.. "{\"comments\":"u8, .. comments, (byte)'}']
+                : await FetchCommentsAsync(run: run, cancellationToken: cancellationToken);
         byte[] markerText = Encoding.UTF8.GetBytes(marker);
         ShellIo piped = ShellIo.Piped(bytes: source, output: ShellOutput.Capture, errors: ShellErrors.Null);
         ChildOutput output = run.Run(
@@ -87,7 +108,7 @@ internal static class RestNoticesRounds
     }
 
     // $(fetch_pr_fields_json <number> comments) || "": gh pr view of the comments, retried as bash retries it
-    private static byte[] FetchComments(RestRun run)
+    private static async ValueTask<byte[]> FetchCommentsAsync(RestRun run, CancellationToken cancellationToken)
     {
         int attempts = Plain(run.Request.Attempts.Span);
         int delay = Plain(run.Request.Delay.Span);
@@ -115,7 +136,7 @@ internal static class RestNoticesRounds
 
             if (attempt < attempts && delay > 0)
             {
-                run.Sleep(run.Request.Delay);
+                await run.SleepAsync(run.Request.Delay, cancellationToken: cancellationToken);
             }
         }
 

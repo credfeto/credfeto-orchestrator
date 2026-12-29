@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -13,9 +15,13 @@ internal static class RestReads
     private static readonly byte[] True = "true"u8.ToArray();
 
     // pr_review_comments=$(fetch_pr_review_comments "${item_id}"): false when the retries ran out
-    public static bool ReviewComments(RestRun run)
+    public static async ValueTask<bool> ReviewCommentsAsync(RestRun run, CancellationToken cancellationToken)
     {
-        byte[]? comments = CommentList(run: run, read: "pr-review-comments");
+        byte[]? comments = await CommentListAsync(
+            run: run,
+            read: "pr-review-comments",
+            cancellationToken: cancellationToken
+        );
 
         if (comments is null)
         {
@@ -28,9 +34,13 @@ internal static class RestReads
     }
 
     // pr_issue_comments=$(fetch_pr_issue_comments "${item_id}"): false when the retries ran out
-    public static bool IssueComments(RestRun run)
+    public static async ValueTask<bool> IssueCommentsAsync(RestRun run, CancellationToken cancellationToken)
     {
-        byte[]? comments = CommentList(run: run, read: "pr-issue-comments");
+        byte[]? comments = await CommentListAsync(
+            run: run,
+            read: "pr-issue-comments",
+            cancellationToken: cancellationToken
+        );
 
         if (comments is null)
         {
@@ -59,7 +69,7 @@ internal static class RestReads
     }
 
     // pr_fp=$(fingerprint_pr_json "${pr_json}" "${trusted_logins}" "${pr_review_comments}") || die
-    public static void Fingerprint(RestRun run)
+    public static async ValueTask FingerprintAsync(RestRun run, CancellationToken cancellationToken)
     {
         byte[] trusted = OrDefault(value: run.TrustedLogins, fallback: "null"u8);
         byte[] comments = OrDefault(value: run.State.ReviewComments, fallback: "[]"u8);
@@ -69,21 +79,28 @@ internal static class RestReads
     }
 
     // saved_fp=$(load_pr_fingerprint "${item_id}")
-    public static void SavedFingerprint(RestRun run)
+    public static async ValueTask SavedFingerprintAsync(RestRun run, CancellationToken cancellationToken)
     {
-        run.State.SavedFingerprint = run.CatIfFile(run.SessionFile(".fingerprint"));
+        run.State.SavedFingerprint = await run.CatIfFileAsync(
+            path: run.SessionFile(".fingerprint"),
+            cancellationToken: cancellationToken
+        );
     }
 
     // pr_merge_state_stuck_behind "${item_id}" "${item_repo}" "${pr_merge_state}" (the first writes)
-    public static bool StuckBehind(RestRun run)
+    public static ValueTask<bool> StuckBehindAsync(RestRun run, CancellationToken cancellationToken)
     {
-        return RestReadsBehind.StuckBehind(run);
+        return RestReadsBehind.StuckBehindAsync(run, cancellationToken: cancellationToken);
     }
 
     // set_pr_has_unaddressed_comment "${item_id}"
-    public static void Unaddressed(RestRun run)
+    public static async ValueTask UnaddressedAsync(RestRun run, CancellationToken cancellationToken)
     {
-        run.State.Unaddressed = RestReadsUnaddressed.HasUnaddressed(run) ? True : False;
+        bool unaddressed = await RestReadsUnaddressed.HasUnaddressedAsync(
+            run: run,
+            cancellationToken: cancellationToken
+        );
+        run.State.Unaddressed = unaddressed ? True : False;
     }
 
     // "${value:-fallback}"
@@ -93,7 +110,11 @@ internal static class RestReads
     }
 
     // _fetch_pr_comment_list <item_id> <read> inside main's $(...): each attempt's read, the delay slept between them
-    private static byte[]? CommentList(RestRun run, string read)
+    private static async ValueTask<byte[]?> CommentListAsync(
+        RestRun run,
+        string read,
+        CancellationToken cancellationToken
+    )
     {
         _ = PullRequestRead.Plain(text: run.Request.Attempts.Span, value: out int attempts);
         _ = PullRequestRead.Plain(text: run.Request.Delay.Span, value: out int delay);
@@ -117,7 +138,7 @@ internal static class RestReads
 
             if (attempt < attempts && delay > 0)
             {
-                run.SleepInSubstitution();
+                await run.SleepInSubstitutionAsync(cancellationToken: cancellationToken);
             }
         }
 

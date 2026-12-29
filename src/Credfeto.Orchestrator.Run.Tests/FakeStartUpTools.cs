@@ -205,9 +205,11 @@ internal sealed class FakeStartUpTools : IStartUpTools
         this.Calls.Add("rm -f " + Encoding.UTF8.GetString(path));
     }
 
-    public void Pause(int seconds)
+    public ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
         this.Calls.Add("sleep " + seconds.ToString(CultureInfo.InvariantCulture));
+
+        return ValueTask.CompletedTask;
     }
 
     public string? Touch(ReadOnlySpan<byte> path)

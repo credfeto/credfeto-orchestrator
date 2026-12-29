@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -66,12 +68,18 @@ public sealed class PullRequestRead
     // its fields); null when the last answer was anything else
     public PullRequestOpenRead? LastOpen { get; private set; }
 
-    public byte[] Read(PullRequestReadRequest request, int child)
+    public async ValueTask<byte[]> ReadAsync(
+        PullRequestReadRequest request,
+        int child,
+        CancellationToken cancellationToken
+    )
     {
         this.LastOpen = null;
         Plan? plan = this.Prepare(request: request, child: child);
 
-        return plan is null ? RefusedAnswer : this.Run(request: request, plan: plan);
+        return plan is null
+            ? RefusedAnswer
+            : await this.RunAsync(request: request, plan: plan, cancellationToken: cancellationToken);
     }
 
     // The commands the read runs, found as bash finds them, or null when bash's read could differ from the run's
@@ -98,9 +106,17 @@ public sealed class PullRequestRead
         return command is null ? null : new(Attempts: attempts, Delay: delay, Command: command);
     }
 
-    private byte[] Run(PullRequestReadRequest request, Plan plan)
+    private async ValueTask<byte[]> RunAsync(
+        PullRequestReadRequest request,
+        Plan plan,
+        CancellationToken cancellationToken
+    )
     {
-        (bool fetched, byte[] json) = this.Fetch(request: request, plan: plan);
+        (bool fetched, byte[] json) = await this.FetchAsync(
+            request: request,
+            plan: plan,
+            cancellationToken: cancellationToken
+        );
 
         if (!fetched)
         {
@@ -139,7 +155,11 @@ public sealed class PullRequestRead
 
     // fetch_pr_json: gh pr view (the tool's github-api since #2348) up to the attempts, the delay slept between two;
     // the JSON of the attempt that worked as $(...) keeps it, and whether an attempt worked
-    private (bool Fetched, byte[] Json) Fetch(PullRequestReadRequest request, Plan plan)
+    private async ValueTask<(bool Fetched, byte[] Json)> FetchAsync(
+        PullRequestReadRequest request,
+        Plan plan,
+        CancellationToken cancellationToken
+    )
     {
         for (int attempt = 1; attempt <= plan.Attempts; ++attempt)
         {
@@ -167,7 +187,7 @@ public sealed class PullRequestRead
 
             if (attempt < plan.Attempts && plan.Delay > 0)
             {
-                this._tools.Pause(plan.Delay);
+                await this._tools.PauseAsync(seconds: plan.Delay, cancellationToken: cancellationToken);
             }
         }
 

@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -12,11 +14,11 @@ public sealed class IssueEntryTests : TestBase
     private readonly FakeIssuePathTools _tools = new();
 
     [Fact]
-    public void AnIssueThatCannotBeFetchedIsSkippedBeforeAnythingElse()
+    public async Task AnIssueThatCannotBeFetchedIsSkippedBeforeAnythingElseAsync()
     {
         this._tools.Json = null;
 
-        IssueEntryDecision decision = this.Enter();
+        IssueEntryDecision decision = await this.EnterAsync(cancellationToken: this.CancellationToken());
 
         this.AssertError(decision: decision, status: "failed to fetch issue state - skipping this item for now");
         Assert.Equal(
@@ -27,25 +29,30 @@ public sealed class IssueEntryTests : TestBase
     }
 
     [Fact]
-    public void FieldsOrAStateThatCannotBeReadSkipTheIssue()
+    public async Task FieldsOrAStateThatCannotBeReadSkipTheIssueAsync()
     {
         this._tools.Fields = null;
-        this.AssertError(decision: this.Enter(), status: "failed to read issue fields - skipping this item for now");
+        this.AssertError(
+            decision: await this.EnterAsync(cancellationToken: this.CancellationToken()),
+            status: "failed to read issue fields - skipping this item for now"
+        );
 
         FakeIssuePathTools tools = new() { Fields = new(State: string.Empty, Title: "T", Blocked: false) };
-        IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+        IssueEntryDecision decision = await IssuePaths
+            .Path(tools)
+            .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
         this.AssertError(decision: decision, status: "failed to read issue state - skipping this item for now");
         Assert.Equal(expected: ["issue-view", "issue-fields"], actual: tools.Calls);
     }
 
     [Fact]
-    public void AClosedIssueIsCheckedForATakeoverOnceAndSkippedAsNotOpen()
+    public async Task AClosedIssueIsCheckedForATakeoverOnceAndSkippedAsNotOpenAsync()
     {
         this._tools.Fields = new(State: "CLOSED", Title: "T", Blocked: false);
         this._tools.Candidates = "12";
 
-        IssueEntryDecision decision = this.Enter();
+        IssueEntryDecision decision = await this.EnterAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: IssuePath.NotOpenCounter, actual: decision.Path.Counter);
         Assert.Equal(expected: "no longer open - skipping", actual: decision.Path.Status);
@@ -71,7 +78,7 @@ public sealed class IssueEntryTests : TestBase
     }
 
     [Fact]
-    public void ATakeoverThatCannotBeToldOrTaggedLeavesTheMarkerUnwritten()
+    public async Task ATakeoverThatCannotBeToldOrTaggedLeavesTheMarkerUnwrittenAsync()
     {
         FakeIssuePathTools[] cases =
         [
@@ -85,7 +92,9 @@ public sealed class IssueEntryTests : TestBase
         {
             tools.Fields = new(State: "CLOSED", Title: "T", Blocked: false);
 
-            IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+            IssueEntryDecision decision = await IssuePaths
+                .Path(tools)
+                .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
             Assert.Equal(expected: IssuePath.NotOpenCounter, actual: decision.Path.Counter);
             Assert.DoesNotContain(
@@ -97,12 +106,12 @@ public sealed class IssueEntryTests : TestBase
     }
 
     [Fact]
-    public void AClosedIssueAlreadyCheckedReadsNothingMore()
+    public async Task AClosedIssueAlreadyCheckedReadsNothingMoreAsync()
     {
         this._tools.Fields = new(State: "CLOSED", Title: "T", Blocked: false);
         this._tools.TakeoverChecked = true;
 
-        IssueEntryDecision decision = this.Enter();
+        IssueEntryDecision decision = await this.EnterAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: IssuePath.Skip, actual: decision.Path.Verdict);
         Assert.Equal(expected: ["issue-view", "issue-fields", "closed-takeover-checked?"], actual: this._tools.Calls);
@@ -110,9 +119,9 @@ public sealed class IssueEntryTests : TestBase
     }
 
     [Fact]
-    public void AnOpenIssueReArmsItsMarkersBeforeTheStandOff()
+    public async Task AnOpenIssueReArmsItsMarkersBeforeTheStandOffAsync()
     {
-        IssueEntryDecision decision = this.Enter();
+        IssueEntryDecision decision = await this.EnterAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: IssuePath.Work, actual: decision.Path.Verdict);
         Assert.Equal(
@@ -136,11 +145,11 @@ public sealed class IssueEntryTests : TestBase
     }
 
     [Fact]
-    public void AnIssueAssignedToSomeoneElseStandsOff()
+    public async Task AnIssueAssignedToSomeoneElseStandsOffAsync()
     {
         this._tools.Assignees = "assigned";
 
-        IssueEntryDecision decision = this.Enter();
+        IssueEntryDecision decision = await this.EnterAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: IssuePath.HumanDrivenCounter, actual: decision.Path.Counter);
         Assert.Equal(expected: "assigned to another user - standing off", actual: decision.Path.Status);
@@ -148,16 +157,21 @@ public sealed class IssueEntryTests : TestBase
     }
 
     [Fact]
-    public void AssigneesOrALoginThatCannotBeToldSkipTheIssue()
+    public async Task AssigneesOrALoginThatCannotBeToldSkipTheIssueAsync()
     {
         this._tools.Assignees = null;
-        this.AssertError(decision: this.Enter(), status: "failed to read issue assignees - skipping this item for now");
+        this.AssertError(
+            decision: await this.EnterAsync(cancellationToken: this.CancellationToken()),
+            status: "failed to read issue assignees - skipping this item for now"
+        );
 
         FakeIssuePathTools tools = new();
         IssueEntryRequest request = IssueEntries.Request();
         IssueEntryRequest noLogin = request with { Path = request.Path with { Me = string.Empty } };
 
-        IssueEntryDecision decision = IssuePaths.Path(tools).Enter(noLogin);
+        IssueEntryDecision decision = await IssuePaths
+            .Path(tools)
+            .EnterAsync(noLogin, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: IssuePath.ErrorCounter, actual: decision.Path.Counter);
         Assert.Equal(
@@ -168,11 +182,11 @@ public sealed class IssueEntryTests : TestBase
     }
 
     [Fact]
-    public void TrustedLoginsThatCannotBeReadSkipTheIssueWithNoStatus()
+    public async Task TrustedLoginsThatCannotBeReadSkipTheIssueWithNoStatusAsync()
     {
         this._tools.Logins = null;
 
-        IssueEntryDecision decision = this.Enter();
+        IssueEntryDecision decision = await this.EnterAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: IssuePath.ErrorCounter, actual: decision.Path.Counter);
         Assert.Equal(expected: string.Empty, actual: decision.Path.Status);
@@ -183,11 +197,13 @@ public sealed class IssueEntryTests : TestBase
     }
 
     [Fact]
-    public void TrustedLoginsTheShellCachedAreNotFetchedAgain()
+    public async Task TrustedLoginsTheShellCachedAreNotFetchedAgainAsync()
     {
         IssueEntryRequest request = IssueEntries.Request() with { CachedTrustedLogins = IssueEntries.TRUSTED };
 
-        IssueEntryDecision decision = IssuePaths.Path(this._tools).Enter(request);
+        IssueEntryDecision decision = await IssuePaths
+            .Path(this._tools)
+            .EnterAsync(request, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: IssuePath.Work, actual: decision.Path.Verdict);
         Assert.Equal(expected: IssueEntries.TRUSTED, actual: decision.TrustedLogins);
@@ -199,9 +215,9 @@ public sealed class IssueEntryTests : TestBase
         );
     }
 
-    private IssueEntryDecision Enter()
+    private ValueTask<IssueEntryDecision> EnterAsync(CancellationToken cancellationToken)
     {
-        return IssuePaths.Path(this._tools).Enter(IssueEntries.Request());
+        return IssuePaths.Path(this._tools).EnterAsync(IssueEntries.Request(), cancellationToken: cancellationToken);
     }
 
     private void AssertError(IssueEntryDecision decision, string status)

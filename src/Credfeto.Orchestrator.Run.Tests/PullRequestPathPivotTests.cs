@@ -1,5 +1,7 @@
 using System;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -10,11 +12,11 @@ namespace Credfeto.Orchestrator.Run.Tests;
 public sealed class PullRequestPathPivotTests : TestBase
 {
     [Fact]
-    public static void AnOpenIssueWithTheBotsPullRequestPivotsToIt()
+    public async Task AnOpenIssueWithTheBotsPullRequestPivotsToItAsync()
     {
         FakePullRequestPathSteps steps = new();
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: PullRequestPathDecision.Work, actual: decision.Verdict);
         Assert.Equal(expected: "7", actual: decision.OpenPullRequest);
@@ -34,11 +36,11 @@ public sealed class PullRequestPathPivotTests : TestBase
     }
 
     [Fact]
-    public static void NoPullRequestTheBotOwnsIsNoPivot()
+    public async Task NoPullRequestTheBotOwnsIsNoPivotAsync()
     {
         FakePullRequestPathSteps steps = new() { OwnPullRequest = string.Empty };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: PullRequestPathDecision.NoPullRequest, actual: decision.Verdict);
         Assert.Equal(expected: "own-open-prs as bot", actual: Taken(steps));
@@ -47,11 +49,11 @@ public sealed class PullRequestPathPivotTests : TestBase
     // Who owns the pull request is the tool's own-open-prs answer alone (#1745): it is pivoted to whoever opened it or
     // committed to it, with no commit read and no warning
     [Fact]
-    public static void ThePullRequestTheToolSaysTheBotOwnsIsPivotedToWithNoFurtherRead()
+    public async Task ThePullRequestTheToolSaysTheBotOwnsIsPivotedToWithNoFurtherReadAsync()
     {
         FakePullRequestPathSteps steps = new() { OwnPullRequest = "6" };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: "6", actual: decision.OpenPullRequest);
         Assert.StartsWith(
@@ -66,11 +68,11 @@ public sealed class PullRequestPathPivotTests : TestBase
     [Theory]
     [InlineData("6\n7")]
     [InlineData("x")]
-    public static void AnAnswerThatIsNotOneNumberIsSkipped(string answer)
+    public async Task AnAnswerThatIsNotOneNumberIsSkippedAsync(string answer)
     {
         FakePullRequestPathSteps steps = new() { OwnPullRequest = answer };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: "error", actual: decision.Counter);
         Assert.Equal(expected: "non-numeric open PR number from GitHub - skipping this item", actual: decision.Status);
@@ -83,11 +85,11 @@ public sealed class PullRequestPathPivotTests : TestBase
     }
 
     [Fact]
-    public static void ALookupThatCannotTellSkipsTheIssueUnserialised()
+    public async Task ALookupThatCannotTellSkipsTheIssueUnserialisedAsync()
     {
         FakePullRequestPathSteps steps = new() { OwnPullRequest = null };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: "error", actual: decision.Counter);
         Assert.Equal(expected: "Issue", actual: decision.LogType);
@@ -96,12 +98,13 @@ public sealed class PullRequestPathPivotTests : TestBase
     }
 
     [Fact]
-    public static void NoLoginIsAFailedLookup()
+    public async Task NoLoginIsAFailedLookupAsync()
     {
         FakePullRequestPathSteps steps = new() { Login = null };
 
-        PullRequestPathDecision decision = new PullRequestPath(steps).Decide(
-            PullRequestPaths.Request(mode: "pivot", login: "")
+        PullRequestPathDecision decision = await new PullRequestPath(steps).DecideAsync(
+            PullRequestPaths.Request(mode: "pivot", login: ""),
+            cancellationToken: this.CancellationToken()
         );
 
         Assert.Equal(expected: "failed to query open PRs - skipping this item for now", actual: decision.Status);
@@ -109,12 +112,13 @@ public sealed class PullRequestPathPivotTests : TestBase
     }
 
     [Fact]
-    public static void AResolvedLoginIsHandedBackAndThePullRequestReadWithoutIt()
+    public async Task AResolvedLoginIsHandedBackAndThePullRequestReadWithoutItAsync()
     {
         FakePullRequestPathSteps steps = new();
 
-        PullRequestPathDecision decision = new PullRequestPath(steps).Decide(
-            PullRequestPaths.Request(mode: "pivot", login: "")
+        PullRequestPathDecision decision = await new PullRequestPath(steps).DecideAsync(
+            PullRequestPaths.Request(mode: "pivot", login: ""),
+            cancellationToken: this.CancellationToken()
         );
 
         Assert.Equal(expected: "bot", actual: Encoding.ASCII.GetString(decision.Login));
@@ -126,7 +130,7 @@ public sealed class PullRequestPathPivotTests : TestBase
     [InlineData("fetch", "failed to fetch issue state - skipping this item for now")]
     [InlineData("fields", "failed to read issue fields - skipping this item for now")]
     [InlineData("state", "failed to read issue state - skipping this item for now")]
-    public static void AnIssueThatCannotBeReadIsSkipped(string failure, string status)
+    public async Task AnIssueThatCannotBeReadIsSkippedAsync(string failure, string status)
     {
         FakePullRequestPathSteps steps = new();
 
@@ -139,7 +143,7 @@ public sealed class PullRequestPathPivotTests : TestBase
             steps.Fields = StringComparer.Ordinal.Equals(x: failure, y: "fields") ? null : (string.Empty, false);
         }
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: status, actual: decision.Status);
         Assert.Equal(expected: "error", actual: decision.Counter);
@@ -151,7 +155,7 @@ public sealed class PullRequestPathPivotTests : TestBase
     [InlineData(false, true, true, "tag 7|mark-tagged")]
     [InlineData(false, false, true, "tag 7")]
     [InlineData(true, true, true, "")]
-    public static void AClosedIssueTagsItsPullRequestOnce(bool tagged, bool tags, bool marks, string writes)
+    public async Task AClosedIssueTagsItsPullRequestOnceAsync(bool tagged, bool tags, bool marks, string writes)
     {
         FakePullRequestPathSteps steps = new()
         {
@@ -161,7 +165,7 @@ public sealed class PullRequestPathPivotTests : TestBase
             MarksTagged = marks,
         };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: "not-open", actual: decision.Counter);
         Assert.Equal(expected: "no longer open - tagging linked PR #7 for investigation", actual: decision.Status);
@@ -172,11 +176,11 @@ public sealed class PullRequestPathPivotTests : TestBase
     [Theory]
     [InlineData(PullRequestBlocked.Blocked)]
     [InlineData(PullRequestBlocked.StillBlocked)]
-    public static void ABlockedIssueIsForgivenNoticedAndSkipped(string verdict)
+    public async Task ABlockedIssueIsForgivenNoticedAndSkippedAsync(string verdict)
     {
         FakePullRequestPathSteps steps = new() { IssueBlockedVerdict = verdict, Fields = ("OPEN", true) };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: "blocked", actual: decision.Counter);
         Assert.Equal(expected: "Issue", actual: decision.Notice);
@@ -190,20 +194,23 @@ public sealed class PullRequestPathPivotTests : TestBase
     }
 
     [Fact]
-    public static void AnIssueMarkerThatCannotBeReadSerialises()
+    public async Task AnIssueMarkerThatCannotBeReadSerialisesAsync()
     {
         FakePullRequestPathSteps steps = new() { IssueBlockedVerdict = PullRequestBlocked.Unknown };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: "error", actual: decision.Counter);
         Assert.True(condition: decision.Serialise, userMessage: "its bot-driven pull request exists");
     }
 
     [Fact]
-    public static void AnIssueCounterNotWrittenDies()
+    public async Task AnIssueCounterNotWrittenDiesAsync()
     {
-        PullRequestPathDecision decision = Decide(new() { IssueBlockedVerdict = PullRequestBlocked.Died });
+        PullRequestPathDecision decision = await DecideAsync(
+            new() { IssueBlockedVerdict = PullRequestBlocked.Died },
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: PullRequestPathDecision.Died, actual: decision.Verdict);
         Assert.Equal(expected: "issue-counters", actual: decision.Reason);
@@ -213,9 +220,12 @@ public sealed class PullRequestPathPivotTests : TestBase
     [InlineData(PullRequestRead.FetchFailed, true)]
     [InlineData(PullRequestRead.FieldsFailed, true)]
     [InlineData(PullRequestRead.Closed, false)]
-    public static void APullRequestThatCannotBeWorkedIsLoggedUnderIt(string read, bool serialise)
+    public async Task APullRequestThatCannotBeWorkedIsLoggedUnderItAsync(string read, bool serialise)
     {
-        PullRequestPathDecision decision = Decide(new() { ReadVerdict = read });
+        PullRequestPathDecision decision = await DecideAsync(
+            new() { ReadVerdict = read },
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: "PullRequest", actual: decision.LogType);
         Assert.Equal(expected: "7", actual: decision.LogNumber);
@@ -223,11 +233,11 @@ public sealed class PullRequestPathPivotTests : TestBase
     }
 
     [Fact]
-    public static void ABlockedPivotPullRequestTakesTheSideAndTheNotice()
+    public async Task ABlockedPivotPullRequestTakesTheSideAndTheNoticeAsync()
     {
         FakePullRequestPathSteps steps = new() { BlockedVerdict = PullRequestBlocked.Blocked };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: "blocked", actual: decision.Counter);
         Assert.EndsWith(
@@ -240,11 +250,11 @@ public sealed class PullRequestPathPivotTests : TestBase
     [Theory]
     [InlineData(false, "error", "")]
     [InlineData(true, "error", "the tool gave no usable answer - skipping this item for now")]
-    public static void TrustedLoginsThatCannotBeReadSkipSerialised(bool refused, string counter, string status)
+    public async Task TrustedLoginsThatCannotBeReadSkipSerialisedAsync(bool refused, string counter, string status)
     {
         FakePullRequestPathSteps steps = new() { TrustedLoginsAnswer = null, TrustedLoginsRefused = refused };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: counter, actual: decision.Counter);
         Assert.Equal(expected: status, actual: decision.Status);
@@ -257,11 +267,11 @@ public sealed class PullRequestPathPivotTests : TestBase
     }
 
     [Fact]
-    public static void AnUnchangedIssueLeavesTheUnchangedPullRequestToItsIdleBudget()
+    public async Task AnUnchangedIssueLeavesTheUnchangedPullRequestToItsIdleBudgetAsync()
     {
         FakePullRequestPathSteps steps = new() { RestChecksIssue = true, RestVerdict = PullRequestRest.IdleExhausted };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.False(condition: steps.IssueChangedAnswer, userMessage: "the Issue's fingerprint is the saved one");
         Assert.Equal(
@@ -273,7 +283,7 @@ public sealed class PullRequestPathPivotTests : TestBase
     [Theory]
     [InlineData("other-fp")]
     [InlineData("")]
-    public static void AChangedIssueReRunsAgainstThePullRequest(string saved)
+    public async Task AChangedIssueReRunsAgainstThePullRequestAsync(string saved)
     {
         FakePullRequestPathSteps steps = new()
         {
@@ -282,7 +292,7 @@ public sealed class PullRequestPathPivotTests : TestBase
             SavedIssue = saved,
         };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.True(condition: steps.IssueChangedAnswer, userMessage: "the Issue's fingerprint is not the saved one");
         Assert.Equal(expected: PullRequestPathDecision.Work, actual: decision.Verdict);
@@ -295,19 +305,25 @@ public sealed class PullRequestPathPivotTests : TestBase
     }
 
     [Fact]
-    public static void AnIssueFingerprintThatCannotBeComputedDies()
+    public async Task AnIssueFingerprintThatCannotBeComputedDiesAsync()
     {
         FakePullRequestPathSteps steps = new() { RestChecksIssue = true, IssueFingerprintAnswer = null };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: PullRequestPathDecision.Died, actual: decision.Verdict);
         Assert.Equal(expected: PullRequestPath.ISSUE_FINGERPRINT, actual: decision.Reason);
     }
 
-    private static PullRequestPathDecision Decide(FakePullRequestPathSteps steps)
+    private static ValueTask<PullRequestPathDecision> DecideAsync(
+        FakePullRequestPathSteps steps,
+        CancellationToken cancellationToken
+    )
     {
-        return new PullRequestPath(steps).Decide(PullRequestPaths.Request(mode: "pivot"));
+        return new PullRequestPath(steps).DecideAsync(
+            PullRequestPaths.Request(mode: "pivot"),
+            cancellationToken: cancellationToken
+        );
     }
 
     private static string Taken(FakePullRequestPathSteps steps)

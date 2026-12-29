@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -13,7 +15,7 @@ internal static class RestNotices
     private const string WAITING_COLOR = "9807270";
 
     // notify_discord_pr_waiting <number> "${pr_json}" "${item_priority}" <progress>
-    public static void Waiting(RestRun run, string progress)
+    public static async ValueTask WaitingAsync(RestRun run, string progress, CancellationToken cancellationToken)
     {
         (byte[] title, byte[] branch) = WaitingFields(run);
         byte[] comments = RestDiscord.ItemField(run: run, field: "comments", json: run.State.Json, quiet: false);
@@ -25,7 +27,13 @@ internal static class RestNotices
 
         byte[] raw = RestBoard.Substatus(run);
         string status = RestBoard.CoarseStatus(raw);
-        byte[] substatus = RestNoticesRounds.Enrich(run: run, substatus: raw, branch: branch, comments: comments);
+        byte[] substatus = await RestNoticesRounds.EnrichAsync(
+            run: run,
+            substatus: raw,
+            branch: branch,
+            comments: comments,
+            cancellationToken: cancellationToken
+        );
         string priority = RestBoard.PriorityName(run.Request.Priority.Span);
         IReadOnlyList<ReadOnlyMemory<byte>> options = WorkItemOptions(
             run: run,

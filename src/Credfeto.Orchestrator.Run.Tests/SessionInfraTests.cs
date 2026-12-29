@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -14,12 +16,12 @@ public sealed class SessionInfraTests : TestBase
     private readonly FakeSessionTools _tools = new();
 
     [Fact]
-    public void ANameConflictIsCountedAndIsNotAnOutage()
+    public async Task ANameConflictIsCountedAndIsNotAnOutageAsync()
     {
         this.FailBeforeClaude(errors: NAME_IN_USE);
         this._tools.Answer(words: "state infra-failures", status: 0, output: "1");
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: SessionAnswer.Infra, actual: answer.Verdict);
         Assert.Equal(expected: SessionAnswer.Counted, actual: answer.InfraKind);
@@ -40,12 +42,12 @@ public sealed class SessionInfraTests : TestBase
     }
 
     [Fact]
-    public void AHostFaultAtItsLimitIsBlocked()
+    public async Task AHostFaultAtItsLimitIsBlockedAsync()
     {
         this.FailBeforeClaude(errors: NAME_IN_USE);
         this._tools.Answer(words: "state infra-failures", status: 0, output: "4");
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: SessionAnswer.Blocked, actual: answer.InfraKind);
         Assert.StartsWith(
@@ -60,24 +62,24 @@ public sealed class SessionInfraTests : TestBase
     }
 
     [Fact]
-    public void TheGitHubSshAuthRefusalIsALikelyOutage()
+    public async Task TheGitHubSshAuthRefusalIsALikelyOutageAsync()
     {
         this.FailBeforeClaude(errors: "pre-flight: SSH key is not authorized to access GitHub\n");
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.True(condition: answer.Outage, userMessage: "a likely GitHub outage");
         Assert.Equal(expected: SessionAnswer.Counted, actual: answer.InfraKind);
     }
 
     [Fact]
-    public void TheEntrypointRefusingTheCheckoutIsRecordedAgainstTheImageAndNeverBlocked()
+    public async Task TheEntrypointRefusingTheCheckoutIsRecordedAgainstTheImageAndNeverBlockedAsync()
     {
         this.FailBeforeClaude(errors: "global.json asks for an SDK the image lacks\n");
         this._tools.Answer(words: "podman image-sha", status: 0, output: "img1\n");
         this._tools.Answer(words: "state record-preflight-failure", status: 0, output: "img1 2\n");
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: SessionAnswer.Preflight, actual: answer.InfraKind);
         Assert.False(condition: answer.Outage, userMessage: "the item's own checkout");
@@ -101,12 +103,12 @@ public sealed class SessionInfraTests : TestBase
     }
 
     [Fact]
-    public void ACountThatCannotBeReadRecordsNothing()
+    public async Task ACountThatCannotBeReadRecordsNothingAsync()
     {
         this.FailBeforeClaude(errors: NAME_IN_USE);
         this._tools.Answer(words: "state infra-failures", status: 2, output: string.Empty);
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: SessionAnswer.Unreadable, actual: answer.InfraKind);
         Assert.Equal(expected: 0, actual: this._tools.Count("state save-infra-failures"));
@@ -114,22 +116,22 @@ public sealed class SessionInfraTests : TestBase
     }
 
     [Fact]
-    public void ARunWithAResultIsASessionEvenWhenPodmanFailed()
+    public async Task ARunWithAResultIsASessionEvenWhenPodmanFailedAsync()
     {
         this._tools.ContainerStatus = 1;
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: SessionAnswer.Completed, actual: answer.Verdict);
     }
 
     [Fact]
-    public void AToolThatNeverStartedTheContainerIsAPreflightFailure()
+    public async Task AToolThatNeverStartedTheContainerIsAPreflightFailureAsync()
     {
         this._tools.ContainerStatus = null;
         this._tools.Result = string.Empty;
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: SessionAnswer.Infra, actual: answer.Verdict);
         Assert.Contains(
@@ -146,8 +148,11 @@ public sealed class SessionInfraTests : TestBase
         this._tools.ContainerErrors = errors;
     }
 
-    private SessionAnswer Run()
+    private ValueTask<SessionAnswer> RunAsync(CancellationToken cancellationToken)
     {
-        return new Session(tools: this._tools, fingerprints: new FakeFingerprints()).Run(SessionRequests.Issue());
+        return new Session(tools: this._tools, fingerprints: new FakeFingerprints()).RunAsync(
+            SessionRequests.Issue(),
+            cancellationToken: cancellationToken
+        );
     }
 }

@@ -219,9 +219,4 @@ internal static partial class NativeMethods
     [LibraryImport("libc", EntryPoint = "regfree")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial void RegexFree(IntPtr regex);
-
-    // nanosleep(2); struct timespec as two 64-bit fields (tv_sec, tv_nsec), as on x64 and arm64
-    [LibraryImport("libc", EntryPoint = "nanosleep", SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    internal static partial int Sleep(long[] requested, [Out] long[] remaining);
 }

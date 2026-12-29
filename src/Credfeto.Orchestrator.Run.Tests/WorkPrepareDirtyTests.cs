@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -23,11 +25,11 @@ public sealed class WorkPrepareDirtyTests : TestBase
     }
 
     [Fact]
-    public void AQueuedIssueThatOwnsTheDirtyBranchKeepsItAndThisItemIsSkipped()
+    public async Task AQueuedIssueThatOwnsTheDirtyBranchKeepsItAndThisItemIsSkippedAsync()
     {
         this._tools.Queued = "Issue\t9\tfalse\nIssue\t7\tfalse";
 
-        WorkAnswer answer = this.Decide(WorkContext.ISSUE);
+        WorkAnswer answer = await this.DecideAsync(WorkContext.ISSUE, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
         Assert.Equal(expected: WorkTally.UNMARK_NEW, actual: answer.Tally.Unmark);
@@ -45,13 +47,13 @@ public sealed class WorkPrepareDirtyTests : TestBase
     }
 
     [Fact]
-    public void AQueuedIssueWhoseOpenPullRequestIsBlockedLeavesItToAQueuedPullRequestOnTheBranch()
+    public async Task AQueuedIssueWhoseOpenPullRequestIsBlockedLeavesItToAQueuedPullRequestOnTheBranchAsync()
     {
         this._tools.Queued = "Issue\t9\tfalse\nPullRequest\t12\tfalse";
         this._tools.OnHead = "12\n";
         this._tools.BlockedPullRequests.Add("12");
 
-        WorkAnswer answer = this.Decide(WorkContext.ISSUE);
+        WorkAnswer answer = await this.DecideAsync(WorkContext.ISSUE, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
         Assert.Contains(
@@ -62,11 +64,11 @@ public sealed class WorkPrepareDirtyTests : TestBase
     }
 
     [Fact]
-    public void AnOwnerThatCannotBeToldLeavesTheWorkAlone()
+    public async Task AnOwnerThatCannotBeToldLeavesTheWorkAloneAsync()
     {
         this._tools.Queued = null;
 
-        WorkAnswer answer = this.Decide(WorkContext.ISSUE);
+        WorkAnswer answer = await this.DecideAsync(WorkContext.ISSUE, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
         Assert.Contains(
@@ -82,7 +84,7 @@ public sealed class WorkPrepareDirtyTests : TestBase
     }
 
     [Fact]
-    public void WorkNoQueuedItemOwnsIsStashedAndTheCheckoutBroughtUpToDate()
+    public async Task WorkNoQueuedItemOwnsIsStashedAndTheCheckoutBroughtUpToDateAsync()
     {
         this._tools.GitQueue["current-branch"] = new([
             new WorkGitAnswer(Status: 0, Output: "feat/9-other"),
@@ -102,7 +104,7 @@ public sealed class WorkPrepareDirtyTests : TestBase
             Output: "stash@{2}\tOn main: orchestrator-autostash old"
         );
 
-        WorkAnswer answer = this.Decide(WorkContext.ISSUE);
+        WorkAnswer answer = await this.DecideAsync(WorkContext.ISSUE, cancellationToken: this.CancellationToken());
 
         const string message = "orchestrator-autostash feat/9-other 2026-01-02T03:04:05Z: dirty tree on unowned branch";
         Assert.Equal(expected: WorkTally.CONTINUE, actual: answer.Verdict);
@@ -131,11 +133,11 @@ public sealed class WorkPrepareDirtyTests : TestBase
     }
 
     [Fact]
-    public void AStashThatSavedNothingLeavesTheItemSkipped()
+    public async Task AStashThatSavedNothingLeavesTheItemSkippedAsync()
     {
         this._tools.Git["stash-head"] = new(Status: 0, Output: "s1");
 
-        WorkAnswer answer = this.Decide(WorkContext.ISSUE);
+        WorkAnswer answer = await this.DecideAsync(WorkContext.ISSUE, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
         Assert.Contains(
@@ -146,11 +148,11 @@ public sealed class WorkPrepareDirtyTests : TestBase
     }
 
     [Fact]
-    public void AStashHeadThatCannotBeReadStashesNothing()
+    public async Task AStashHeadThatCannotBeReadStashesNothingAsync()
     {
         this._tools.Git["stash-head"] = null;
 
-        WorkAnswer answer = this.Decide(WorkContext.ISSUE);
+        WorkAnswer answer = await this.DecideAsync(WorkContext.ISSUE, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
         Assert.DoesNotContain(
@@ -177,10 +179,11 @@ public sealed class WorkPrepareDirtyTests : TestBase
         );
     }
 
-    private WorkAnswer Decide(string type)
+    private ValueTask<WorkAnswer> DecideAsync(string type, CancellationToken cancellationToken)
     {
-        return new WorkPrepare(tools: this._tools, fingerprints: WorkRequests.Fingerprints).Decide(
-            WorkRequests.Prepare(type)
+        return new WorkPrepare(tools: this._tools, fingerprints: WorkRequests.Fingerprints).DecideAsync(
+            WorkRequests.Prepare(type),
+            cancellationToken: cancellationToken
         );
     }
 }

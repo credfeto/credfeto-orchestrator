@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -31,15 +33,17 @@ internal sealed partial class RestRun
     }
 
     // if [ -f path ]; then cat path; fi inside the caller's $(...): empty when it is not a regular file
-    public byte[] CatIfFile(byte[] path)
+    public async ValueTask<byte[]> CatIfFileAsync(byte[] path, CancellationToken cancellationToken)
     {
-        return this.Tools.IsRegularFile(path) ? this.Cat(path) : [];
+        return this.Tools.IsRegularFile(path)
+            ? await this.CatAsync(path: path, cancellationToken: cancellationToken)
+            : [];
     }
 
     // sleep "${GH_ITEM_FETCH_RETRY_DELAY_SECS}" between two tries of a read
-    public void SleepInSubstitution()
+    public ValueTask SleepInSubstitutionAsync(CancellationToken cancellationToken)
     {
-        this.Sleep(this.Request.Delay);
+        return this.SleepAsync(seconds: this.Request.Delay, cancellationToken: cancellationToken);
     }
 
     // _fingerprint_with_orchestrator_cmd pr "${pr_json}" <trusted> <comments> inside main's $(...): the trusted logins

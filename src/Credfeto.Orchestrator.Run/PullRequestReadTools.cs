@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Orchestrator.Config;
 using Credfeto.Orchestrator.State;
 
@@ -37,11 +38,13 @@ public sealed class PullRequestReadTools : IPullRequestReadTools
     private static readonly byte[] MemoryFileName = "pr-read\0"u8.ToArray();
 
     private readonly ulong _blockedSignals;
+    private readonly TimeProvider _time;
     private int _handedBack = -1;
 
-    public PullRequestReadTools(ulong blockedSignals)
+    public PullRequestReadTools(ulong blockedSignals, TimeProvider time)
     {
         this._blockedSignals = blockedSignals;
+        this._time = time;
     }
 
     public bool SameWorkingDirectory(int child)
@@ -156,9 +159,9 @@ public sealed class PullRequestReadTools : IPullRequestReadTools
         }
     }
 
-    public void Pause(int seconds)
+    public ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
-        LocalSteps.Pause(seconds);
+        return LocalSteps.PauseAsync(seconds: seconds, timeProvider: this._time, cancellationToken: cancellationToken);
     }
 
     public byte[]? MakeTemporaryFile(IReadOnlyList<ReadOnlyMemory<byte>> environment)

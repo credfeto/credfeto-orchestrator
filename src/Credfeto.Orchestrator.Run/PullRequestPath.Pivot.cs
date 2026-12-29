@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -13,10 +15,15 @@ public sealed partial class PullRequestPath
     // The died reason for an Issue fingerprint the pivot could not compute
     public const string ISSUE_FINGERPRINT = "issue-fingerprint";
 
-    private PullRequestPathDecision Pivot(PullRequestPathRequest request)
+    private async ValueTask<PullRequestPathDecision> PivotAsync(
+        PullRequestPathRequest request,
+        CancellationToken cancellationToken
+    )
     {
         PullRequestPathDecision item = new() { LogType = "Issue", LogNumber = request.NumberText };
-        byte[]? login = request.Login.IsEmpty ? this._steps.ResolveLogin(request) : request.Login.ToArray();
+        byte[]? login = request.Login.IsEmpty
+            ? await this._steps.ResolveLoginAsync(request: request, cancellationToken: cancellationToken)
+            : request.Login.ToArray();
 
         if (login is null)
         {
@@ -43,7 +50,13 @@ public sealed partial class PullRequestPath
             return Error(item: item, status: "non-numeric open PR number from GitHub - skipping this item");
         }
 
-        return this.PivotIssue(request: request, login: login, pullRequest: pullRequest, item: item);
+        return await this.PivotIssueAsync(
+            request: request,
+            login: login,
+            pullRequest: pullRequest,
+            item: item,
+            cancellationToken: cancellationToken
+        );
     }
 
     // find_open_nonblocked_pr_for_repo with Blocked candidates included: the newest open pull request the bot owns by
@@ -68,14 +81,15 @@ public sealed partial class PullRequestPath
     }
 
     // The Issue's checks before the pull request's path
-    private PullRequestPathDecision PivotIssue(
+    private async ValueTask<PullRequestPathDecision> PivotIssueAsync(
         PullRequestPathRequest request,
         byte[] login,
         string pullRequest,
-        PullRequestPathDecision item
+        PullRequestPathDecision item,
+        CancellationToken cancellationToken
     )
     {
-        byte[]? issueJson = this._steps.FetchIssue(request);
+        byte[]? issueJson = await this._steps.FetchIssueAsync(request: request, cancellationToken: cancellationToken);
 
         if (issueJson is null)
         {
@@ -107,7 +121,13 @@ public sealed partial class PullRequestPath
         }
 
         return this.IssueBlockedEnded(request: request, login: login, blocked: read.Blocked, item: item)
-            ?? this.PivotPullRequest(request: request, login: login, pullRequest: pullRequest, item: item);
+            ?? await this.PivotPullRequestAsync(
+                request: request,
+                login: login,
+                pullRequest: pullRequest,
+                item: item,
+                cancellationToken: cancellationToken
+            );
     }
 
     // A closed Issue tags its pull request for investigation once (the closed-pr-tagged marker), retried while nothing
@@ -204,20 +224,22 @@ public sealed partial class PullRequestPath
     }
 
     // The pull request's path: the shared steps, the trusted logins, then the rest with the Issue check
-    private PullRequestPathDecision PivotPullRequest(
+    private async ValueTask<PullRequestPathDecision> PivotPullRequestAsync(
         PullRequestPathRequest request,
         byte[] login,
         string pullRequest,
-        PullRequestPathDecision item
+        PullRequestPathDecision item,
+        CancellationToken cancellationToken
     )
     {
         this._steps.Info(IssuePrefix(request) + ": found open PR #" + pullRequest + " - switching to PR workflow");
         PullRequestPathRequest pull = request.For(System.Text.Encoding.ASCII.GetBytes(pullRequest));
         item = item with { LogType = "PullRequest", LogNumber = pullRequest, OpenPullRequest = pullRequest };
-        (PullRequestPathDecision? ended, PullRequestOpenRead? read) = this.ToUnblocked(
+        (PullRequestPathDecision? ended, PullRequestOpenRead? read) = await this.ToUnblockedAsync(
             request: pull,
             login: request.Login,
-            item: item
+            item: item,
+            cancellationToken: cancellationToken
         );
 
         if (read is null)
@@ -241,8 +263,14 @@ public sealed partial class PullRequestPath
         item = item with { TrustedLogins = logins };
         byte[] issueJson = item.IssueJson;
 
-        return this.Rest(request: pull, read: read, login: login, item: item, issueChanged: () =>
-            this.IssueChanged(request: request, issueJson: issueJson, logins: logins, pullRequest: pullRequest)
+        return await this.RestAsync(
+            request: pull,
+            read: read,
+            login: login,
+            item: item,
+            issueChanged: () =>
+                this.IssueChanged(request: request, issueJson: issueJson, logins: logins, pullRequest: pullRequest),
+            cancellationToken: cancellationToken
         );
     }
 

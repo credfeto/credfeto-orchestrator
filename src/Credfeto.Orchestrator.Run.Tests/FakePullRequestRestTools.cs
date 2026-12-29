@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
@@ -134,9 +136,11 @@ internal sealed class FakePullRequestRestTools : IPullRequestRestTools
         return this.Clock;
     }
 
-    public void Pause(ReadOnlySpan<byte> seconds)
+    public ValueTask PauseAsync(ReadOnlyMemory<byte> seconds, CancellationToken cancellationToken)
     {
-        this.Calls.Add("sleep " + Encoding.UTF8.GetString(seconds));
+        this.Calls.Add("sleep " + Encoding.UTF8.GetString(seconds.Span));
+
+        return ValueTask.CompletedTask;
     }
 
     // A new name each time, /tmp/f1, /tmp/f2 and so on; null when it is answered with a failure
@@ -164,18 +168,18 @@ internal sealed class FakePullRequestRestTools : IPullRequestRestTools
     }
 
     // What the answer for "cat <path>" printed, as $(...) keeps it; else the file's content so kept
-    public byte[] ReadText(ReadOnlySpan<byte> path)
+    public ValueTask<byte[]> ReadTextAsync(ReadOnlyMemory<byte> path, CancellationToken cancellationToken)
     {
-        string name = Encoding.UTF8.GetString(path);
+        string name = Encoding.UTF8.GetString(path.Span);
         string call = "cat " + name;
         this.Calls.Add(call);
 
         if (this.HasAnswer(call))
         {
-            return Kept(this.Respond(call).Output.ToArray());
+            return ValueTask.FromResult(Kept(this.Respond(call).Output.ToArray()));
         }
 
-        return this.Files.TryGetValue(key: name, value: out byte[]? content) ? Kept(content) : [];
+        return ValueTask.FromResult(this.Files.TryGetValue(key: name, value: out byte[]? content) ? Kept(content) : []);
     }
 
     public int Pipeline(

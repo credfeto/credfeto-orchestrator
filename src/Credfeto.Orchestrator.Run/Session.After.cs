@@ -1,5 +1,7 @@
 using System;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Orchestrator.Fingerprints;
 
 namespace Credfeto.Orchestrator.Run;
@@ -11,12 +13,14 @@ namespace Credfeto.Orchestrator.Run;
 // only warns: the agent's work is already in GitHub
 public sealed partial class Session
 {
-    private void AfterSession(SessionState state)
+    private async ValueTask AfterSessionAsync(SessionState state, CancellationToken cancellationToken)
     {
         SessionRequest request = state.Request;
         _ = this.StateMarker(state: state, command: "clear", kind: "infra-failures");
         _ = this.StateMarker(state: state, command: "clear", kind: "preflight-failure");
-        (int idle, bool noProgress) = request.IsPullRequest ? this.PullRequestIdle(state) : (0, false);
+        (int idle, bool noProgress) = request.IsPullRequest
+            ? await this.PullRequestIdleAsync(state: state, cancellationToken: cancellationToken)
+            : (0, false);
 
         if (request.IsIssue && request.Flag("ISSUE_IDLE_ADVANCE"))
         {
@@ -38,11 +42,11 @@ public sealed partial class Session
 
         if (request.IsPullRequest)
         {
-            this.SavePullRequestFingerprints(state);
+            await this.SavePullRequestFingerprintsAsync(state, cancellationToken: cancellationToken);
         }
         else if (request.IsIssue)
         {
-            this.SaveIssueFingerprint(state);
+            await this.SaveIssueFingerprintAsync(state, cancellationToken: cancellationToken);
         }
 
         state.Answer.Verdict = SessionAnswer.Completed;
@@ -84,12 +88,18 @@ public sealed partial class Session
         }
     }
 
-    private void SavePullRequestFingerprints(SessionState state)
+    private async ValueTask SavePullRequestFingerprintsAsync(SessionState state, CancellationToken cancellationToken)
     {
         SessionRequest request = state.Request;
         string issue = request.Text("ORIGINAL_ISSUE_ID");
-        string? pullRequestFingerprint = this.PullRequestFingerprint(state);
-        string? issueFingerprint = issue.Length > 0 ? this.IssueFingerprint(state: state, number: issue) : string.Empty;
+        string? pullRequestFingerprint = await this.PullRequestFingerprintAsync(
+            state: state,
+            cancellationToken: cancellationToken
+        );
+        string? issueFingerprint =
+            issue.Length > 0
+                ? await this.IssueFingerprintAsync(state: state, number: issue, cancellationToken: cancellationToken)
+                : string.Empty;
 
         if (pullRequestFingerprint is not null && issueFingerprint is not null)
         {
@@ -140,10 +150,14 @@ public sealed partial class Session
         }
     }
 
-    private void SaveIssueFingerprint(SessionState state)
+    private async ValueTask SaveIssueFingerprintAsync(SessionState state, CancellationToken cancellationToken)
     {
         SessionRequest request = state.Request;
-        string? fingerprint = this.IssueFingerprint(state: state, number: request.ItemId);
+        string? fingerprint = await this.IssueFingerprintAsync(
+            state: state,
+            number: request.ItemId,
+            cancellationToken: cancellationToken
+        );
 
         if (fingerprint is null)
         {
@@ -167,15 +181,22 @@ public sealed partial class Session
     }
 
     // compute_pr_fingerprint: the pull request, the trusted logins and the inline review comments read now
-    private string? PullRequestFingerprint(SessionState state)
+    private async ValueTask<string?> PullRequestFingerprintAsync(
+        SessionState state,
+        CancellationToken cancellationToken
+    )
     {
         SessionRequest request = state.Request;
-        string? json = this.FetchPullRequestJson(state);
+        string? json = await this.FetchPullRequestJsonAsync(state, cancellationToken: cancellationToken);
         string trusted = request.Text("FINGERPRINT_TRUSTED");
         string? reviewComments =
             json is null || trusted.Length == 0
                 ? null
-                : this.FetchCommentList(state: state, read: "pr-review-comments");
+                : await this.FetchCommentListAsync(
+                    state: state,
+                    read: "pr-review-comments",
+                    cancellationToken: cancellationToken
+                );
 
         if (json is null || reviewComments is null)
         {
@@ -193,10 +214,18 @@ public sealed partial class Session
     }
 
     // compute_issue_fingerprint: the Issue read now, the trusted logins and whether its plan is Approved on the board
-    private string? IssueFingerprint(SessionState state, string number)
+    private async ValueTask<string?> IssueFingerprintAsync(
+        SessionState state,
+        string number,
+        CancellationToken cancellationToken
+    )
     {
         SessionRequest request = state.Request;
-        string? json = this.FetchIssueJson(state: state, number: number);
+        string? json = await this.FetchIssueJsonAsync(
+            state: state,
+            number: number,
+            cancellationToken: cancellationToken
+        );
         string trusted = request.Text("FINGERPRINT_TRUSTED");
 
         if (json is null || trusted.Length == 0)

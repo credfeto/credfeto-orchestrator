@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.Versioning;
+using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Run;
@@ -28,13 +30,15 @@ public sealed class PullRequestRestTools : IPullRequestRestTools
     private readonly PullRequestBlockedTools _checks;
     private readonly PullRequestBlockedNoticeTools _files;
     private readonly PullRequestReadTools _handing;
+    private readonly TimeProvider _time;
 
-    public PullRequestRestTools(ulong blockedSignals)
+    public PullRequestRestTools(ulong blockedSignals, TimeProvider time)
     {
+        this._time = time;
         this._blockedSignals = blockedSignals;
         this._checks = new(blockedSignals);
         this._files = new(blockedSignals);
-        this._handing = new(blockedSignals);
+        this._handing = new(blockedSignals: blockedSignals, time: time);
     }
 
     public bool SameWorkingDirectory(int child)
@@ -113,12 +117,12 @@ public sealed class PullRequestRestTools : IPullRequestRestTools
 
     public long Now()
     {
-        return LocalSteps.Now();
+        return this._time.GetUtcNow().ToUnixTimeSeconds();
     }
 
-    public void Pause(ReadOnlySpan<byte> seconds)
+    public ValueTask PauseAsync(ReadOnlyMemory<byte> seconds, CancellationToken cancellationToken)
     {
-        LocalSteps.Pause(seconds);
+        return LocalSteps.PauseAsync(seconds: seconds, timeProvider: this._time, cancellationToken: cancellationToken);
     }
 
     public byte[]? MakeTemporaryFile(IReadOnlyList<ReadOnlyMemory<byte>> environment)
@@ -139,9 +143,9 @@ public sealed class PullRequestRestTools : IPullRequestRestTools
         return LocalSteps.MakeDirectoryParents(directory);
     }
 
-    public byte[] ReadText(ReadOnlySpan<byte> path)
+    public ValueTask<byte[]> ReadTextAsync(ReadOnlyMemory<byte> path, CancellationToken cancellationToken)
     {
-        return LocalSteps.ReadText(path);
+        return LocalSteps.ReadTextAsync(path: path, cancellationToken: cancellationToken);
     }
 
     public bool IsRegularFile(ReadOnlySpan<byte> path)

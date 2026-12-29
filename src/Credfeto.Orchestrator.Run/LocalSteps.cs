@@ -1,15 +1,19 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
+using System.IO;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Run;
 
-// The small file and time steps the tick once ran as coreutils commands (sleep, mktemp, rm -f, mkdir -p, touch, cat,
-// date +%s), done in this process (slice 129 of 141 of #252): no command is looked up or started for them
+// The small file and time steps the tick once ran as coreutils commands (sleep, mktemp, rm -f, mkdir -p, touch and
+// cat), done in this process (slice 129 of 141 of #252): no command is looked up or started for them. The sleep is a
+// delay on the caller's TimeProvider and cat an asynchronous read; mktemp, rm, mkdir and touch are single system calls
+// with no asynchronous form, so they stay synchronous
 [SupportedOSPlatform("linux")]
 public static class LocalSteps
 {
@@ -18,9 +22,6 @@ public static class LocalSteps
 
     // EEXIST
     private const int EXISTS = 17;
-
-    // EINTR
-    private const int INTERRUPTED = 4;
 
     private const uint PRIVATE_FILE = 0x180;
 
@@ -31,44 +32,38 @@ public static class LocalSteps
     // As many names as mktemp tries before it gives up
     private const int ATTEMPTS = 100;
 
+    // cat's read size
+    private const int READ_CHUNK = 128 * 1024;
+
     private const string NAME_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
-    // date +%s
-    public static long Now()
-    {
-        return TimeProvider.System.GetUtcNow().ToUnixTimeSeconds();
-    }
-
-    // sleep <seconds>, as sleep(1) sleeps: nanosleep on this thread, again for what is left after a signal (no timer
-    // thread is started); nothing for none
-    public static void Pause(int seconds)
+    // sleep <seconds>: a delay on the time provider's clock; nothing for none
+    public static ValueTask PauseAsync(int seconds, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         if (seconds <= 0)
         {
-            return;
+            return ValueTask.CompletedTask;
         }
 
-        long[] requested = [seconds, 0];
-        long[] remaining = new long[2];
-
-        while (NativeMethods.Sleep(requested: requested, remaining: remaining) != 0)
-        {
-            if (Marshal.GetLastPInvokeError() != INTERRUPTED)
-            {
-                return;
-            }
-
-            (requested, remaining) = (remaining, requested);
-        }
+        return new(
+            Task.Delay(
+                delay: TimeSpan.FromSeconds(seconds),
+                timeProvider: timeProvider,
+                cancellationToken: cancellationToken
+            )
+        );
     }
 
     // sleep <seconds> for a plain decimal number of seconds; anything else sleeps not at all
-    public static void Pause(ReadOnlySpan<byte> seconds)
+    public static ValueTask PauseAsync(
+        ReadOnlyMemory<byte> seconds,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken
+    )
     {
-        if (PullRequestRead.Plain(text: seconds, value: out int value))
-        {
-            Pause(value);
-        }
+        return PullRequestRead.Plain(text: seconds.Span, value: out int value)
+            ? PauseAsync(seconds: value, timeProvider: timeProvider, cancellationToken: cancellationToken)
+            : ValueTask.CompletedTask;
     }
 
     // mktemp [--suffix=<suffix>] with TMPDIR as the environment gives it: a new empty file only this user may read and
@@ -120,10 +115,33 @@ public static class LocalSteps
         return ShellSteps.Touch(path) is null;
     }
 
-    // $(cat <path> 2>/dev/null): the content, NULs and trailing newlines dropped; empty when it cannot be read
-    public static byte[] ReadText(ReadOnlySpan<byte> path)
+    // $(cat <path> 2>/dev/null): the content, NULs and trailing newlines dropped; empty when it cannot be opened, what
+    // was read before the error when a read fails
+    public static async ValueTask<byte[]> ReadTextAsync(ReadOnlyMemory<byte> path, CancellationToken cancellationToken)
     {
-        return CommandSubstitution.Text(UnixFiles.ReadAsCat(Encoding.UTF8.GetString(path)));
+        using MemoryStream content = new();
+
+        try
+        {
+            await using FileStream file = new(
+                path: Encoding.UTF8.GetString(path.Span),
+                options: new FileStreamOptions
+                {
+                    Mode = FileMode.Open,
+                    Access = FileAccess.Read,
+                    Share = FileShare.ReadWrite | FileShare.Delete,
+                    Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
+                    BufferSize = 0,
+                }
+            );
+            await file.CopyToAsync(destination: content, bufferSize: READ_CHUNK, cancellationToken: cancellationToken);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // cat prints what it read before the error, and nothing when the file cannot be opened
+        }
+
+        return CommandSubstitution.Text(content.GetBuffer().AsSpan(start: 0, length: (int)content.Length));
     }
 
     private static int MakeFile(byte[] path)

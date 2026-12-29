@@ -1,5 +1,7 @@
 using System;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -11,45 +13,53 @@ namespace Credfeto.Orchestrator.Run.Tests;
 public sealed class IssueEntryGateTests : TestBase
 {
     [Fact]
-    public void AnApprovedListingThatCannotBeReadSkipsTheIssue()
+    public async Task AnApprovedListingThatCannotBeReadSkipsTheIssueAsync()
     {
         FakeIssuePathTools tools = new() { Approved = null };
 
-        IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+        IssueEntryDecision decision = await IssuePaths
+            .Path(tools)
+            .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
         AssertBoardUnread(decision: decision, tools: tools);
         Assert.Equal(expected: "approved-items o3", actual: tools.Calls[^1]);
     }
 
     [Fact]
-    public void ACardThatCannotBeReadSkipsTheIssue()
+    public async Task ACardThatCannotBeReadSkipsTheIssueAsync()
     {
         FakeIssuePathTools tools = new() { Card = ("unknown", "") };
 
-        IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+        IssueEntryDecision decision = await IssuePaths
+            .Path(tools)
+            .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
         AssertBoardUnread(decision: decision, tools: tools);
     }
 
     [Fact]
-    public void ACardTheShellCouldNotReadSkipsTheIssue()
+    public async Task ACardTheShellCouldNotReadSkipsTheIssueAsync()
     {
         FakeIssuePathTools tools = new();
         IssueEntryRequest request = IssueEntries.Request() with { ListingFetched = true, CachedPresence = "unknown" };
 
-        IssueEntryDecision decision = IssuePaths.Path(tools).Enter(request);
+        IssueEntryDecision decision = await IssuePaths
+            .Path(tools)
+            .EnterAsync(request, cancellationToken: this.CancellationToken());
 
         AssertBoardUnread(decision: decision, tools: tools);
         Assert.DoesNotContain(expected: "item-card", collection: tools.Calls, comparer: StringComparer.Ordinal);
     }
 
     [Fact]
-    public void ARepositoryWithNoBoardReadsNoBoardAndIsNotApproved()
+    public async Task ARepositoryWithNoBoardReadsNoBoardAndIsNotApprovedAsync()
     {
         FakeIssuePathTools tools = new();
         IssueEntryRequest request = IssueEntries.Request() with { ProjectId = string.Empty };
 
-        IssueEntryDecision decision = IssuePaths.Path(tools).Enter(request);
+        IssueEntryDecision decision = await IssuePaths
+            .Path(tools)
+            .EnterAsync(request, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: IssuePath.Work, actual: decision.Path.Verdict);
         Assert.Equal(expected: "false", actual: decision.PlanApprovedOrLater);
@@ -58,12 +68,14 @@ public sealed class IssueEntryGateTests : TestBase
     }
 
     [Fact]
-    public void ACardPastApprovedInTheListingIsAtOrPastApproved()
+    public async Task ACardPastApprovedInTheListingIsAtOrPastApprovedAsync()
     {
         FakeIssuePathTools tools = new();
         tools.Listing.Add(("acme/r1/7", "o4"));
 
-        IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+        IssueEntryDecision decision = await IssuePaths
+            .Path(tools)
+            .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: "true", actual: decision.PlanApprovedOrLater);
         Assert.Equal(expected: "clear plan-block", actual: tools.Calls[^3]);
@@ -73,7 +85,7 @@ public sealed class IssueEntryGateTests : TestBase
     // The plan gate behind the entry: an unchanged Issue with a plan posted whose card is not at or past Approved is
     // never worked, whatever its Blocked checks, budget, markers and board reads answered
     [Fact]
-    public void NoEntryAnswerLetsAnUnapprovedUnchangedIssueWithAPlanBeWorked()
+    public async Task NoEntryAnswerLetsAnUnapprovedUnchangedIssueWithAPlanBeWorkedAsync()
     {
         bool[] blockedLabels = [false, true];
         bool?[] markers = [false, true, null];
@@ -94,7 +106,13 @@ public sealed class IssueEntryGateTests : TestBase
                 {
                     foreach (bool? exactly in approved)
                     {
-                        AssertNotWorked(blocked: blocked, marker: marker, card: card, approved: exactly);
+                        await AssertNotWorkedAsync(
+                            blocked: blocked,
+                            marker: marker,
+                            card: card,
+                            approved: exactly,
+                            cancellationToken: this.CancellationToken()
+                        );
                     }
                 }
             }
@@ -103,7 +121,7 @@ public sealed class IssueEntryGateTests : TestBase
 
     // A board answer that cannot be read never lets the Issue through, whatever fingerprint was saved
     [Fact]
-    public void AnUnreadBoardNeverLetsAnIssueBeWorked()
+    public async Task AnUnreadBoardNeverLetsAnIssueBeWorkedAsync()
     {
         string[] saved = [string.Empty, IssueEntries.Fingerprint(json: IssuePaths.NO_PLAN, approved: true)];
 
@@ -114,7 +132,9 @@ public sealed class IssueEntryGateTests : TestBase
 
             foreach (FakeIssuePathTools tools in new[] { listing, card })
             {
-                IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+                IssueEntryDecision decision = await IssuePaths
+                    .Path(tools)
+                    .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
                 AssertBoardUnread(decision: decision, tools: tools);
             }
@@ -141,11 +161,12 @@ public sealed class IssueEntryGateTests : TestBase
         );
     }
 
-    private static void AssertNotWorked(
+    private static async ValueTask AssertNotWorkedAsync(
         bool blocked,
         bool? marker,
         (string Presence, string OptionId) card,
-        bool? approved
+        bool? approved,
+        CancellationToken cancellationToken
     )
     {
         FakeIssuePathTools tools = new()
@@ -160,7 +181,9 @@ public sealed class IssueEntryGateTests : TestBase
         tools.Markers["runaway-blocked"] = marker;
         tools.Markers["blocked-replan"] = marker;
 
-        IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+        IssueEntryDecision decision = await IssuePaths
+            .Path(tools)
+            .EnterAsync(IssueEntries.Request(), cancellationToken: cancellationToken);
 
         Assert.False(
             condition: StringComparer.Ordinal.Equals(x: decision.Path.Verdict, y: IssuePath.Work),

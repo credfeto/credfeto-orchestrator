@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -24,18 +26,18 @@ public sealed class SessionIdleTests : TestBase
     }
 
     [Fact]
-    public void ASessionThatIsNotAnIdleAdvanceResetsTheIdleCount()
+    public async Task ASessionThatIsNotAnIdleAdvanceResetsTheIdleCountAsync()
     {
-        _ = this.Run(SessionRequests.PullRequest());
+        _ = await this.RunAsync(SessionRequests.PullRequest(), cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: 1, actual: this._tools.Count(SAVED + "0"));
         Assert.Equal(expected: 0, actual: this._tools.Count("checks session-progress-reason"));
     }
 
     [Fact]
-    public void AnIdleAdvanceWithNothingMovedIsChargedAndJudgedForAStall()
+    public async Task AnIdleAdvanceWithNothingMovedIsChargedAndJudgedForAStallAsync()
     {
-        _ = this.Run(IdleAdvance());
+        _ = await this.RunAsync(IdleAdvance(), cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: 1, actual: this._tools.Count(SAVED + "2"));
         Assert.Equal(
@@ -50,11 +52,11 @@ public sealed class SessionIdleTests : TestBase
     }
 
     [Fact]
-    public void CiStillPendingAfterTheSessionIsNotCharged()
+    public async Task CiStillPendingAfterTheSessionIsNotChargedAsync()
     {
         this._tools.Answer(words: "predicate pr-has-pending-ci-checks", status: 0, output: string.Empty);
 
-        _ = this.Run(IdleAdvance());
+        _ = await this.RunAsync(IdleAdvance(), cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: 1, actual: this._tools.Count(SAVED + "1"));
         Assert.Contains(
@@ -65,7 +67,7 @@ public sealed class SessionIdleTests : TestBase
     }
 
     [Fact]
-    public void APullRequestSomeoneElseHoldsIsNotCharged()
+    public async Task APullRequestSomeoneElseHoldsIsNotChargedAsync()
     {
         this._tools.Answer(
             words: "discovery pr-fields-for",
@@ -73,17 +75,17 @@ public sealed class SessionIdleTests : TestBase
             output: SessionRequests.PullRequestFields(head: "head1", assignedToAnother: true)
         );
 
-        _ = this.Run(IdleAdvance());
+        _ = await this.RunAsync(IdleAdvance(), cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: 1, actual: this._tools.Count(SAVED + "1"));
     }
 
     [Fact]
-    public void ProgressTheSessionMadeResetsTheIdleCount()
+    public async Task ProgressTheSessionMadeResetsTheIdleCountAsync()
     {
         this._tools.Answer(words: "checks session-progress-reason", status: 0, output: "the head commit moved\n");
 
-        _ = this.Run(IdleAdvance());
+        _ = await this.RunAsync(IdleAdvance(), cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: 1, actual: this._tools.Count(SAVED + "0"));
         Assert.Contains(
@@ -94,7 +96,7 @@ public sealed class SessionIdleTests : TestBase
     }
 
     [Fact]
-    public void TheNewestTrustedCommentTheSessionWasGivenIsSavedAsSeen()
+    public async Task TheNewestTrustedCommentTheSessionWasGivenIsSavedAsSeenAsync()
     {
         this._tools.Answer(
             words: "predicate pr-latest-trusted-comment-timestamp",
@@ -102,7 +104,7 @@ public sealed class SessionIdleTests : TestBase
             output: "2026-12-01T10:00:00Z\n"
         );
 
-        _ = this.Run(SessionRequests.PullRequest());
+        _ = await this.RunAsync(SessionRequests.PullRequest(), cancellationToken: this.CancellationToken());
 
         Assert.Equal(
             expected: "2026-12-01T10:00:00Z\n",
@@ -117,11 +119,14 @@ public sealed class SessionIdleTests : TestBase
     }
 
     [Fact]
-    public void AFingerprintThatCannotBeWorkedOutOnlyWarns()
+    public async Task AFingerprintThatCannotBeWorkedOutOnlyWarnsAsync()
     {
         this._tools.GitHubAnswer = SessionOutput.Of(status: 1, output: string.Empty);
 
-        SessionAnswer answer = this.Run(SessionRequests.PullRequest());
+        SessionAnswer answer = await this.RunAsync(
+            SessionRequests.PullRequest(),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: SessionAnswer.Completed, actual: answer.Verdict);
         Assert.Contains(
@@ -140,8 +145,11 @@ public sealed class SessionIdleTests : TestBase
         return SessionRequests.PullRequest(("PR_IDLE_ADVANCE", "1"));
     }
 
-    private SessionAnswer Run(SessionRequest request)
+    private ValueTask<SessionAnswer> RunAsync(SessionRequest request, CancellationToken cancellationToken)
     {
-        return new Session(tools: this._tools, fingerprints: new FakeFingerprints()).Run(request);
+        return new Session(tools: this._tools, fingerprints: new FakeFingerprints()).RunAsync(
+            request,
+            cancellationToken: cancellationToken
+        );
     }
 }

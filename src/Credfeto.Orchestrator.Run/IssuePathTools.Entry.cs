@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -21,7 +23,7 @@ public sealed partial class IssuePathTools
 
     private static readonly string[] ClosedIssueLabels = ["Needs Investigation", "Blocked", "On-hold"];
 
-    public string? IssueJson(IssuePathRequest request)
+    public async ValueTask<string?> IssueJsonAsync(IssuePathRequest request, CancellationToken cancellationToken)
     {
         for (int attempt = 1; attempt <= request.FetchAttempts; ++attempt)
         {
@@ -46,7 +48,7 @@ public sealed partial class IssuePathTools
 
             if (attempt < request.FetchAttempts)
             {
-                Pause(request.FetchDelaySeconds);
+                await this.PauseAsync(seconds: request.FetchDelaySeconds, cancellationToken: cancellationToken);
             }
         }
 

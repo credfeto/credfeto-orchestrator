@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -341,9 +343,9 @@ internal sealed partial class RestRun
     }
 
     // $(cat <path> 2>/dev/null), read in this process
-    public byte[] Cat(ReadOnlyMemory<byte> path)
+    public ValueTask<byte[]> CatAsync(ReadOnlyMemory<byte> path, CancellationToken cancellationToken)
     {
-        return this.Tools.ReadText(path.Span);
+        return this.Tools.ReadTextAsync(path: path, cancellationToken: cancellationToken);
     }
 
     // rm -f <path> 2>/dev/null || true
@@ -376,10 +378,11 @@ internal sealed partial class RestRun
     }
 
     // sleep <seconds>
-    public void Sleep(ReadOnlyMemory<byte> seconds)
+    public ValueTask SleepAsync(ReadOnlyMemory<byte> seconds, CancellationToken cancellationToken)
     {
         this.Writes();
-        this.Tools.Pause(seconds.Span);
+
+        return this.Tools.PauseAsync(seconds: seconds, cancellationToken: cancellationToken);
     }
 
     // The GitHub call bash made with gh <arguments>, made by the tool's github-api (#2348) with the standard files io

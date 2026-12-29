@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.Versioning;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -21,9 +23,11 @@ public sealed partial class SessionTools : ISessionTools
     private readonly string _answer;
     private readonly string _command;
     private readonly string _mcpEndpoint;
+    private readonly TimeProvider _time;
 
-    public SessionTools(string answer, string command, string mcpEndpoint)
+    public SessionTools(string answer, string command, string mcpEndpoint, TimeProvider time)
     {
+        this._time = time;
         this._answer = answer;
         this._command = command;
         this._mcpEndpoint = mcpEndpoint;
@@ -227,12 +231,12 @@ public sealed partial class SessionTools : ISessionTools
 
     public DateTimeOffset Now()
     {
-        return TimeProvider.System.GetLocalNow();
+        return this._time.GetLocalNow();
     }
 
-    public void Pause(int seconds)
+    public ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
-        LocalSteps.Pause(seconds);
+        return LocalSteps.PauseAsync(seconds: seconds, timeProvider: this._time, cancellationToken: cancellationToken);
     }
 
     public void MarkStarted()

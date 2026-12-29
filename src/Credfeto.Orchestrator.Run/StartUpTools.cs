@@ -558,12 +558,11 @@ public sealed class StartUpTools : IStartUpTools
         return this._time.GetUtcNow().ToUnixTimeSeconds();
     }
 
-    public void Pause(int seconds)
+    public ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
-        if (OperatingSystem.IsLinux())
-        {
-            LocalSteps.Pause(seconds);
-        }
+        return OperatingSystem.IsLinux()
+            ? LocalSteps.PauseAsync(seconds: seconds, timeProvider: this._time, cancellationToken: cancellationToken)
+            : ValueTask.CompletedTask;
     }
 
     public string? Touch(ReadOnlySpan<byte> path)

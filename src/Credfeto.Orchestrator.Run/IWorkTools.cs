@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -95,13 +97,18 @@ public interface IWorkTools
     string? OpenPullRequestCount(WorkContext context, string branch);
 
     // Whether the pull request is labelled Blocked, or null when its labels could not be read (after the retries)
-    bool? PullRequestBlocked(WorkContext context, string number, WorkRetry retry);
+    ValueTask<bool?> PullRequestBlockedAsync(
+        WorkContext context,
+        string number,
+        WorkRetry retry,
+        CancellationToken cancellationToken
+    );
 
     // The pull request's JSON, as fetch_pr_json read it, or null when it could not be read (after the retries)
-    string? PullRequestJson(WorkContext context, WorkRetry retry);
+    ValueTask<string?> PullRequestJsonAsync(WorkContext context, WorkRetry retry, CancellationToken cancellationToken);
 
     // The pull request's review comments, or null when they could not be read (after the retries)
-    string? ReviewComments(WorkContext context, WorkRetry retry);
+    ValueTask<string?> ReviewCommentsAsync(WorkContext context, WorkRetry retry, CancellationToken cancellationToken);
 
     // The trusted logins the tool reads, or null when it could not (or answered nothing)
     string? TrustedLogins(WorkContext context, WorkTrustedQuery query);

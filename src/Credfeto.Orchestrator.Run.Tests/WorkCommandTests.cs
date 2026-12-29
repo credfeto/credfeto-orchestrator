@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -84,35 +85,48 @@ public sealed class WorkCommandTests : TestBase
     [InlineData("work-ready")]
     [InlineData("work-start")]
     [InlineData("work-prompts")]
-    public static void RecordsMissingTheContextAreNoRequest(string step)
+    public async Task RecordsMissingTheContextAreNoRequestAsync(string step)
     {
         List<string> records = [.. WorkRequests.Common(WorkContext.ISSUE)];
         records.RemoveAll(record => record.StartsWith("checkout=", StringComparison.Ordinal));
 
-        Assert.Null(WorkCommand.Answer(step: step, records: WorkRequests.Records(records), tools: new FakeWorkTools()));
-    }
-
-    [Fact]
-    public static void AnItemTypeThatIsNeitherIsNoRequest()
-    {
-        List<string> records = [.. WorkRequests.Common("Discussion"), "state-dir=/state", "rules=/rules"];
-
         Assert.Null(
-            WorkCommand.Answer(step: WorkReady.Step, records: WorkRequests.Records(records), tools: new FakeWorkTools())
+            await WorkCommand.AnswerAsync(
+                step: step,
+                records: WorkRequests.Records(records),
+                tools: new FakeWorkTools(),
+                cancellationToken: this.CancellationToken()
+            )
         );
     }
 
     [Fact]
-    public static void TheReadyStepAnswersItsRequest()
+    public async Task AnItemTypeThatIsNeitherIsNoRequestAsync()
+    {
+        List<string> records = [.. WorkRequests.Common("Discussion"), "state-dir=/state", "rules=/rules"];
+
+        Assert.Null(
+            await WorkCommand.AnswerAsync(
+                step: WorkReady.Step,
+                records: WorkRequests.Records(records),
+                tools: new FakeWorkTools(),
+                cancellationToken: this.CancellationToken()
+            )
+        );
+    }
+
+    [Fact]
+    public async Task TheReadyStepAnswersItsRequestAsync()
     {
         FakeWorkTools tools = new();
         tools.State["rate-limit"] = new(Status: 0, Output: string.Empty);
         List<string> records = [.. WorkRequests.Common(WorkContext.ISSUE), "state-dir=/state", "rules=/rules"];
 
-        WorkAnswer? answer = WorkCommand.Answer(
+        WorkAnswer? answer = await WorkCommand.AnswerAsync(
             step: WorkReady.Step,
             records: WorkRequests.Records(records),
-            tools: tools
+            tools: tools,
+            cancellationToken: this.CancellationToken()
         );
 
         Assert.Equal(expected: WorkReady.RATE_LIMITED, actual: answer?.Verdict);

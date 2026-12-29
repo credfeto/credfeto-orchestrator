@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
@@ -69,9 +71,11 @@ internal sealed class FakePullRequestReadTools : IPullRequestReadTools
         return this.GitHub.Count > 0 ? this.GitHub.Dequeue() : Output(status: 1, output: string.Empty);
     }
 
-    public void Pause(int seconds)
+    public ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
         this.Calls.Add("sleep " + seconds.ToString(CultureInfo.InvariantCulture));
+
+        return ValueTask.CompletedTask;
     }
 
     public byte[]? MakeTemporaryFile(IReadOnlyList<ReadOnlyMemory<byte>> environment)

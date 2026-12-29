@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -27,7 +29,7 @@ public interface IPullRequestReadTools : ICommandLookup
     byte[]? ReadAll(ReadOnlySpan<byte> file);
 
     // sleep <seconds>, in this process; nothing for none
-    void Pause(int seconds);
+    ValueTask PauseAsync(int seconds, CancellationToken cancellationToken);
 
     // $(mktemp) with TMPDIR as the environment has it, made in this process: the new file, or null when none could be
     // made

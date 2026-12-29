@@ -1,6 +1,8 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Orchestrator.Fingerprints;
 
 namespace Credfeto.Orchestrator.Run;
@@ -17,7 +19,12 @@ public sealed partial class WorkPrepare
     private const string DIRTY = "DIRTY";
 
     // Whether the pull request was rebased without the agent (the item is then done for this tick)
-    private bool Rebased(WorkPrepareRequest request, WorkPrepareState state, WorkTally tally)
+    private async ValueTask<bool> RebasedAsync(
+        WorkPrepareRequest request,
+        WorkPrepareState state,
+        WorkTally tally,
+        CancellationToken cancellationToken
+    )
     {
         WorkContext context = request.Context;
         bool behind =
@@ -39,7 +46,12 @@ public sealed partial class WorkPrepare
         }
 
         this._tools.Info(prefix + " rebased non-agentically - updating fingerprint");
-        this.SaveFingerprint(request: request, state: state, tally: tally);
+        await this.SaveFingerprintAsync(
+            request: request,
+            state: state,
+            tally: tally,
+            cancellationToken: cancellationToken
+        );
         this.ResetIdleBudget(context: context, tally: tally);
         tally.Unmark = WorkTally.UNMARK_ALWAYS;
 
@@ -48,10 +60,19 @@ public sealed partial class WorkPrepare
 
     // The rebase is durable in GitHub whatever happens next, so a fingerprint that cannot be worked out is only a
     // redundant re-evaluation next tick (#1090); one that cannot be written dies
-    private void SaveFingerprint(WorkPrepareRequest request, WorkPrepareState state, WorkTally tally)
+    private async ValueTask SaveFingerprintAsync(
+        WorkPrepareRequest request,
+        WorkPrepareState state,
+        WorkTally tally,
+        CancellationToken cancellationToken
+    )
     {
         WorkContext context = request.Context;
-        string? fingerprint = this.PullRequestFingerprint(request: request, state: state);
+        string? fingerprint = await this.PullRequestFingerprintAsync(
+            request: request,
+            state: state,
+            cancellationToken: cancellationToken
+        );
 
         if (fingerprint is null)
         {
@@ -126,12 +147,26 @@ public sealed partial class WorkPrepare
     }
 
     // compute_pr_fingerprint: the pull request, the trusted logins and its review comments read again
-    private string? PullRequestFingerprint(WorkPrepareRequest request, WorkPrepareState state)
+    private async ValueTask<string?> PullRequestFingerprintAsync(
+        WorkPrepareRequest request,
+        WorkPrepareState state,
+        CancellationToken cancellationToken
+    )
     {
         WorkContext context = request.Context;
-        string? json = this._tools.PullRequestJson(context: context, retry: request.Fetch);
+        string? json = await this._tools.PullRequestJsonAsync(
+            context: context,
+            retry: request.Fetch,
+            cancellationToken: cancellationToken
+        );
         string? trusted = json is null ? null : this.Trusted(request: request, state: state);
-        string? comments = trusted is null ? null : this._tools.ReviewComments(context: context, retry: request.Fetch);
+        string? comments = trusted is null
+            ? null
+            : await this._tools.ReviewCommentsAsync(
+                context: context,
+                retry: request.Fetch,
+                cancellationToken: cancellationToken
+            );
 
         if (comments is null)
         {

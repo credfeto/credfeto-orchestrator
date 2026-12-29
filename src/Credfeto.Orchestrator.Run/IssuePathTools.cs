@@ -5,6 +5,8 @@ using System.IO;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -21,6 +23,13 @@ public sealed partial class IssuePathTools : IIssuePathTools
 
     // The statuses a lib/git write or read takes as git's answer
     private static readonly int[] GitAnswers = [0, 1, 128, 129];
+
+    private readonly TimeProvider _time;
+
+    public IssuePathTools(TimeProvider time)
+    {
+        this._time = time;
+    }
 
     public void Info(string message)
     {
@@ -323,9 +332,9 @@ public sealed partial class IssuePathTools : IIssuePathTools
     }
 
     // sleep <seconds>, as fetch_issue_json slept between tries
-    private static void Pause(int seconds)
+    private ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
-        LocalSteps.Pause(seconds);
+        return LocalSteps.PauseAsync(seconds: seconds, timeProvider: this._time, cancellationToken: cancellationToken);
     }
 
     private static int? Count(string text)

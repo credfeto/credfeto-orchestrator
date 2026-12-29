@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -12,12 +14,12 @@ public sealed class SessionResultTests : TestBase
     private readonly FakeSessionTools _tools = new();
 
     [Fact]
-    public void ARateLimitSavesTheResumeTimeAndDies()
+    public async Task ARateLimitSavesTheResumeTimeAndDiesAsync()
     {
         this.Errored(apiStatus: "429");
         this._tools.Answer(words: "podman rate-limit-resume", status: 0, output: "1767000000\n");
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: SessionAnswer.Died, actual: answer.Verdict);
         Assert.Equal(expected: "Claude rate limited: You have hit your limit", actual: answer.DieMessage);
@@ -30,12 +32,12 @@ public sealed class SessionResultTests : TestBase
     }
 
     [Fact]
-    public void ARateLimitWithNoReadableResetTimeAsksForItsReport()
+    public async Task ARateLimitWithNoReadableResetTimeAsksForItsReportAsync()
     {
         this.Errored(apiStatus: "429");
         this._tools.Answer(words: "podman rate-limit-resume", status: 1, output: string.Empty);
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.True(condition: answer.ReportUnparseable, userMessage: "reported");
         Assert.Equal(expected: string.Empty, actual: answer.NoticeExtra);
@@ -43,12 +45,12 @@ public sealed class SessionResultTests : TestBase
     }
 
     [Fact]
-    public void ARateLimitTheToolCannotJudgeIsNeitherSavedNorReported()
+    public async Task ARateLimitTheToolCannotJudgeIsNeitherSavedNorReportedAsync()
     {
         this.Errored(apiStatus: "429");
         this._tools.Answer(words: "podman rate-limit-resume", status: 2, output: string.Empty);
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.False(condition: answer.ReportUnparseable, userMessage: "not reported");
         Assert.Equal(expected: 0, actual: this._tools.Count("state save-rate-limit"));
@@ -56,11 +58,11 @@ public sealed class SessionResultTests : TestBase
     }
 
     [Fact]
-    public void AnyOtherErrorDiesWithAClaudeErrorNotice()
+    public async Task AnyOtherErrorDiesWithAClaudeErrorNoticeAsync()
     {
         this.Errored(apiStatus: "500");
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: "Claude invocation failed: You have hit your limit", actual: answer.DieMessage);
         Assert.Equal(expected: "claude-error", actual: answer.NoticeKind);
@@ -73,22 +75,22 @@ public sealed class SessionResultTests : TestBase
     }
 
     [Fact]
-    public void AnIsErrorTheToolCannotReadIsTakenForAnError()
+    public async Task AnIsErrorTheToolCannotReadIsTakenForAnErrorAsync()
     {
         this._tools.Answer(words: "podman result-is-error", status: 2, output: string.Empty);
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: SessionAnswer.Died, actual: answer.Verdict);
         Assert.Equal(expected: 0, actual: this._tools.Count("state save-invocations"));
     }
 
     [Fact]
-    public void AResultTextTheToolCannotReadStopsTheRunWithTheOutcomeRecorded()
+    public async Task AResultTextTheToolCannotReadStopsTheRunWithTheOutcomeRecordedAsync()
     {
         this._tools.Answer(words: "podman result-text", status: 2, output: string.Empty);
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(
             expected: "Claude's result could not be read: /opt/tool podman gave no answer",
@@ -99,22 +101,22 @@ public sealed class SessionResultTests : TestBase
     }
 
     [Fact]
-    public void ARunWithNoResultObjectDies()
+    public async Task ARunWithNoResultObjectDiesAsync()
     {
         this._tools.Answer(words: "podman result-object-check", status: 0, output: "false\n");
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: "Claude did not return a result object", actual: answer.DieMessage);
         Assert.Empty(this._tools.Temporaries());
     }
 
     [Fact]
-    public void PermissionDenialsAreWarnedAndHandedBackForTheNotice()
+    public async Task PermissionDenialsAreWarnedAndHandedBackForTheNoticeAsync()
     {
         this._tools.Answer(words: "podman denials-summary", status: 0, output: "- Bash: git push\n- Write: a.txt\n");
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: "- Bash: git push\n- Write: a.txt", actual: answer.DenialsSummary);
         Assert.Equal(expected: "2", actual: answer.DenialsCount);
@@ -126,12 +128,12 @@ public sealed class SessionResultTests : TestBase
     }
 
     [Fact]
-    public void AStalledSessionIsHandedBackForTheAlert()
+    public async Task AStalledSessionIsHandedBackForTheAlertAsync()
     {
         this._tools.Answer(words: "podman tool-denied-quit", status: 0, output: string.Empty);
         this._tools.Answer(words: "state session-outcome", status: 0, output: "stalled\n");
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.True(condition: answer.Stalled, userMessage: "stalled");
         Assert.Equal(expected: "All done", actual: answer.StalledText);
@@ -139,11 +141,11 @@ public sealed class SessionResultTests : TestBase
     }
 
     [Fact]
-    public void AnOutcomeTheToolCannotJudgeIsNeitherRecordedNorAlerted()
+    public async Task AnOutcomeTheToolCannotJudgeIsNeitherRecordedNorAlertedAsync()
     {
         this._tools.Answer(words: "state session-outcome", status: 0, output: "maybe\n");
 
-        SessionAnswer answer = this.Run();
+        SessionAnswer answer = await this.RunAsync(cancellationToken: this.CancellationToken());
 
         Assert.False(condition: answer.Stalled, userMessage: "no alert");
         Assert.Equal(expected: 0, actual: this._tools.Count("state append-session-denials"));
@@ -156,8 +158,11 @@ public sealed class SessionResultTests : TestBase
         this._tools.Answer(words: "podman result-error-text", status: 0, output: "You have hit your limit\n");
     }
 
-    private SessionAnswer Run()
+    private ValueTask<SessionAnswer> RunAsync(CancellationToken cancellationToken)
     {
-        return new Session(tools: this._tools, fingerprints: new FakeFingerprints()).Run(SessionRequests.Issue());
+        return new Session(tools: this._tools, fingerprints: new FakeFingerprints()).RunAsync(
+            SessionRequests.Issue(),
+            cancellationToken: cancellationToken
+        );
     }
 }

@@ -1,3 +1,5 @@
+using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Orchestrator.Fingerprints;
 
 namespace Credfeto.Orchestrator.Run;
@@ -34,7 +36,7 @@ public sealed partial class Session
         }
     }
 
-    public SessionAnswer Run(SessionRequest request)
+    public async ValueTask<SessionAnswer> RunAsync(SessionRequest request, CancellationToken cancellationToken)
     {
         SessionState state = new(request);
         this._current = state;
@@ -51,7 +53,7 @@ public sealed partial class Session
             }
             else
             {
-                this.AfterSession(state);
+                await this.AfterSessionAsync(state, cancellationToken: cancellationToken);
             }
         }
         catch (SessionDiedException died)

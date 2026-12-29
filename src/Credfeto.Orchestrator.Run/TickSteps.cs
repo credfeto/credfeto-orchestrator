@@ -23,21 +23,38 @@ namespace Credfeto.Orchestrator.Run;
 public sealed class TickSteps : ITickSteps
 {
     private readonly Func<CancellationToken, ValueTask<string>> _resolveLogin;
+    private readonly TimeProvider _time;
 
-    // resolveLogin is resolve_gh_me (the start-up's GitHub login lookup)
-    public TickSteps(Func<CancellationToken, ValueTask<string>> resolveLogin)
+    // resolveLogin is resolve_gh_me (the start-up's GitHub login lookup); time is the clock the steps' retry delays
+    // wait on
+    public TickSteps(Func<CancellationToken, ValueTask<string>> resolveLogin, TimeProvider time)
     {
         this._resolveLogin = resolveLogin;
+        this._time = time;
     }
 
-    public IReadOnlyList<string>? PullRequestPathAnswer(IReadOnlyList<string> request)
+    public async ValueTask<IReadOnlyList<string>?> PullRequestPathAnswerAsync(
+        IReadOnlyList<string> request,
+        CancellationToken cancellationToken
+    )
     {
         PullRequestPathRequest? read = PullRequestPathRequest.Read(Bytes(request));
 
-        return read is null ? null : Fields(new PullRequestPath(new PullRequestPathSteps()).Decide(read).Answer());
+        if (read is null)
+        {
+            return null;
+        }
+
+        PullRequestPath path = new(new PullRequestPathSteps(this._time));
+        PullRequestPathDecision decision = await path.DecideAsync(request: read, cancellationToken: cancellationToken);
+
+        return Fields(decision.Answer());
     }
 
-    public IReadOnlyList<string>? IssuePathAnswer(IReadOnlyList<string> request)
+    public async ValueTask<IReadOnlyList<string>?> IssuePathAnswerAsync(
+        IReadOnlyList<string> request,
+        CancellationToken cancellationToken
+    )
     {
         IssueEntryRequest? read = IssueEntryRequest.Read(Bytes(request));
 
@@ -46,17 +63,26 @@ public sealed class TickSteps : ITickSteps
             return null;
         }
 
-        IssuePath path = new(tools: new IssuePathTools(), fingerprints: new FingerprintCalculator());
+        IssuePath path = new(tools: new IssuePathTools(this._time), fingerprints: new FingerprintCalculator());
 
-        return Fields(IssuePath.Answer(path.Enter(read)));
+        return Fields(IssuePath.Answer(await path.EnterAsync(entry: read, cancellationToken: cancellationToken)));
     }
 
-    public IReadOnlyList<string>? WorkStepAnswer(string step, IReadOnlyList<string> records)
+    public async ValueTask<IReadOnlyList<string>?> WorkStepAnswerAsync(
+        string step,
+        IReadOnlyList<string> records,
+        CancellationToken cancellationToken
+    )
     {
         WorkRecords? read = WorkRecords.Read(Bytes(records));
         WorkAnswer? answer = read is null
             ? null
-            : WorkCommand.Answer(step: step, records: read, tools: new WorkTools());
+            : await WorkCommand.AnswerAsync(
+                step: step,
+                records: read,
+                tools: new WorkTools(this._time),
+                cancellationToken: cancellationToken
+            );
 
         return answer is null ? null : Fields(answer.Bytes());
     }
@@ -80,7 +106,7 @@ public sealed class TickSteps : ITickSteps
 
         try
         {
-            return await RunSessionAsync(
+            return await this.RunSessionAsync(
                 request: request,
                 answerFile: answerFile,
                 cancellationToken: cancellationToken
@@ -92,7 +118,7 @@ public sealed class TickSteps : ITickSteps
         }
     }
 
-    private static async ValueTask<IReadOnlyList<string>?> RunSessionAsync(
+    private async ValueTask<IReadOnlyList<string>?> RunSessionAsync(
         SessionRequest request,
         string answerFile,
         CancellationToken cancellationToken
@@ -101,7 +127,8 @@ public sealed class TickSteps : ITickSteps
         SessionTools tools = new(
             answer: answerFile,
             command: request.Command,
-            mcpEndpoint: request.Text("CFWF_MCP_URL")
+            mcpEndpoint: request.Text("CFWF_MCP_URL"),
+            time: this._time
         );
         Session session = new(tools: tools, fingerprints: new FingerprintCalculator());
         string container = "orchestrator-" + request.Owner;
@@ -112,7 +139,7 @@ public sealed class TickSteps : ITickSteps
 
         try
         {
-            return Fields(session.Run(request).Bytes());
+            return Fields((await session.RunAsync(request, cancellationToken: cancellationToken)).Bytes());
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or Win32Exception)
         {

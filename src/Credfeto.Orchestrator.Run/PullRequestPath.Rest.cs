@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -7,21 +9,23 @@ namespace Credfeto.Orchestrator.Run;
 // message its reason names, and any other verdict is counted and recorded
 public sealed partial class PullRequestPath
 {
-    private PullRequestPathDecision Rest(
+    private async ValueTask<PullRequestPathDecision> RestAsync(
         PullRequestPathRequest request,
         PullRequestOpenRead read,
         byte[] login,
         PullRequestPathDecision item,
-        Func<bool>? issueChanged
+        Func<bool>? issueChanged,
+        CancellationToken cancellationToken
     )
     {
         item = item with { Serialise = true };
-        PullRequestPathRest rest = this._steps.Rest(
+        PullRequestPathRest rest = await this._steps.RestAsync(
             request: request,
             read: read,
             login: login,
             trustedLogins: item.TrustedLogins,
-            issueChanged: issueChanged
+            issueChanged: issueChanged,
+            cancellationToken: cancellationToken
         );
 
         if (rest.Records is not { } records)

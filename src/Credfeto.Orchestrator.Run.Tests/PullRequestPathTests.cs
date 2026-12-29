@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -9,11 +11,11 @@ namespace Credfeto.Orchestrator.Run.Tests;
 public sealed class PullRequestPathTests : TestBase
 {
     [Fact]
-    public static void AnOpenUnblockedPullRequestNoOneStandsOffGoesToWork()
+    public async Task AnOpenUnblockedPullRequestNoOneStandsOffGoesToWorkAsync()
     {
         FakePullRequestPathSteps steps = new();
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: PullRequestPathDecision.Work, actual: decision.Verdict);
         Assert.True(condition: decision.Serialise, userMessage: "an open, un-blocked pull request is active work");
@@ -29,11 +31,11 @@ public sealed class PullRequestPathTests : TestBase
     [InlineData(PullRequestRead.Closed, "no longer open - skipping", "not-open", false)]
     [InlineData(PullRequestRead.Refused, "the tool gave no usable answer - skipping this item for now", "error", true)]
     [InlineData("garbage", "the tool gave no usable answer - skipping this item for now", "error", true)]
-    public static void AReadThatIsNotOpenEndsTheItem(string verdict, string status, string counter, bool serialise)
+    public async Task AReadThatIsNotOpenEndsTheItemAsync(string verdict, string status, string counter, bool serialise)
     {
         FakePullRequestPathSteps steps = new() { ReadVerdict = verdict };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: PullRequestPathDecision.Skip, actual: decision.Verdict);
         Assert.Equal(expected: status, actual: decision.Status);
@@ -43,11 +45,11 @@ public sealed class PullRequestPathTests : TestBase
     }
 
     [Fact]
-    public static void AFailedFetchWarnsAsMainDid()
+    public async Task AFailedFetchWarnsAsMainDidAsync()
     {
         FakePullRequestPathSteps steps = new() { ReadVerdict = PullRequestRead.FetchFailed };
 
-        _ = Decide(steps);
+        _ = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(
             expected: "! Failed to fetch state for PR #5 in acme/r1 - skipping this item for now",
@@ -63,11 +65,11 @@ public sealed class PullRequestPathTests : TestBase
         "blocked - skipping (not counting as active work)",
         "side|notice"
     )]
-    public static void ABlockedPullRequestIsCountedBlockedAndNotSerialised(string side, string status, string taken)
+    public async Task ABlockedPullRequestIsCountedBlockedAndNotSerialisedAsync(string side, string status, string taken)
     {
         FakePullRequestPathSteps steps = new() { BlockedVerdict = PullRequestBlocked.StillBlocked, SideVerdict = side };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: "blocked", actual: decision.Counter);
         Assert.Equal(expected: status, actual: decision.Status);
@@ -83,11 +85,15 @@ public sealed class PullRequestPathTests : TestBase
     )]
     [InlineData(PullRequestBlocked.Refused, "skip", "the tool gave no usable answer - skipping this item for now")]
     [InlineData(PullRequestBlocked.Died, "died", "")]
-    public static void ABlockedStepThatCannotTellEndsTheItemSerialised(string verdict, string expected, string status)
+    public async Task ABlockedStepThatCannotTellEndsTheItemSerialisedAsync(
+        string verdict,
+        string expected,
+        string status
+    )
     {
         FakePullRequestPathSteps steps = new() { BlockedVerdict = verdict };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: expected, actual: decision.Verdict);
         Assert.Equal(expected: status, actual: decision.Status);
@@ -95,9 +101,12 @@ public sealed class PullRequestPathTests : TestBase
     }
 
     [Fact]
-    public static void ADiedBlockedStepNamesItsReason()
+    public async Task ADiedBlockedStepNamesItsReasonAsync()
     {
-        PullRequestPathDecision decision = Decide(new() { BlockedVerdict = PullRequestBlocked.Died });
+        PullRequestPathDecision decision = await DecideAsync(
+            new() { BlockedVerdict = PullRequestBlocked.Died },
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: "pr-counters", actual: decision.Reason);
     }
@@ -105,11 +114,11 @@ public sealed class PullRequestPathTests : TestBase
     [Theory]
     [InlineData(PullRequestBlockedSide.Died, "died", "env-unblocks")]
     [InlineData(PullRequestBlockedSide.Refused, "skip", "")]
-    public static void ASideThatCannotRunEndsTheItem(string side, string verdict, string reason)
+    public async Task ASideThatCannotRunEndsTheItemAsync(string side, string verdict, string reason)
     {
         FakePullRequestPathSteps steps = new() { BlockedVerdict = PullRequestBlocked.Blocked, SideVerdict = side };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: verdict, actual: decision.Verdict);
         Assert.Equal(expected: reason, actual: decision.Reason);
@@ -117,7 +126,7 @@ public sealed class PullRequestPathTests : TestBase
     }
 
     [Fact]
-    public static void ARefusedNoticeFailsClosed()
+    public async Task ARefusedNoticeFailsClosedAsync()
     {
         FakePullRequestPathSteps steps = new()
         {
@@ -125,7 +134,7 @@ public sealed class PullRequestPathTests : TestBase
             NoticeVerdict = PullRequestBlockedNotice.Refused,
         };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: "error", actual: decision.Counter);
         Assert.True(condition: decision.Serialise, userMessage: "an unusable answer serialises the repository");
@@ -146,11 +155,11 @@ public sealed class PullRequestPathTests : TestBase
         "the tool gave no usable answer - skipping this item for now",
         true
     )]
-    public static void AStandOffEndsTheItem(string verdict, string counter, string status, bool serialise)
+    public async Task AStandOffEndsTheItemAsync(string verdict, string counter, string status, bool serialise)
     {
         FakePullRequestPathSteps steps = new() { StandOffVerdict = verdict };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: PullRequestPathDecision.Skip, actual: decision.Verdict);
         Assert.Equal(expected: counter, actual: decision.Counter);
@@ -160,22 +169,28 @@ public sealed class PullRequestPathTests : TestBase
     }
 
     [Fact]
-    public static void WithNoLoginTheStandOffResolvesOneFirst()
+    public async Task WithNoLoginTheStandOffResolvesOneFirstAsync()
     {
         FakePullRequestPathSteps steps = new();
 
-        PullRequestPathDecision decision = new PullRequestPath(steps).Decide(PullRequestPaths.Request(login: ""));
+        PullRequestPathDecision decision = await new PullRequestPath(steps).DecideAsync(
+            PullRequestPaths.Request(login: ""),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: "read 5 as |blocked 5|login|standoff as bot|rest 5 as bot", actual: Taken(steps));
         Assert.Equal(expected: "bot", actual: System.Text.Encoding.ASCII.GetString(decision.Login));
     }
 
     [Fact]
-    public static void ALoginThatCannotBeResolvedIsAnUnknownOwner()
+    public async Task ALoginThatCannotBeResolvedIsAnUnknownOwnerAsync()
     {
         FakePullRequestPathSteps steps = new() { Login = null };
 
-        PullRequestPathDecision decision = new PullRequestPath(steps).Decide(PullRequestPaths.Request(login: ""));
+        PullRequestPathDecision decision = await new PullRequestPath(steps).DecideAsync(
+            PullRequestPaths.Request(login: ""),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(
             expected: "failed to determine who owns the PR - skipping this item for now",
@@ -255,7 +270,7 @@ public sealed class PullRequestPathTests : TestBase
         "error",
         "the tool gave no usable answer - skipping this item for now"
     )]
-    public static void TheRestsVerdictIsCountedAsMainCountedIt(
+    public async Task TheRestsVerdictIsCountedAsMainCountedItAsync(
         string verdict,
         string detail,
         string counter,
@@ -264,7 +279,7 @@ public sealed class PullRequestPathTests : TestBase
     {
         FakePullRequestPathSteps steps = new() { RestVerdict = verdict, RestDetail = detail };
 
-        PullRequestPathDecision decision = Decide(steps);
+        PullRequestPathDecision decision = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: PullRequestPathDecision.Skip, actual: decision.Verdict);
         Assert.Equal(expected: counter, actual: decision.Counter);
@@ -277,18 +292,24 @@ public sealed class PullRequestPathTests : TestBase
     [InlineData("session-dir")]
     [InlineData("merge-state-file")]
     [InlineData("ci-state-file")]
-    public static void ARestDeathIsOneshots(string reason)
+    public async Task ARestDeathIsOneshotsAsync(string reason)
     {
-        PullRequestPathDecision decision = Decide(new() { RestVerdict = PullRequestRest.Died, RestDetail = reason });
+        PullRequestPathDecision decision = await DecideAsync(
+            new() { RestVerdict = PullRequestRest.Died, RestDetail = reason },
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: PullRequestPathDecision.Died, actual: decision.Verdict);
         Assert.Equal(expected: reason, actual: decision.Reason);
     }
 
     [Fact]
-    public static void ARefusedRestFailsClosedWithoutRecords()
+    public async Task ARefusedRestFailsClosedWithoutRecordsAsync()
     {
-        PullRequestPathDecision decision = Decide(new() { RestRefused = true });
+        PullRequestPathDecision decision = await DecideAsync(
+            new() { RestRefused = true },
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: "error", actual: decision.Counter);
         Assert.True(condition: decision.Serialise, userMessage: "a refused rest serialises the repository");
@@ -296,18 +317,21 @@ public sealed class PullRequestPathTests : TestBase
     }
 
     [Fact]
-    public static void TheDirectPathNeverAsksTheIssueCheck()
+    public async Task TheDirectPathNeverAsksTheIssueCheckAsync()
     {
         FakePullRequestPathSteps steps = new() { RestChecksIssue = true };
 
-        _ = Decide(steps);
+        _ = await DecideAsync(steps, cancellationToken: this.CancellationToken());
 
         Assert.Null(steps.IssueChangedAnswer);
     }
 
-    private static PullRequestPathDecision Decide(FakePullRequestPathSteps steps)
+    private static ValueTask<PullRequestPathDecision> DecideAsync(
+        FakePullRequestPathSteps steps,
+        CancellationToken cancellationToken
+    )
     {
-        return new PullRequestPath(steps).Decide(PullRequestPaths.Request());
+        return new PullRequestPath(steps).DecideAsync(PullRequestPaths.Request(), cancellationToken: cancellationToken);
     }
 
     private static string Taken(FakePullRequestPathSteps steps)

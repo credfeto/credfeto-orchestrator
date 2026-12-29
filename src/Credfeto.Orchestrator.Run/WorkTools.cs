@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.Versioning;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -20,6 +22,13 @@ public sealed partial class WorkTools : IWorkTools
     // The statuses a lib/git write or read takes as git's answer
     private static readonly int[] GitAnswers = [0, 1, 128, 129];
 
+    private readonly TimeProvider _time;
+
+    public WorkTools(TimeProvider time)
+    {
+        this._time = time;
+    }
+
     public void Info(string message)
     {
         byte[] line = BashLog.InfoLine(message: Bytes(message), terminal: Terminal.Is(Terminal.OUTPUT));
@@ -34,7 +43,7 @@ public sealed partial class WorkTools : IWorkTools
 
     public DateTimeOffset Now()
     {
-        return TimeProvider.System.GetUtcNow();
+        return this._time.GetUtcNow();
     }
 
     public bool IsDirectory(string path)
@@ -219,9 +228,13 @@ public sealed partial class WorkTools : IWorkTools
         return status == 0 && text.Length > 0 ? text : null;
     }
 
-    public string? ReviewComments(WorkContext context, WorkRetry retry)
+    public ValueTask<string?> ReviewCommentsAsync(
+        WorkContext context,
+        WorkRetry retry,
+        CancellationToken cancellationToken
+    )
     {
-        return Retried(retry: retry, read: () =>
+        return this.RetriedAsync(retry: retry, cancellationToken: cancellationToken, read: () =>
             ReadWithMcp(
                 context: context,
                 arguments: ["github", "pr-review-comments", "--repo", context.Repository, "--pr", context.Number]
@@ -232,16 +245,25 @@ public sealed partial class WorkTools : IWorkTools
         );
     }
 
-    public string? PullRequestJson(WorkContext context, WorkRetry retry)
+    public ValueTask<string?> PullRequestJsonAsync(
+        WorkContext context,
+        WorkRetry retry,
+        CancellationToken cancellationToken
+    )
     {
-        return Retried(retry: retry, read: () =>
+        return this.RetriedAsync(retry: retry, cancellationToken: cancellationToken, read: () =>
             PullRequestFields(context: context, number: context.Number, fields: PULL_REQUEST_FIELDS)
         );
     }
 
-    public bool? PullRequestBlocked(WorkContext context, string number, WorkRetry retry)
+    public async ValueTask<bool?> PullRequestBlockedAsync(
+        WorkContext context,
+        string number,
+        WorkRetry retry,
+        CancellationToken cancellationToken
+    )
     {
-        string? labels = Retried(retry: retry, read: () =>
+        string? labels = await this.RetriedAsync(retry: retry, cancellationToken: cancellationToken, read: () =>
             PullRequestFields(context: context, number: number, fields: "labels")
         );
 

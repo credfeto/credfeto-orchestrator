@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -59,7 +61,7 @@ public interface IPullRequestRestTools : ICommandLookup
     long Now();
 
     // sleep <seconds> (a plain decimal number; anything else does not sleep)
-    void Pause(ReadOnlySpan<byte> seconds);
+    ValueTask PauseAsync(ReadOnlyMemory<byte> seconds, CancellationToken cancellationToken);
 
     // $(mktemp --suffix=.json) with TMPDIR as the environment has it: the new file, or null when none could be made
     byte[]? MakeTemporaryFile(IReadOnlyList<ReadOnlyMemory<byte>> environment);
@@ -71,7 +73,7 @@ public interface IPullRequestRestTools : ICommandLookup
     bool MakeDirectoryParents(ReadOnlySpan<byte> directory);
 
     // $(cat <path> 2>/dev/null): NULs and trailing newlines dropped, empty when it cannot be read
-    byte[] ReadText(ReadOnlySpan<byte> path);
+    ValueTask<byte[]> ReadTextAsync(ReadOnlyMemory<byte> path, CancellationToken cancellationToken);
 
     // lib/core's info of the message, on this process's stdout, coloured when it is a terminal ([ -t 1 ])
     void Info(ReadOnlySpan<byte> message);

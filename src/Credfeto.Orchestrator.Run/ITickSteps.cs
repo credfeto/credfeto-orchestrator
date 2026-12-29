@@ -10,13 +10,23 @@ namespace Credfeto.Orchestrator.Run;
 public interface ITickSteps
 {
     // run pr-path
-    IReadOnlyList<string>? PullRequestPathAnswer(IReadOnlyList<string> request);
+    ValueTask<IReadOnlyList<string>?> PullRequestPathAnswerAsync(
+        IReadOnlyList<string> request,
+        CancellationToken cancellationToken
+    );
 
     // run issue-path
-    IReadOnlyList<string>? IssuePathAnswer(IReadOnlyList<string> request);
+    ValueTask<IReadOnlyList<string>?> IssuePathAnswerAsync(
+        IReadOnlyList<string> request,
+        CancellationToken cancellationToken
+    );
 
     // run work-prepare, work-ready, work-start or work-prompts, given its name=value records
-    IReadOnlyList<string>? WorkStepAnswer(string step, IReadOnlyList<string> records);
+    ValueTask<IReadOnlyList<string>?> WorkStepAnswerAsync(
+        string step,
+        IReadOnlyList<string> records,
+        CancellationToken cancellationToken
+    );
 
     // run session, given its NAME=value records
     ValueTask<IReadOnlyList<string>?> SessionRunAnswerAsync(

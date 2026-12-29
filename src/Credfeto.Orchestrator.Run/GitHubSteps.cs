@@ -12,7 +12,9 @@ namespace Credfeto.Orchestrator.Run;
 // invitations (lib/github's accept_owner_repo_invitations) and resolving the GitHub login (resolve_gh_me, with main's
 // warning when it fails). Each read is the command bash ran, the tool run again as a process with the same arguments
 // (IStartUpTools.ToolReadAsync), read as bash read it: through $(...) and the same tests. This process therefore starts
-// no HTTP client, socket or timer of its own before run exec replaces it with oneshot.
+// no HTTP client or socket of its own. The delay between login tries is a timer on the tool's clock: run tick runs the
+// whole tick in this process, and run exec --start-up (which no host runs since run tick) starts it before its execv
+// only after a failed try.
 public sealed class GitHubSteps
 {
     private const int DIE_STATUS = 1;
@@ -404,7 +406,7 @@ public sealed class GitHubSteps
 
             if (attempt < attempts && delay > 0)
             {
-                this._tools.Pause(delay);
+                await this._tools.PauseAsync(seconds: delay, cancellationToken: cancellationToken);
             }
         }
 

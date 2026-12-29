@@ -60,7 +60,12 @@ public static class SessionCommand
             return RunCommandRunner.Usage;
         }
 
-        SessionTools tools = new(answer: args[3], command: request.Command, mcpEndpoint: request.Text("CFWF_MCP_URL"));
+        SessionTools tools = new(
+            answer: args[3],
+            command: request.Command,
+            mcpEndpoint: request.Text("CFWF_MCP_URL"),
+            time: TimeProvider.System
+        );
         Session session = new(tools: tools, fingerprints: new FingerprintCalculator());
         using PosixSignalRegistration terminate = OnSignal(
             signal: PosixSignal.SIGTERM,
@@ -80,7 +85,7 @@ public static class SessionCommand
             tools: tools,
             request: request
         );
-        SessionAnswer answer = session.Run(request);
+        SessionAnswer answer = await session.RunAsync(request, cancellationToken: cancellationToken);
         await File.WriteAllBytesAsync(path: args[3], bytes: answer.Bytes(), cancellationToken: cancellationToken);
 
         return RunCommandRunner.Ready;

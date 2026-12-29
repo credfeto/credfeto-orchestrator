@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace Credfeto.Orchestrator.Run.Tests;
@@ -202,18 +204,24 @@ internal static class RestCases
     }
 
     // The answer with each NUL written \0
-    public static string Take(FakePullRequestRestTools tools)
+    public static ValueTask<string> TakeAsync(FakePullRequestRestTools tools, CancellationToken cancellationToken)
     {
-        return Take(tools: tools, request: Request(), read: Read());
+        return TakeAsync(tools: tools, request: Request(), read: Read(), cancellationToken: cancellationToken);
     }
 
-    public static string Take(FakePullRequestRestTools tools, PullRequestRestRequest request, PullRequestOpenRead read)
+    public static async ValueTask<string> TakeAsync(
+        FakePullRequestRestTools tools,
+        PullRequestRestRequest request,
+        PullRequestOpenRead read,
+        CancellationToken cancellationToken
+    )
     {
-        byte[] answer = new PullRequestRest(tools).Take(
+        byte[] answer = await new PullRequestRest(tools).TakeAsync(
             request: request,
             read: read,
             trustedLogins: Encoding.UTF8.GetBytes(LOGINS),
-            child: 1
+            child: 1,
+            cancellationToken: cancellationToken
         );
 
         return Escaped(answer);

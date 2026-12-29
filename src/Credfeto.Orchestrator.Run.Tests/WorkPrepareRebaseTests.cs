@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -23,9 +25,12 @@ public sealed class WorkPrepareRebaseTests : TestBase
     }
 
     [Fact]
-    public void ABehindPullRequestIsRebasedPushedAndItsIdleBudgetReset()
+    public async Task ABehindPullRequestIsRebasedPushedAndItsIdleBudgetResetAsync()
     {
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
         Assert.Equal(expected: WorkTally.UNMARK_ALWAYS, actual: answer.Tally.Unmark);
@@ -49,10 +54,11 @@ public sealed class WorkPrepareRebaseTests : TestBase
     }
 
     [Fact]
-    public void TheTrustedLoginsTheRunReadAreUsedForTheFingerprint()
+    public async Task TheTrustedLoginsTheRunReadAreUsedForTheFingerprintAsync()
     {
-        WorkAnswer answer = this.Decide(
-            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=DIRTY", "trusted=[\"someone\"]")
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=DIRTY", "trusted=[\"someone\"]"),
+            cancellationToken: this.CancellationToken()
         );
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
@@ -65,10 +71,11 @@ public sealed class WorkPrepareRebaseTests : TestBase
     }
 
     [Fact]
-    public void AnUnaddressedTrustedCommentGoesToTheAgentInsteadOfARebase()
+    public async Task AnUnaddressedTrustedCommentGoesToTheAgentInsteadOfARebaseAsync()
     {
-        WorkAnswer answer = this.Decide(
-            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND", "unaddressed=true")
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND", "unaddressed=true"),
+            cancellationToken: this.CancellationToken()
         );
 
         Assert.Equal(expected: WorkTally.CONTINUE, actual: answer.Verdict);
@@ -79,11 +86,14 @@ public sealed class WorkPrepareRebaseTests : TestBase
     }
 
     [Fact]
-    public void ARebaseWithConflictsIsHandedToTheAgent()
+    public async Task ARebaseWithConflictsIsHandedToTheAgentAsync()
     {
         this._tools.Failing.Add("checkout " + WorkRequests.CHECKOUT + " feat/5-x");
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.CONTINUE, actual: answer.Verdict);
         Assert.Equal(expected: string.Empty, actual: answer.Tally.Unmark);
@@ -100,12 +110,15 @@ public sealed class WorkPrepareRebaseTests : TestBase
     }
 
     [Fact]
-    public void OriginsCommitsTheLocalBranchNeverHeldAreNeverForcePushedAway()
+    public async Task OriginsCommitsTheLocalBranchNeverHeldAreNeverForcePushedAwayAsync()
     {
         this._tools.Heads = "0123456789abcdef0123 refs/heads/feat/5-x\nfeed refs/heads/other/feat/5-x";
         this._tools.Held = ["aaa", "bbb"];
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.CONTINUE, actual: answer.Verdict);
         Assert.DoesNotContain(expected: "push", collection: this._tools.Calls, comparer: StringComparer.Ordinal);
@@ -117,13 +130,16 @@ public sealed class WorkPrepareRebaseTests : TestBase
     }
 
     [Fact]
-    public void OriginsHeadTheLocalBranchHeldIsForcePushed()
+    public async Task OriginsHeadTheLocalBranchHeldIsForcePushedAsync()
     {
         this._tools.Heads = "0123 refs/heads/feat/5-x";
         this._tools.Held = ["aaa", "bbb"];
         this._tools.Ancestors.Add("0123 bbb");
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
         Assert.Contains(
@@ -135,11 +151,14 @@ public sealed class WorkPrepareRebaseTests : TestBase
     }
 
     [Fact]
-    public void ARemoteThatCannotBeReadIsNotForcePushed()
+    public async Task ARemoteThatCannotBeReadIsNotForcePushedAsync()
     {
         this._tools.Heads = null;
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.CONTINUE, actual: answer.Verdict);
         Assert.DoesNotContain(expected: "push", collection: this._tools.Calls, comparer: StringComparer.Ordinal);
@@ -151,11 +170,14 @@ public sealed class WorkPrepareRebaseTests : TestBase
     }
 
     [Fact]
-    public void AFingerprintThatCannotBeWorkedOutIsAnErrorAndTheBudgetIsStillReset()
+    public async Task AFingerprintThatCannotBeWorkedOutIsAnErrorAndTheBudgetIsStillResetAsync()
     {
         this._tools.Json = null;
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
         Assert.Equal(expected: 1, actual: answer.Tally.Errors);
@@ -174,22 +196,28 @@ public sealed class WorkPrepareRebaseTests : TestBase
     }
 
     [Fact]
-    public void AFingerprintThatCannotBeWrittenDies()
+    public async Task AFingerprintThatCannotBeWrittenDiesAsync()
     {
         this._tools.WriteDeath = "Failed to write fingerprint file: /s/PullRequest_5.fingerprint";
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.DIED, actual: answer.Verdict);
         Assert.Equal(expected: this._tools.WriteDeath, actual: answer.Message);
     }
 
     [Fact]
-    public void CountersThatCannotBeReadAreLeftAsTheyAre()
+    public async Task CountersThatCannotBeReadAreLeftAsTheyAreAsync()
     {
         this._tools.State["invocations"] = new(Status: 0, Output: "four 2");
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
         Assert.Equal(
@@ -205,11 +233,14 @@ public sealed class WorkPrepareRebaseTests : TestBase
     }
 
     [Fact]
-    public void CountersThatCannotBeWrittenDie()
+    public async Task CountersThatCannotBeWrittenDieAsync()
     {
         this._tools.Failing.Add(SAVE_INVOCATIONS);
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.DIED, actual: answer.Verdict);
         Assert.Equal(
@@ -218,9 +249,12 @@ public sealed class WorkPrepareRebaseTests : TestBase
         );
     }
 
-    private WorkAnswer Decide(WorkPrepareRequest request)
+    private ValueTask<WorkAnswer> DecideAsync(WorkPrepareRequest request, CancellationToken cancellationToken)
     {
-        return new WorkPrepare(tools: this._tools, fingerprints: WorkRequests.Fingerprints).Decide(request);
+        return new WorkPrepare(tools: this._tools, fingerprints: WorkRequests.Fingerprints).DecideAsync(
+            request,
+            cancellationToken: cancellationToken
+        );
     }
 
     private static string Fingerprint(string trusted)

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -13,9 +15,17 @@ public sealed partial class WorkPrepare
     private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
 
     // The checkout's status after the dirty checkout of another item was dealt with, and why it was not stashed
-    private (int Status, string Reason) DirtyOfAnother(WorkPrepareRequest request, WorkPrepareState state)
+    private async ValueTask<(int Status, string Reason)> DirtyOfAnotherAsync(
+        WorkPrepareRequest request,
+        WorkPrepareState state,
+        CancellationToken cancellationToken
+    )
     {
-        (int owned, string owner) = this.OwnedByQueuedItem(request: request, dirty: state.Dirty);
+        (int owned, string owner) = await this.OwnedByQueuedItemAsync(
+            request: request,
+            dirty: state.Dirty,
+            cancellationToken: cancellationToken
+        );
 
         switch (owned)
         {
@@ -68,7 +78,11 @@ public sealed partial class WorkPrepare
 
     // 0 with the owner ("Issue #n" or "PullRequest #n") when another queued item owns the dirty branch, 1 when none
     // does, 2 when it could not be told (with a warning)
-    private (int Status, string Owner) OwnedByQueuedItem(WorkPrepareRequest request, string dirty)
+    private async ValueTask<(int Status, string Owner)> OwnedByQueuedItemAsync(
+        WorkPrepareRequest request,
+        string dirty,
+        CancellationToken cancellationToken
+    )
     {
         WorkContext context = request.Context;
 
@@ -116,16 +130,24 @@ public sealed partial class WorkPrepare
 
         string[] heads = onHead.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
-        return this.Owner(request: request, dirty: dirty, issues: issues, pullRequests: pullRequests, heads: heads);
+        return await this.OwnerAsync(
+            request: request,
+            dirty: dirty,
+            issues: issues,
+            pullRequests: pullRequests,
+            heads: heads,
+            cancellationToken: cancellationToken
+        );
     }
 
     // A queued Issue owns the branch unless an open pull request on it is Blocked; else a queued pull request on it
-    private (int Status, string Owner) Owner(
+    private async ValueTask<(int Status, string Owner)> OwnerAsync(
         WorkPrepareRequest request,
         string dirty,
         List<string> issues,
         List<string> pullRequests,
-        string[] heads
+        string[] heads,
+        CancellationToken cancellationToken
     )
     {
         if (issues.Count > 0)
@@ -134,10 +156,11 @@ public sealed partial class WorkPrepare
 
             foreach (string head in heads)
             {
-                bool? labelled = this._tools.PullRequestBlocked(
+                bool? labelled = await this._tools.PullRequestBlockedAsync(
                     context: request.Context,
                     number: head,
-                    retry: request.Fetch
+                    retry: request.Fetch,
+                    cancellationToken: cancellationToken
                 );
 
                 if (labelled is null)

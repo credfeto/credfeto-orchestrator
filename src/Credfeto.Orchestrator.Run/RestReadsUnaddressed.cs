@@ -1,5 +1,7 @@
 using System;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Run;
@@ -14,9 +16,12 @@ namespace Credfeto.Orchestrator.Run;
 internal static class RestReadsUnaddressed
 {
     // pr_has_unaddressed_comment=false, then true when pr_json_has_unaddressed_trusted_comment says so
-    public static bool HasUnaddressed(RestRun run)
+    public static async ValueTask<bool> HasUnaddressedAsync(RestRun run, CancellationToken cancellationToken)
     {
-        byte[] lastSeen = run.CatIfFile(run.SessionFile(".last-agent-comment-seen"));
+        byte[] lastSeen = await run.CatIfFileAsync(
+            path: run.SessionFile(".last-agent-comment-seen"),
+            cancellationToken: cancellationToken
+        );
         byte[] latest = Latest(run);
 
         return latest.Length > 0 && (lastSeen.Length == 0 || IsAfter(run: run, latest: latest, lastSeen: lastSeen));

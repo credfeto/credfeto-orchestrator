@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
@@ -70,14 +72,23 @@ internal sealed class FakePullRequestPathSteps : IPullRequestPathSteps
         this.Lines.Add("! " + message);
     }
 
-    public byte[]? ResolveLogin(PullRequestPathRequest request)
+    public ValueTask<byte[]?> ResolveLoginAsync(PullRequestPathRequest request, CancellationToken cancellationToken)
     {
         this.Taken.Add("login");
 
-        return this.Login;
+        return ValueTask.FromResult(this.Login);
     }
 
-    public PullRequestPathRead Read(PullRequestPathRequest request, ReadOnlyMemory<byte> login)
+    public ValueTask<PullRequestPathRead> ReadAsync(
+        PullRequestPathRequest request,
+        ReadOnlyMemory<byte> login,
+        CancellationToken cancellationToken
+    )
+    {
+        return ValueTask.FromResult(this.Answered(request: request, login: login));
+    }
+
+    private PullRequestPathRead Answered(PullRequestPathRequest request, ReadOnlyMemory<byte> login)
     {
         this.Taken.Add("read " + request.NumberText + " as " + Encoding.UTF8.GetString(login.Span));
         PullRequestOpenRead open = new(
@@ -133,11 +144,21 @@ internal sealed class FakePullRequestPathSteps : IPullRequestPathSteps
         return (this.TrustedLoginsRefused ? null : this.TrustedLoginsAnswer, this.TrustedLoginsRefused);
     }
 
-    public PullRequestPathRest Rest(
+    public ValueTask<PullRequestPathRest> RestAsync(
         PullRequestPathRequest request,
         PullRequestOpenRead read,
         ReadOnlyMemory<byte> login,
         ReadOnlyMemory<byte> trustedLogins,
+        Func<bool>? issueChanged,
+        CancellationToken cancellationToken
+    )
+    {
+        return ValueTask.FromResult(this.Rested(request: request, login: login, issueChanged: issueChanged));
+    }
+
+    private PullRequestPathRest Rested(
+        PullRequestPathRequest request,
+        ReadOnlyMemory<byte> login,
         Func<bool>? issueChanged
     )
     {
@@ -174,11 +195,11 @@ internal sealed class FakePullRequestPathSteps : IPullRequestPathSteps
         return this.OwnPullRequest;
     }
 
-    public byte[]? FetchIssue(PullRequestPathRequest request)
+    public ValueTask<byte[]?> FetchIssueAsync(PullRequestPathRequest request, CancellationToken cancellationToken)
     {
         this.Taken.Add("issue " + request.NumberText);
 
-        return this.IssueJson;
+        return ValueTask.FromResult(this.IssueJson);
     }
 
     public (string State, bool Blocked)? IssueFields(PullRequestPathRequest request, ReadOnlyMemory<byte> issueJson)
