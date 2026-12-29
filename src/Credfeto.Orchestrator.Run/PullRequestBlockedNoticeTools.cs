@@ -192,6 +192,11 @@ public sealed class PullRequestBlockedNoticeTools : IPullRequestBlockedNoticeToo
             ) == 0;
     }
 
+    public void MakeDirectoryParents(ReadOnlySpan<byte> directory)
+    {
+        _ = LocalSteps.MakeDirectoryParents(directory);
+    }
+
     public void WriteMarker(ReadOnlySpan<byte> path)
     {
         int descriptor = UnixFiles.OpenAt(

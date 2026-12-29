@@ -45,7 +45,7 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
     private const string CURL =
         "discard /bin/curl curl --silent --fail --max-time 5 -H Content-Type: application/json -d {\"embeds\":[]} ";
 
-    private const string MAKE_DIRECTORY = "run /bin/mkdir mkdir -p /s d";
+    private const string MAKE_DIRECTORY = "mkdir -p /s d";
 
     private const string NO_REASON =
         "No reason found in the automation's own comments - check the item's labels and comment history on GitHub.";
@@ -365,13 +365,12 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
         Assert.Equal(expected: "write " + MARKER, actual: tools.Calls[^1]);
     }
 
-    // curl and mkdir not found: every target fails, mkdir is not run, the marker is still written
+    // curl not found: every target fails, the session directory and the marker are still made
     [Fact]
-    public static void WithoutCurlOrMkdirEveryTargetFails()
+    public static void WithoutCurlEveryTargetFails()
     {
         FakePullRequestBlockedNoticeTools tools = new();
         tools.Found.Remove("curl");
-        tools.Found.Remove("mkdir");
 
         Assert.Equal(expected: @"blocked-notice\0posted\0", actual: Take(tools));
         Assert.Equal(
@@ -379,6 +378,7 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
             [
                 "warn Discord webhook notification failed (target 1 of 2)",
                 "warn Discord webhook notification failed (target 2 of 2)",
+                MAKE_DIRECTORY,
                 "write " + MARKER,
             ],
             actual: tools.Calls.Skip(Checks.Length + Reads.Length + Reasons.Length + 1),
@@ -711,9 +711,8 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
     [InlineData("page_listing=x")]
     [InlineData("opt_id=x")]
     [InlineData("urls=x")]
-    // and an exported function bash would run in place of curl, mkdir or a builtin
+    // and an exported function bash would run in place of curl or a builtin
     [InlineData("BASH_FUNC_curl%%=() {  echo fn-curl\n}")]
-    [InlineData("BASH_FUNC_mkdir%%=() {  :\n}")]
     [InlineData("BASH_FUNC_printf%%=() {  :\n}")]
     [InlineData("BASH_FUNC_[%%=() {  :\n}")]
     [InlineData("BASH_FUNC_local%%=() {  :\n}")]
@@ -808,7 +807,7 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
         Assert.Empty(tools.Calls);
     }
 
-    // The tool by name, found in PATH as bash finds it; curl and mkdir by name too
+    // The tool by name, found in PATH as bash finds it; curl by name too
     [Fact]
     public static void TheToolNamedWithoutASlashIsSearchedFor()
     {

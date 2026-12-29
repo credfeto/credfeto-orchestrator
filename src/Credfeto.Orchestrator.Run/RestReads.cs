@@ -71,7 +71,7 @@ internal static class RestReads
     // saved_fp=$(load_pr_fingerprint "${item_id}")
     public static void SavedFingerprint(RestRun run)
     {
-        run.State.SavedFingerprint = run.CatIfFile(path: run.SessionFile(".fingerprint"), quiet: false);
+        run.State.SavedFingerprint = run.CatIfFile(run.SessionFile(".fingerprint"));
     }
 
     // pr_merge_state_stuck_behind "${item_id}" "${item_repo}" "${pr_merge_state}" (the first writes)

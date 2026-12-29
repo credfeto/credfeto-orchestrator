@@ -32,9 +32,9 @@ public sealed class PullRequestReadTests : TestBase
             expected:
             [
                 "capture /opt/tool " + GH_ARGUMENTS,
-                "as-is-capture /bin/mktemp mktemp",
+                "mktemp",
                 "piped /opt/tool /opt/tool discovery pr-fields-for --me bot > /tmp/tmp.fields",
-                "run /bin/rm rm -f /tmp/tmp.fields",
+                "rm -f /tmp/tmp.fields",
             ],
             actual: tools.Calls
         );
@@ -69,12 +69,10 @@ public sealed class PullRequestReadTests : TestBase
         _ = Read(tools: tools, request: Request(login: "bot"));
 
         Assert.Equal(expected: ["A=1", "_=/opt/tool", "B=2"], actual: Texts(tools.Environments[0]));
-        Assert.Equal(expected: ["A=1", "_=/bin/mktemp", "B=2"], actual: Texts(tools.Environments[1]));
         Assert.Equal(
             expected: ["ORCHESTRATOR_CFWF_MCP_URL=https://mcp.example/mcp", "A=1", "_=/opt/tool", "B=2"],
-            actual: Texts(tools.Environments[2])
+            actual: Texts(tools.Environments[1])
         );
-        Assert.Equal(expected: ["A=1", "_=/bin/rm", "B=2"], actual: Texts(tools.Environments[3]));
     }
 
     [Theory]
@@ -97,7 +95,6 @@ public sealed class PullRequestReadTests : TestBase
     public static void AFailedFetchIsTriedAgainUpToTheAttemptsWithASleepBetween()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
-        tools.Sleep = FakePullRequestReadTools.Output(status: 0, output: "z");
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 1, output: "partial"));
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 4, output: string.Empty));
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: JSON + "\n"));
@@ -109,22 +106,20 @@ public sealed class PullRequestReadTests : TestBase
             expected:
             [
                 "capture /opt/tool " + GH_ARGUMENTS,
-                "as-is-capture /bin/sleep sleep 2",
+                "sleep 2",
                 "capture /opt/tool " + GH_ARGUMENTS,
-                "as-is-capture /bin/sleep sleep 2",
+                "sleep 2",
                 "capture /opt/tool " + GH_ARGUMENTS,
             ],
             actual: tools.Calls.GetRange(index: 0, count: 5)
         );
-        // what the sleeps printed comes before the read's answer, as the function printed it
-        Assert.Equal(expected: "zz" + JSON, actual: Encoding.UTF8.GetString(tools.Inputs.Single()));
+        Assert.Equal(expected: JSON, actual: Encoding.UTF8.GetString(tools.Inputs.Single()));
     }
 
     [Fact]
     public static void WithoutADelayNothingSleeps()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
-        tools.Found.Remove("sleep");
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 1, output: string.Empty));
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: JSON));
 
@@ -139,16 +134,15 @@ public sealed class PullRequestReadTests : TestBase
     }
 
     [Fact]
-    public static void EveryAttemptFailingIsAFetchFailureWithWhatTheSleepsPrinted()
+    public static void EveryAttemptFailingIsAFetchFailure()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
-        tools.Sleep = FakePullRequestReadTools.Output(status: 0, output: "s\n");
 
         string answer = Read(tools: tools, request: Request(attempts: "3", delay: "1"));
 
         Assert.Equal(expected: @"read\0fetch-failed\0\042\0", actual: answer);
         Assert.Equal(expected: 5, actual: tools.Calls.Count);
-        Assert.Equal(expected: "s\ns\0", actual: Encoding.UTF8.GetString(tools.Content!));
+        Assert.Equal(expected: "\0", actual: Encoding.UTF8.GetString(tools.Content!));
     }
 
     [Fact]
@@ -168,7 +162,7 @@ public sealed class PullRequestReadTests : TestBase
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: JSON));
-        tools.MakeTemporary = FakePullRequestReadTools.Output(status: 1, output: string.Empty);
+        tools.MakeTemporary = null;
 
         Assert.Equal(expected: @"read\0fields-failed\0mktemp\042\0", actual: Read(tools: tools, request: Request()));
         Assert.Equal(expected: 2, actual: tools.Calls.Count);
@@ -193,7 +187,7 @@ public sealed class PullRequestReadTests : TestBase
             expected: @"read\0fields-failed\0" + reason + @"\042\0",
             actual: Read(tools: tools, request: Request(login: "bot"))
         );
-        Assert.Equal(expected: "run /bin/rm rm -f /tmp/tmp.fields", actual: tools.Calls[^1]);
+        Assert.Equal(expected: "rm -f /tmp/tmp.fields", actual: tools.Calls[^1]);
         Assert.Equal(expected: JSON + "\0", actual: Encoding.UTF8.GetString(tools.Content!));
     }
 
@@ -217,35 +211,6 @@ public sealed class PullRequestReadTests : TestBase
             actual: Read(tools: tools, request: Request(attempts: attempts, delay: delay))
         );
         Assert.Empty(tools.Calls);
-    }
-
-    [Theory]
-    [InlineData("mktemp")]
-    [InlineData("rm")]
-    public static void ACommandBashWouldNotFindIsRefused(string missing)
-    {
-        FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
-        tools.Found.Remove(missing);
-
-        Assert.Equal(expected: @"read\0refused\0\0\0", actual: Read(tools: tools, request: Request()));
-        Assert.Empty(tools.Calls);
-    }
-
-    [Fact]
-    public static void AMissingSleepIsRefusedOnlyWhenTheReadMaySleep()
-    {
-        FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
-        tools.Found.Remove("sleep");
-
-        Assert.Equal(
-            expected: @"read\0refused\0\0\0",
-            actual: Read(tools: tools, request: Request(attempts: "2", delay: "1"))
-        );
-        tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: JSON));
-        Assert.Equal(
-            expected: @"read\0open\0\042\0",
-            actual: Read(tools: tools, request: Request(attempts: "1", delay: "1"))
-        );
     }
 
     [Fact]

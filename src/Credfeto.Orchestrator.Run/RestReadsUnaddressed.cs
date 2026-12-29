@@ -16,7 +16,7 @@ internal static class RestReadsUnaddressed
     // pr_has_unaddressed_comment=false, then true when pr_json_has_unaddressed_trusted_comment says so
     public static bool HasUnaddressed(RestRun run)
     {
-        byte[] lastSeen = run.CatIfFile(path: run.SessionFile(".last-agent-comment-seen"), quiet: false);
+        byte[] lastSeen = run.CatIfFile(run.SessionFile(".last-agent-comment-seen"));
         byte[] latest = Latest(run);
 
         return latest.Length > 0 && (lastSeen.Length == 0 || IsAfter(run: run, latest: latest, lastSeen: lastSeen));

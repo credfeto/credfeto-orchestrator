@@ -322,41 +322,10 @@ public sealed partial class IssuePathTools : IIssuePathTools
         );
     }
 
-    private static byte[]? FindOnPath(string name)
-    {
-        string? path = Environment.GetEnvironmentVariable("PATH");
-
-        if (string.IsNullOrEmpty(path))
-        {
-            return null;
-        }
-
-        foreach (string directory in path.Split(':'))
-        {
-            string folder = directory.Length == 0 ? "." : directory;
-            string candidate = Path.Combine(path1: folder, path2: name);
-
-            if (File.Exists(candidate) && File.GetUnixFileMode(candidate).HasFlag(UnixFileMode.UserExecute))
-            {
-                return Bytes(candidate);
-            }
-        }
-
-        return null;
-    }
-
-    // sleep <seconds>, as fetch_issue_json slept between tries: the command, not a delay of the tool's own
+    // sleep <seconds>, as fetch_issue_json slept between tries
     private static void Pause(int seconds)
     {
-        byte[]? sleep = seconds > 0 ? FindOnPath("sleep") : null;
-
-        if (sleep is not null)
-        {
-            string delay = seconds.ToString(CultureInfo.InvariantCulture);
-            IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words("sleep", delay);
-            IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
-            _ = ChildProcess.RunAsIs(path: sleep, arguments: arguments, environment: environment, blockedSignals: 0);
-        }
+        LocalSteps.Pause(seconds);
     }
 
     private static int? Count(string text)

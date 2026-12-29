@@ -83,7 +83,7 @@ internal static class RestReadsBehind
     private static bool RecheckDue(RestRun run, byte[] file)
     {
         byte[] now = run.Now();
-        byte[] saved = run.Tools.IsRegularFile(file) ? run.Cat(path: file, quiet: true) : [];
+        byte[] saved = run.Tools.IsRegularFile(file) ? run.Cat(file) : [];
 
         if (!IsDigits(run: run, text: saved))
         {

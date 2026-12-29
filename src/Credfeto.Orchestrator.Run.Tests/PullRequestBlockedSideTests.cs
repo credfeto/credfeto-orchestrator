@@ -170,7 +170,7 @@ public sealed class PullRequestBlockedSideTests : TestBase
         Assert.Equal(expected: SAVE + "3", actual: tools.Calls[3]);
     }
 
-    // Under the cap: the count written, the line, the label removal and the resumption comment, its body from cat
+    // Under the cap: the count written, the line, the label removal and the resumption comment
     [Fact]
     public static void UnderTheCapThePullRequestIsAutoUnblocked()
     {
@@ -188,12 +188,11 @@ public sealed class PullRequestBlockedSideTests : TestBase
                 "info PR #5 in acme/r1: environment-block image sha abc superseded by def - auto-clearing Blocked "
                     + "(attempt 3/03)",
                 "github-discard /opt/tool /opt/tool github-api pr edit 5 --repo acme/r1 --remove-label Blocked",
-                "heredoc /bin/cat cat",
                 "github-quiet /opt/tool /opt/tool github-api pr comment 5 --repo acme/r1 --body " + UNBLOCKED_BODY,
             ],
             actual: tools.Calls
         );
-        Assert.Equal(expected: ["{\"n\":5}", UNBLOCKED_BODY + "\n"], actual: tools.Inputs);
+        Assert.Equal(expected: ["{\"n\":5}"], actual: tools.Inputs);
     }
 
     // save_env_unblock_attempts dies: nothing after it runs
@@ -251,13 +250,11 @@ public sealed class PullRequestBlockedSideTests : TestBase
                     + " times without the "
                     + "underlying failure clearing - leaving Blocked for a human",
                 NOTICE_MARK,
-                "heredoc /bin/cat cat",
                 "github-quiet /opt/tool /opt/tool github-api pr comment 5 --repo acme/r1 --body " + body,
                 .. Blocked,
             ],
             actual: tools.Calls
         );
-        Assert.Equal(expected: body + "\n", actual: tools.Inputs[^1]);
     }
 
     [Fact]
@@ -395,7 +392,7 @@ public sealed class PullRequestBlockedSideTests : TestBase
 
         _ = Take(tools);
 
-        string[] paths = ["/opt/tool", "/opt/tool", "/opt/tool", "/opt/tool", "/opt/tool", "/bin/cat", "/opt/tool"];
+        string[] paths = ["/opt/tool", "/opt/tool", "/opt/tool", "/opt/tool", "/opt/tool", "/opt/tool"];
         Assert.Equal(expected: paths.Length, actual: tools.Environments.Count);
 
         for (int i = 0; i < paths.Length; ++i)
@@ -441,10 +438,9 @@ public sealed class PullRequestBlockedSideTests : TestBase
         );
     }
 
-    // Nothing run: a command bash would not find (cat's missing message would name lib/state's path and line)
+    // Nothing run: a tool bash would not find
     [Theory]
     [InlineData("tool")]
-    [InlineData("cat")]
     [InlineData("unrunnable")]
     public static void ACommandBashWouldNotFindIsRefused(string missing)
     {

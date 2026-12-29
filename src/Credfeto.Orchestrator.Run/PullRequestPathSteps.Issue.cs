@@ -34,7 +34,7 @@ public sealed partial class PullRequestPathSteps
 
             if (attempt < attempts)
             {
-                this.Pause(delay);
+                Pause(delay);
             }
         }
 
@@ -97,7 +97,7 @@ public sealed partial class PullRequestPathSteps
 
             if (attempt < attempts)
             {
-                this.Pause(delay);
+                Pause(delay);
             }
         }
 
@@ -304,30 +304,10 @@ public sealed partial class PullRequestPathSteps
         return output is { Started: true, Status: 0 };
     }
 
-    // sleep <seconds> between two tries, as bash slept: the command, not a delay of the tool's own
-    private void Pause(int seconds)
+    // sleep <seconds> between two tries, as bash slept
+    private static void Pause(int seconds)
     {
-        byte[]? sleep = seconds > 0 ? this.Find("sleep") : null;
-
-        if (sleep is not null)
-        {
-            _ = ChildProcess.RunAsIs(
-                path: sleep,
-                arguments: Words("sleep", RestRun.Number(seconds)),
-                environment: this._environment,
-                blockedSignals: 0
-            );
-        }
-    }
-
-    private byte[]? Find(string name)
-    {
-        IReadOnlyList<string>? directories = ShellCommands.Directories(
-            path: this.Variable("PATH"),
-            home: this.Variable("HOME")
-        );
-
-        return directories is null ? null : RequiredTools.Find(directories: directories, name: name);
+        LocalSteps.Pause(seconds);
     }
 
     private IReadOnlyList<ReadOnlyMemory<byte>> WithMcp(PullRequestPathRequest request)

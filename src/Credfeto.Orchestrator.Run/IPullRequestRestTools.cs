@@ -55,6 +55,24 @@ public interface IPullRequestRestTools : ICommandLookup
     // and truncated; false when it could not be opened or written
     bool WriteFile(ReadOnlySpan<byte> path, ReadOnlySpan<byte> content);
 
+    // date +%s
+    long Now();
+
+    // sleep <seconds> (a plain decimal number; anything else does not sleep)
+    void Pause(ReadOnlySpan<byte> seconds);
+
+    // $(mktemp --suffix=.json) with TMPDIR as the environment has it: the new file, or null when none could be made
+    byte[]? MakeTemporaryFile(IReadOnlyList<ReadOnlyMemory<byte>> environment);
+
+    // rm -f <paths> 2>/dev/null
+    void Remove(IReadOnlyList<ReadOnlyMemory<byte>> paths);
+
+    // mkdir -p <directory>: whether it is there now
+    bool MakeDirectoryParents(ReadOnlySpan<byte> directory);
+
+    // $(cat <path> 2>/dev/null): NULs and trailing newlines dropped, empty when it cannot be read
+    byte[] ReadText(ReadOnlySpan<byte> path);
+
     // lib/core's info of the message, on this process's stdout, coloured when it is a terminal ([ -t 1 ])
     void Info(ReadOnlySpan<byte> message);
 

@@ -6,13 +6,13 @@ using System.Text;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // Answers PullRequestBlockedSide's commands from tables and records each call, and each line, in turn as
-// "<how> <path> <arguments>" (how: input, quiet, read, run, heredoc, github-quiet for "2>/dev/null", github-discard for
+// "<how> <path> <arguments>" (how: input, quiet, read, run, github-quiet for "2>/dev/null", github-discard for
 // ">/dev/null 2>&1"), "test-f <path>", "info <message>" or "warn <message>", the arguments space-separated; Inputs
-// keeps what the input and heredoc calls got on their stdin, Environments what each command got
+// keeps what the input calls got on their stdin, Environments what each command got
 internal sealed class FakePullRequestBlockedSideTools : IPullRequestBlockedSideTools
 {
     // The commands Find finds, by name
-    public Dictionary<string, string> Found { get; } = new(StringComparer.Ordinal) { ["cat"] = "/bin/cat" };
+    public Dictionary<string, string> Found { get; } = [with(StringComparer.Ordinal)];
 
     // The predicate's answer and the image read's
     public ChildOutput Predicate { get; set; } = Output(status: 0, text: "abc\n");
@@ -126,20 +126,6 @@ internal sealed class FakePullRequestBlockedSideTools : IPullRequestBlockedSideT
             : command;
 
         return this.Writes.TryGetValue(key: key, value: out int status) ? status : 0;
-    }
-
-    // cat: the body as its output
-    public ChildOutput ReadHereDocument(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment,
-        ReadOnlyMemory<byte> body
-    )
-    {
-        this.Record(how: "heredoc", path: path, arguments: arguments, environment: environment);
-        this.Inputs.Add(Encoding.UTF8.GetString(body.Span));
-
-        return new(Status: 0, Started: true, Output: body);
     }
 
     public int Run(

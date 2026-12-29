@@ -119,7 +119,7 @@ public sealed class WorkQueueStepTests : TestBase
     [Fact]
     public async Task NoTemporaryFileDiesWithoutReadingAsync()
     {
-        FakeStartUpTools tools = new() { Mktemp = FakeStartUpTools.Answer(status: 1, output: string.Empty) };
+        FakeStartUpTools tools = new() { Mktemp = null };
 
         (WorkQueueOutcome outcome, FakeBashLog log) = await this.RunAsync(tools: tools, login: "steward");
 

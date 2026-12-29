@@ -73,6 +73,9 @@ public interface IPullRequestBlockedNoticeTools : ICommandLookup
     // truncated
     void WriteMarker(ReadOnlySpan<byte> path);
 
+    // mkdir -p <directory> 2>/dev/null || true, in this process
+    void MakeDirectoryParents(ReadOnlySpan<byte> directory);
+
     // lib/core's warn of the message, on this process's stderr, coloured when it is a terminal ([ -t 2 ])
     void Warn(ReadOnlySpan<byte> message);
 }

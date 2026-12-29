@@ -309,38 +309,6 @@ public sealed class StartUpTools : IStartUpTools
         return new(Status: output.Status, Output: output.Output);
     }
 
-    public async ValueTask<ToolAnswer> CommandOutputAsync(ChildCommand command, CancellationToken cancellationToken)
-    {
-        if (!OperatingSystem.IsLinux())
-        {
-            return new(Status: NOT_FOUND, Output: ReadOnlyMemory<byte>.Empty);
-        }
-
-        byte[]? found = Find(values: command.Values, name: command.Name);
-
-        if (found is null)
-        {
-            return new(Status: NOT_FOUND, Output: ReadOnlyMemory<byte>.Empty);
-        }
-
-        IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.For(
-            inherited: this.Inherited(),
-            settings: command.Settings,
-            commandPath: found
-        );
-
-        // What this process printed goes out before what the command prints
-        await this._error.FlushAsync(cancellationToken);
-        ChildOutput output = ChildProcess.CaptureAsIs(
-            path: found,
-            arguments: [Encoding.ASCII.GetBytes(command.Name), .. command.Arguments],
-            environment: environment,
-            blockedSignals: command.Values.BlockedSignals
-        );
-
-        return new(Status: output.Status, Output: output.Output);
-    }
-
     public async ValueTask<int> ToolToFileAsync(
         IReadOnlyList<ReadOnlyMemory<byte>> arguments,
         StartUpValues values,
@@ -588,6 +556,34 @@ public sealed class StartUpTools : IStartUpTools
     public long Now()
     {
         return this._time.GetUtcNow().ToUnixTimeSeconds();
+    }
+
+    public void Pause(int seconds)
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            LocalSteps.Pause(seconds);
+        }
+    }
+
+    public string? Touch(ReadOnlySpan<byte> path)
+    {
+        return OperatingSystem.IsLinux() ? ShellSteps.Touch(path) : "not Linux";
+    }
+
+    public byte[]? MakeTemporaryFile()
+    {
+        return OperatingSystem.IsLinux()
+            ? LocalSteps.MakeTemporaryFile(environment: ProcessEnvironment.ReadOwn(), suffix: string.Empty)
+            : null;
+    }
+
+    public void Remove(ReadOnlySpan<byte> path)
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            _ = LocalSteps.Remove(path);
+        }
     }
 
     public bool IsRegularFile(string path)
