@@ -11,8 +11,7 @@ namespace Credfeto.Orchestrator.Run.Tests;
 internal sealed class FakePullRequestBlockedTools : IPullRequestBlockedTools
 {
     // The commands Find finds, by name
-    public Dictionary<string, string> Found { get; } =
-        new(StringComparer.Ordinal) { ["gh"] = "/bin/gh", ["grep"] = "/bin/grep" };
+    public Dictionary<string, string> Found { get; } = new(StringComparer.Ordinal) { ["grep"] = "/bin/grep" };
 
     // state marker's status
     public int Marker { get; set; } = 1;

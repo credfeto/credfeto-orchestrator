@@ -10,8 +10,10 @@ using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// A minimal HTTP/1.1 server on a loopback port the system picks, for the whole-tick test: each GET is answered with
-// the body registered for its path (404 otherwise) and the connection closed, and every requested path is recorded
+// A minimal HTTP/1.1 server on a loopback port the system picks, for the whole-tick test: each request is answered
+// with the body registered for its path (404 otherwise) and the connection closed; every requested path is recorded,
+// and every request as "<method> <path> <body>" (the body read to its Content-Length), so the tick's GitHub API calls
+// (the tool's github-api, #2348) can be checked
 internal sealed class LocalFeedServer : IAsyncDisposable
 {
     private const int MAX_REQUEST_BYTES = 65536;
@@ -33,6 +35,8 @@ internal sealed class LocalFeedServer : IAsyncDisposable
     public string BaseUrl { get; }
 
     public ConcurrentQueue<string> Requested { get; } = new();
+
+    public ConcurrentQueue<string> Requests { get; } = new();
 
     public async ValueTask DisposeAsync()
     {
@@ -64,10 +68,14 @@ internal sealed class LocalFeedServer : IAsyncDisposable
     private async ValueTask AnswerAsync(TcpClient client, CancellationToken cancellationToken)
     {
         await using NetworkStream stream = client.GetStream();
-        string path = await ReadPathAsync(stream: stream, cancellationToken: cancellationToken);
+        (string method, string path, string requestBody) = await ReadRequestAsync(
+            stream: stream,
+            cancellationToken: cancellationToken
+        );
         this.Requested.Enqueue(path);
+        this.Requests.Enqueue(method + " " + path + " " + requestBody);
         bool found = this._bodies.TryGetValue(key: path, value: out string? body);
-        byte[] content = Encoding.UTF8.GetBytes(found ? body ?? string.Empty : "not found");
+        byte[] content = Encoding.UTF8.GetBytes(found ? body ?? string.Empty : "{\"message\":\"Not Found\"}");
         string head =
             (found ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found")
             + "\r\nContent-Type: application/json\r\nContent-Length: "
@@ -78,13 +86,17 @@ internal sealed class LocalFeedServer : IAsyncDisposable
         await stream.FlushAsync(cancellationToken);
     }
 
-    // The request's path (without its query), read from the request line once the headers have all arrived
-    private static async ValueTask<string> ReadPathAsync(NetworkStream stream, CancellationToken cancellationToken)
+    // The request's method, path (without its query) and body, read once the headers and Content-Length bytes after
+    // them have all arrived
+    private static async ValueTask<(string Method, string Path, string Body)> ReadRequestAsync(
+        NetworkStream stream,
+        CancellationToken cancellationToken
+    )
     {
         byte[] buffer = new byte[MAX_REQUEST_BYTES];
         int length = 0;
 
-        while (length < buffer.Length)
+        while (length < buffer.Length && !IsComplete(buffer.AsSpan(start: 0, length: length)))
         {
             int read = await stream.ReadAsync(
                 buffer: buffer.AsMemory(start: length),
@@ -97,18 +109,43 @@ internal sealed class LocalFeedServer : IAsyncDisposable
             }
 
             length += read;
-
-            if (buffer.AsSpan(start: 0, length: length).IndexOf("\r\n\r\n"u8) >= 0)
-            {
-                break;
-            }
         }
 
-        string request = Encoding.ASCII.GetString(bytes: buffer, index: 0, count: length);
+        string request = Encoding.UTF8.GetString(bytes: buffer, index: 0, count: length);
+        int end = request.IndexOf(value: "\r\n\r\n", comparisonType: StringComparison.Ordinal);
+        string body = end < 0 ? string.Empty : request[(end + 4)..];
         string[] parts = request.Split(separator: ' ', count: 3);
+        string method = parts.Length >= 1 ? parts[0] : string.Empty;
         string target = parts.Length >= 2 ? parts[1] : string.Empty;
         int query = target.IndexOf(value: '?', comparisonType: StringComparison.Ordinal);
 
-        return query < 0 ? target : target[..query];
+        return (method, query < 0 ? target : target[..query], body);
+    }
+
+    // The headers have arrived, and as many bytes after them as their Content-Length (none when it is not given)
+    private static bool IsComplete(ReadOnlySpan<byte> received)
+    {
+        int end = received.IndexOf("\r\n\r\n"u8);
+
+        if (end < 0)
+        {
+            return false;
+        }
+
+        string headers = Encoding.ASCII.GetString(received[..end]);
+        const string name = "\r\ncontent-length:";
+        int at = headers.IndexOf(value: name, comparisonType: StringComparison.OrdinalIgnoreCase);
+
+        if (at < 0)
+        {
+            return true;
+        }
+
+        int start = at + name.Length;
+        int stop = headers.IndexOf(value: "\r\n", startIndex: start, comparisonType: StringComparison.Ordinal);
+        string value = (stop < 0 ? headers[start..] : headers[start..stop]).Trim();
+
+        return !int.TryParse(s: value, style: NumberStyles.None, provider: CultureInfo.InvariantCulture, out int size)
+            || received.Length - end - 4 >= size;
     }
 }

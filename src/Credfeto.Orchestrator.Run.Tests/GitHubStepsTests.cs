@@ -141,7 +141,6 @@ public sealed class GitHubStepsTests : TestBase
     public async Task EachPendingInvitationIsAcceptedAsync()
     {
         FakeStartUpTools tools = new();
-        tools.CommandStatuses["gh"] = 0;
         Answer(tools: tools, key: INVITATIONS, status: 0, output: "11\tacme/a\tfalse\n12\tacme/b.c_d-e\tno\n");
 
         (_, FakeBashLog log) = await this.RunAsync(tools: tools, values: Values());
@@ -151,8 +150,8 @@ public sealed class GitHubStepsTests : TestBase
             [
                 GATE_CALL,
                 "tool github repo-invitations --owner acme",
-                "gh api -X PATCH user/repository_invitations/11 >null <here",
-                "gh api -X PATCH user/repository_invitations/12 >null <here",
+                "tool github-api invitation accept 11 --owner acme",
+                "tool github-api invitation accept 12 --owner acme",
                 "tool github whoami",
             ],
             actual: tools.Calls
@@ -167,7 +166,7 @@ public sealed class GitHubStepsTests : TestBase
     public async Task AnInvitationThatCannotBeAcceptedIsWarnedAboutAsync()
     {
         FakeStartUpTools tools = new();
-        tools.CommandStatuses["gh"] = 1;
+        Answer(tools: tools, key: "github-api invitation", status: 1, output: string.Empty);
         Answer(tools: tools, key: INVITATIONS, status: 0, output: "11\tacme/a\tfalse");
 
         (GitHubOutcome outcome, FakeBashLog log) = await this.RunAsync(tools: tools, values: Values());
@@ -217,7 +216,7 @@ public sealed class GitHubStepsTests : TestBase
 
         _ = await this.RunAsync(tools: tools, values: Values());
 
-        string accept = "gh api -X PATCH user/repository_invitations/" + id + " >null <here";
+        string accept = "tool github-api invitation accept " + id + " --owner acme";
         Assert.Contains(collection: tools.Calls, filter: call => StringComparer.Ordinal.Equals(x: call, y: accept));
     }
 

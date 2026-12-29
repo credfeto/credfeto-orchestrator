@@ -38,7 +38,10 @@ public sealed partial class IssuePathTools
 
         while (true)
         {
-            string? page = GitHubQuietly(PageArguments(query: APPROVED_QUERY, entry: entry, cursor: cursor));
+            string? page = GitHubQuietly(
+                request: entry.Path,
+                arguments: PageArguments(query: APPROVED_QUERY, entry: entry, cursor: cursor)
+            );
 
             if (page is null)
             {
@@ -84,7 +87,10 @@ public sealed partial class IssuePathTools
 
         while (true)
         {
-            string? page = GitHubQuietly(PageArguments(query: LISTING_QUERY, entry: entry, cursor: cursor));
+            string? page = GitHubQuietly(
+                request: entry.Path,
+                arguments: PageArguments(query: LISTING_QUERY, entry: entry, cursor: cursor)
+            );
 
             if (page is null)
             {
@@ -134,18 +140,22 @@ public sealed partial class IssuePathTools
         int slash = repository.IndexOf('/', StringComparison.Ordinal);
         string owner = slash < 0 ? repository : repository[..slash];
         string name = slash < 0 ? repository : repository[(slash + 1)..];
-        string? response = GitHubQuietly([
-            "api",
-            "graphql",
-            "-f",
-            CARD_QUERY,
-            "-f",
-            "o=" + owner,
-            "-f",
-            "n=" + name,
-            "-F",
-            "i=" + request.Number,
-        ]);
+        string? response = GitHubQuietly(
+            request: request,
+            arguments:
+            [
+                "api",
+                "graphql",
+                "-f",
+                CARD_QUERY,
+                "-f",
+                "o=" + owner,
+                "-f",
+                "n=" + name,
+                "-F",
+                "i=" + request.Number,
+            ]
+        );
         string? answer = response is null
             ? null
             : this.DiscoveryRead(

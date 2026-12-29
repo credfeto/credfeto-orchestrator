@@ -86,12 +86,7 @@ internal static class RestAutoMerge
 
         if (allowed.Length == 0)
         {
-            byte[] endpoint = [.. "repos/"u8, .. run.Request.Repository.Span];
-            byte[]? read = ResponseField(
-                run: run,
-                field: "allow-auto-merge",
-                arguments: [RestRun.Ascii("api"), endpoint]
-            );
+            byte[]? read = AutoMergeAllowed(run);
 
             if (read is null || !IsBoolean(read))
             {
@@ -147,6 +142,27 @@ internal static class RestAutoMerge
         );
 
         return text is null ? null : CommandSubstitution.Text(text);
+    }
+
+    // Whether the repository allows auto-merge, as the cfwf MCP server's repo_view says (the tool's github-api, #2348):
+    // what $(...) kept, or null when the read failed
+    private static byte[]? AutoMergeAllowed(RestRun run)
+    {
+        ChildOutput response = run.GitHub(
+            arguments:
+            [
+                RestRun.Ascii("repo"),
+                RestRun.Ascii("view"),
+                run.Request.Repository,
+                RestRun.Ascii("--json"),
+                RestRun.Ascii("autoMergeAllowed"),
+                RestRun.Ascii("--jq"),
+                RestRun.Ascii(".autoMergeAllowed"),
+            ],
+            io: ShellIo.ReadQuietly
+        );
+
+        return response.Status == 0 ? CommandSubstitution.Text(RestRun.DropNul(response.Output.Span)) : null;
     }
 
     // [[ "${text}" =~ ^(true|false)$'\n'$ ]]

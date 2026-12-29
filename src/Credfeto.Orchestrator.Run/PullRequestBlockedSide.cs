@@ -27,7 +27,7 @@ namespace Credfeto.Orchestrator.Run;
 // nothing that changes anything has run then (the predicate, the image read and the attempts read may have, which
 // change nothing), and bash takes the side itself. It refuses for a cap that is not 1 to 18 ASCII digits, a PATH or
 // HOME that is not UTF-8, a command bash would not find (the tool, cat: a missing cat's error line names lib/state's
-// path and line; a missing gh is as bash had it, its message on /dev/null), another working directory, standard
+// path and line), another working directory, standard
 // files, umask or cgroup, an environment holding a variable one of the side's bash functions declares local or sets
 // (ENV_UNBLOCK_ATTEMPTS, PR_INVOCATION_TOTAL, PR_INVOCATION_IDLE), a NUL in what the predicate, the image read or the
 // attempts read printed (bash's warning names its path and line) or an attempts count that is not 0 or 1 to 18 ASCII
@@ -181,7 +181,6 @@ public sealed class PullRequestBlockedSide
             : new(
                 Command: command,
                 Cat: cat,
-                GitHub: this._tools.Find(directories: directories, name: "gh"),
                 Ctype: Locale(environment: request.Environment, category: "LC_CTYPE"),
                 Collate: Locale(environment: request.Environment, category: "LC_COLLATE"),
                 MaxEnvUnblocks: caps[0],
@@ -560,18 +559,14 @@ public sealed class PullRequestBlockedSide
         this.GitHub(request: request, plan: plan, words: ["comment"], body: text);
     }
 
-    // gh pr <words> <number> --repo <repository> [--body <body>]: with a body, stderr /dev/null; without one, stdout
-    // too; nothing run when bash did not find gh (its not-found message went to the /dev/null)
+    // gh pr <words> <number> --repo <repository> [--body <body>], the tool's github-api since #2348: with a body,
+    // stderr /dev/null; without one, stdout too
     private void GitHub(PullRequestBlockedSideRequest request, Plan plan, IReadOnlyList<string> words, byte[]? body)
     {
-        if (plan.GitHub is not { } gitHub)
-        {
-            return;
-        }
-
         IReadOnlyList<ReadOnlyMemory<byte>> arguments =
         [
-            "gh"u8.ToArray(),
+            request.Command,
+            "github-api"u8.ToArray(),
             "pr"u8.ToArray(),
             Encoding.ASCII.GetBytes(words[0]),
             request.Number,
@@ -580,8 +575,13 @@ public sealed class PullRequestBlockedSide
             .. words.Skip(1).Select(static word => (ReadOnlyMemory<byte>)Encoding.ASCII.GetBytes(word)),
             .. body is null ? [] : (ReadOnlyMemory<byte>[])["--body"u8.ToArray(), body],
         ];
-        IReadOnlyList<ReadOnlyMemory<byte>> environment = Environment(request: request, path: gitHub);
-        _ = this._tools.Run(path: gitHub, arguments: arguments, environment: environment, discardOutput: body is null);
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = Environment(request: request, path: plan.Command);
+        _ = this._tools.Run(
+            path: plan.Command,
+            arguments: arguments,
+            environment: environment,
+            discardOutput: body is null
+        );
     }
 
     // _state_tool_read with its stdin /dev/null: what the tool printed and its status, after the warning when that is
@@ -765,7 +765,6 @@ public sealed class PullRequestBlockedSide
     private sealed record Plan(
         byte[] Command,
         byte[] Cat,
-        byte[]? GitHub,
         byte[] Ctype,
         byte[] Collate,
         long MaxEnvUnblocks,

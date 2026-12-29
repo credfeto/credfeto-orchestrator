@@ -50,7 +50,7 @@ public sealed class PullRequestBlockedNotice
 
     // The commands the notice runs by name, besides bash's builtins and the tool: an exported function of one of these
     // names is what bash runs in its place
-    private static readonly string[] Commands = ["curl", "gh", "mkdir"];
+    private static readonly string[] Commands = ["curl", "mkdir"];
 
     // The local variables of the functions bash runs the notice through: notify_discord_blocked_item,
     // blocked_marker_file_path, build_item_url, gh_noun_for_item_type, discord_item_field, discord_text_slice,
@@ -179,7 +179,6 @@ public sealed class PullRequestBlockedNotice
             ? null
             : new(
                 Command: command,
-                GitHub: this._tools.Find(directories: directories, name: "gh"),
                 Curl: this._tools.Find(directories: directories, name: "curl"),
                 MakeDirectory: this._tools.Find(directories: directories, name: "mkdir"),
                 Options: options

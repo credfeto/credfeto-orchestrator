@@ -11,9 +11,10 @@ using System.Threading.Tasks;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // The world a whole tick runs in for WholeTickTests: a home with the .env, gh's hosts.yml and the owner's token, a
-// checkout that is a git repository of one commit, stand-ins for gh, podman and gpg that log each call to the log
-// directory, and a wrapper the tick runs as ORCHESTRATOR_CMD, which runs the built tool and points the work queue's
-// read at the local feed. Removed on dispose
+// checkout that is a git repository of one commit, stand-ins for podman and gpg that log each call to the log
+// directory, a wrapper the tick runs as ORCHESTRATOR_CMD, which runs the built tool and points the work queue's read at
+// the local feed, and the system directories' programs linked into one directory without gh, so the tick has no gh on
+// its PATH (#2348). Removed on dispose
 [SupportedOSPlatform("linux")]
 internal sealed class WholeTickSandbox : IDisposable
 {
@@ -38,6 +39,7 @@ internal sealed class WholeTickSandbox : IDisposable
         this.Home = this.Make("home");
         this.Checkout = this.Make("checkout");
         this.Bin = this.Make("bin");
+        this.Programs = this.Make("system");
         this.Log = this.Make("log");
     }
 
@@ -51,6 +53,9 @@ internal sealed class WholeTickSandbox : IDisposable
     public string Checkout { get; }
 
     public string Bin { get; }
+
+    // The system directories' programs but gh, each linked under its name (the first directory's of a name wins)
+    public string Programs { get; }
 
     public string Log { get; }
 
@@ -142,7 +147,7 @@ internal sealed class WholeTickSandbox : IDisposable
             mode: PRIVATE,
             cancellationToken: cancellationToken
         );
-        await this.StandInAsync(name: "gh", status: 1, cancellationToken: cancellationToken);
+        this.LinkSystemPrograms();
         await this.StandInAsync(name: "podman", status: 1, cancellationToken: cancellationToken);
         await this.StandInAsync(name: "gpg", status: 0, cancellationToken: cancellationToken);
         await this.WriteFileAsync(
@@ -191,6 +196,35 @@ internal sealed class WholeTickSandbox : IDisposable
         string path = Path.Combine(path1: this.Log, path2: name + ".log");
 
         return File.Exists(path) ? await File.ReadAllLinesAsync(path: path, cancellationToken: cancellationToken) : [];
+    }
+
+    // Whether a program of that name is on the tick's PATH: the stand-ins' directory, then the linked system one
+    public bool OnPath(string name)
+    {
+        return File.Exists(Path.Combine(path1: this.Bin, path2: name))
+            || File.Exists(Path.Combine(path1: this.Programs, path2: name));
+    }
+
+    private void LinkSystemPrograms()
+    {
+        HashSet<string> linked = [with(StringComparer.Ordinal)];
+        IEnumerable<string> programs = SystemDirectories
+            .Where(Directory.Exists)
+            .SelectMany(Directory.EnumerateFiles)
+            .Where(static program => !StringComparer.Ordinal.Equals(x: Path.GetFileName(program), y: "gh"));
+
+        foreach (string program in programs)
+        {
+            string name = Path.GetFileName(program);
+
+            if (linked.Add(name))
+            {
+                _ = File.CreateSymbolicLink(
+                    path: Path.Combine(path1: this.Programs, path2: name),
+                    pathToTarget: program
+                );
+            }
+        }
     }
 
     private string Make(string relative)

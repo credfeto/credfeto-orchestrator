@@ -7,13 +7,13 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// The pull request read of main's direct pull-request path (slice 119 of ~126): fetch_pr_json's gh calls, retries and
+// The pull request read of main's direct pull-request path (slice 119 of ~126): fetch_pr_json's reads, retries and
 // sleeps, read_pr_fields' mktemp, tool call, records, rm and checks, then main's open test, answered with the verdict,
 // the reason and the hand-back
 public sealed class PullRequestReadTests : TestBase
 {
     private const string GH_ARGUMENTS =
-        "gh pr view 5 --repo acme/r1 --json state,title,body,isDraft,labels,headRefOid,headRefName,baseRefName,comments,"
+        "/opt/tool github-api pr view 5 --repo acme/r1 --json state,title,body,isDraft,labels,headRefOid,headRefName,baseRefName,comments,"
         + "reviews,reviewDecision,reviewRequests,assignees,milestone,statusCheckRollup,mergeable,mergeStateStatus,"
         + "autoMergeRequest,author,commits,files,isCrossRepository,closingIssuesReferences";
 
@@ -31,7 +31,7 @@ public sealed class PullRequestReadTests : TestBase
         Assert.Equal(
             expected:
             [
-                "capture /bin/gh " + GH_ARGUMENTS,
+                "capture /opt/tool " + GH_ARGUMENTS,
                 "as-is-capture /bin/mktemp mktemp",
                 "piped /opt/tool /opt/tool discovery pr-fields-for --me bot > /tmp/tmp.fields",
                 "run /bin/rm rm -f /tmp/tmp.fields",
@@ -68,7 +68,7 @@ public sealed class PullRequestReadTests : TestBase
 
         _ = Read(tools: tools, request: Request(login: "bot"));
 
-        Assert.Equal(expected: ["A=1", "_=/bin/gh", "B=2"], actual: Texts(tools.Environments[0]));
+        Assert.Equal(expected: ["A=1", "_=/opt/tool", "B=2"], actual: Texts(tools.Environments[0]));
         Assert.Equal(expected: ["A=1", "_=/bin/mktemp", "B=2"], actual: Texts(tools.Environments[1]));
         Assert.Equal(
             expected: ["ORCHESTRATOR_CFWF_MCP_URL=https://mcp.example/mcp", "A=1", "_=/opt/tool", "B=2"],
@@ -108,15 +108,15 @@ public sealed class PullRequestReadTests : TestBase
         Assert.Equal(
             expected:
             [
-                "capture /bin/gh " + GH_ARGUMENTS,
+                "capture /opt/tool " + GH_ARGUMENTS,
                 "as-is-capture /bin/sleep sleep 2",
-                "capture /bin/gh " + GH_ARGUMENTS,
+                "capture /opt/tool " + GH_ARGUMENTS,
                 "as-is-capture /bin/sleep sleep 2",
-                "capture /bin/gh " + GH_ARGUMENTS,
+                "capture /opt/tool " + GH_ARGUMENTS,
             ],
             actual: tools.Calls.GetRange(index: 0, count: 5)
         );
-        // what the sleeps printed comes before gh's answer, as the function printed it
+        // what the sleeps printed comes before the read's answer, as the function printed it
         Assert.Equal(expected: "zz" + JSON, actual: Encoding.UTF8.GetString(tools.Inputs.Single()));
     }
 
@@ -161,20 +161,6 @@ public sealed class PullRequestReadTests : TestBase
             actual: Read(tools: tools, request: Request(attempts: "0"))
         );
         Assert.Empty(tools.Calls);
-    }
-
-    // bash's own "command not found" goes to the 2>/dev/null of the call: each attempt fails without a word
-    [Fact]
-    public static void AMissingGhFailsEachAttemptSilently()
-    {
-        FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
-        tools.Found.Remove("gh");
-
-        Assert.Equal(
-            expected: @"read\0fetch-failed\0\042\0",
-            actual: Read(tools: tools, request: Request(attempts: "2", delay: "1"))
-        );
-        Assert.Equal(expected: ["as-is-capture /bin/sleep sleep 1"], actual: tools.Calls);
     }
 
     [Fact]

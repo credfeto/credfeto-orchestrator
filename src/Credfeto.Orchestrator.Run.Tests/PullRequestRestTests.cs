@@ -319,8 +319,8 @@ public sealed class PullRequestRestTests : TestBase
         RestCases.AssertOrdered(
             calls: tools.Calls,
             "info PR #5 in acme/r1: CI checks pending past 60-minute timeout - blocking",
-            "ino /bin/gh gh pr edit 5 --repo acme/r1 --add-label Blocked",
-            "iin /bin/gh gh pr comment 5 --repo acme/r1 --body CI checks have been pending for over 60 minutes. "
+            "ino /opt/tool /opt/tool github-api pr edit 5 --repo acme/r1 --add-label Blocked",
+            "iin /opt/tool /opt/tool github-api pr comment 5 --repo acme/r1 --body CI checks have been pending for over 60 minutes. "
                 + "Blocking this PR until a human investigates.",
             INVOCATIONS,
             "iin /bin/rm rm -f /s/PullRequest_5.pending_ci"
@@ -417,7 +417,7 @@ public sealed class PullRequestRestTests : TestBase
             calls: tools.Calls,
             INVOCATIONS,
             "info PR #5 in acme/r1: idle budget exhausted while unchanged and DIRTY - blocking",
-            "ino /bin/gh gh pr edit 5 --repo acme/r1 --add-label Blocked"
+            "ino /opt/tool /opt/tool github-api pr edit 5 --repo acme/r1 --add-label Blocked"
         );
     }
 
@@ -519,7 +519,7 @@ public sealed class PullRequestRestTests : TestBase
             comparer: StringComparer.Ordinal
         );
         Assert.Contains(
-            expected: "ino /bin/gh gh pr edit 5 --repo acme/r1 --add-label Blocked",
+            expected: "ino /opt/tool /opt/tool github-api pr edit 5 --repo acme/r1 --add-label Blocked",
             collection: tools.Calls,
             comparer: StringComparer.Ordinal
         );
@@ -539,7 +539,7 @@ public sealed class PullRequestRestTests : TestBase
     [InlineData("total cap not plain")]
     [InlineData("unknown collation")]
     [InlineData("a local in the environment")]
-    [InlineData("a function shadowing gh")]
+    [InlineData("a function shadowing curl")]
     [InlineData("options not the count")]
     public static void APathTheRunCannotTakeAsBashWouldIsRefused(string situation)
     {
@@ -675,8 +675,8 @@ public sealed class PullRequestRestTests : TestBase
                 return request with { Collation = "tr_TR.UTF-8"u8.ToArray() };
             case "a local in the environment":
                 return request with { Environment = ["LANG=C.UTF-8"u8.ToArray(), "count=1"u8.ToArray()] };
-            case "a function shadowing gh":
-                return request with { Environment = ["BASH_FUNC_gh%%=() {  :\n}"u8.ToArray()] };
+            case "a function shadowing curl":
+                return request with { Environment = ["BASH_FUNC_curl%%=() {  :\n}"u8.ToArray()] };
             default:
                 return request with { OptionCount = "2"u8.ToArray() };
         }

@@ -14,7 +14,7 @@ public sealed class TickBlockedTests : TestBase
     public async Task AConfirmedLabelGetsTheCommentTheMarkAndTheNoticeAsync()
     {
         FakeTickTools tools = new();
-        tools.Answer(prefix: "gh pr view 5", status: 0, output: "true\n");
+        tools.Answer(prefix: "mcp tool github-api pr view 5", status: 0, output: "true\n");
         tools.Answer(prefix: "tool state invocations", status: 0, output: "10 0");
         FakeTickNotices notices = new();
 
@@ -24,9 +24,9 @@ public sealed class TickBlockedTests : TestBase
         Assert.Equal(
             expected:
             [
-                "gh pr edit 5 --repo acme/widgets --add-label Blocked",
-                "gh pr view 5 --repo acme/widgets " + LIVE,
-                "gh pr comment 5 --repo acme/widgets --body the reason",
+                "mcp tool github-api pr edit 5 --repo acme/widgets --add-label Blocked",
+                "mcp tool github-api pr view 5 --repo acme/widgets " + LIVE,
+                "mcp tool github-api pr comment 5 --repo acme/widgets --body the reason",
                 "tool state invocations --session-dir "
                     + TickCases.SESSION_DIR
                     + " --type PullRequest --id 5 --ctype  --collate ",
@@ -47,7 +47,7 @@ public sealed class TickBlockedTests : TestBase
     public async Task OnlyAnIssueAtACapIsMarkedAsync(string counts, bool marked)
     {
         FakeTickTools tools = new();
-        tools.Answer(prefix: "gh issue view 5", status: 0, output: "true\n");
+        tools.Answer(prefix: "mcp tool github-api issue view 5", status: 0, output: "true\n");
         tools.Answer(prefix: "tool state invocations", status: 0, output: counts);
 
         _ = await this.ApplyAsync(tools: tools, notices: new(), itemType: "Issue", itemId: "5");
@@ -64,7 +64,7 @@ public sealed class TickBlockedTests : TestBase
     public async Task UnreadableCountersLeaveTheMarkerUnwrittenAsync()
     {
         FakeTickTools tools = new();
-        tools.Answer(prefix: "gh issue view 5", status: 0, output: "true\n");
+        tools.Answer(prefix: "mcp tool github-api issue view 5", status: 0, output: "true\n");
         tools.Answer(prefix: "tool state invocations", status: 2);
 
         _ = await this.ApplyAsync(tools: tools, notices: new(), itemType: "Issue", itemId: "5");
@@ -84,7 +84,7 @@ public sealed class TickBlockedTests : TestBase
     public async Task ALabelNotConfirmedIsCreatedAndTriedOnceMoreThenOnlyNotifiedAsync()
     {
         FakeTickTools tools = new();
-        tools.Answer(prefix: "gh issue view 5", status: 0, output: "false\n");
+        tools.Answer(prefix: "mcp tool github-api issue view 5", status: 0, output: "false\n");
         FakeTickNotices notices = new();
 
         bool applied = await this.ApplyAsync(tools: tools, notices: notices, itemType: "Issue", itemId: "5");
@@ -93,11 +93,11 @@ public sealed class TickBlockedTests : TestBase
         Assert.Equal(
             expected:
             [
-                "gh issue edit 5 --repo acme/widgets --add-label Blocked",
-                "gh issue view 5 --repo acme/widgets " + LIVE,
-                "gh label create Blocked --repo acme/widgets --color d73a4a --description Needs human attention",
-                "gh issue edit 5 --repo acme/widgets --add-label Blocked",
-                "gh issue view 5 --repo acme/widgets " + LIVE,
+                "mcp tool github-api issue edit 5 --repo acme/widgets --add-label Blocked",
+                "mcp tool github-api issue view 5 --repo acme/widgets " + LIVE,
+                "mcp tool github-api label create Blocked --repo acme/widgets --color d73a4a --description Needs human attention",
+                "mcp tool github-api issue edit 5 --repo acme/widgets --add-label Blocked",
+                "mcp tool github-api issue view 5 --repo acme/widgets " + LIVE,
             ],
             actual: tools.Calls
         );

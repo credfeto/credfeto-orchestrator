@@ -23,6 +23,8 @@ internal sealed partial class RestRun
 
     private const string MCP_URL_VARIABLE = "ORCHESTRATOR_CFWF_MCP_URL";
 
+    private const string GITHUB_API = "github-api";
+
     private static readonly IReadOnlyList<ReadOnlyMemory<byte>> MakeTemporaryArguments =
     [
         Ascii("mktemp"),
@@ -413,11 +415,27 @@ internal sealed partial class RestRun
         _ = this.Run(path: this.Plan.Sleep, arguments: [Ascii("sleep"), seconds], io: ShellIo.AsIs);
     }
 
-    // gh <arguments> with the standard files io describes; a gh bash did not find gives 127 and prints nothing (its
-    // not-found message is refused up front: RestPlan finds gh)
+    // The GitHub call bash made with gh <arguments>, made by the tool's github-api (#2348) with the standard files io
+    // describes and the MCP URL assigned
     public ChildOutput GitHub(IReadOnlyList<ReadOnlyMemory<byte>> arguments, ShellIo io)
     {
-        return this.Run(path: this.Plan.GitHub, arguments: [Ascii("gh"), .. arguments], io: io);
+        return this.ToolAssigningUrl(verb: GITHUB_API, words: arguments, io: io);
+    }
+
+    // The tool's arguments for that call: its name, github-api, then the arguments
+    public IReadOnlyList<ReadOnlyMemory<byte>> GitHubArguments(IReadOnlyList<ReadOnlyMemory<byte>> arguments)
+    {
+        return [this.Request.Command, Ascii(GITHUB_API), .. arguments];
+    }
+
+    // The environment the tool's github-api runs with: the MCP URL assigned
+    public IReadOnlyList<ReadOnlyMemory<byte>> GitHubEnvironment()
+    {
+        return ChildEnvironment.WithTemporaryAssignment(
+            environment: this.Environment(this.Plan.Command),
+            name: MCP_URL_VARIABLE,
+            value: this.Request.McpUrl.Span
+        );
     }
 
     // lib/core's info and warn

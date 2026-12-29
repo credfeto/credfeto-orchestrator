@@ -161,6 +161,7 @@ public sealed partial class WorkTools : IWorkTools
     public void AddLabel(WorkContext context, string label)
     {
         _ = GitHubCli(
+            context: context,
             arguments: ["pr", "edit", context.Number, "--repo", context.Repository, "--add-label", label],
             discardOutput: false
         );

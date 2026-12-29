@@ -34,7 +34,6 @@ public sealed class PullRequestRest
     private static readonly IReadOnlyList<string> PlanCommands =
     [
         "jq",
-        "gh",
         "date",
         "cat",
         "rm",
@@ -246,18 +245,17 @@ public sealed class PullRequestRest
         return new(
             Command: command,
             Jq: found[0],
-            GitHub: found[1],
-            Date: found[2],
-            Cat: found[3],
-            Remove: found[4],
-            MakeDirectory: found[5],
-            MakeTemporary: found[6],
-            Sleep: found[7],
-            Grep: found[8],
-            Awk: found[9],
+            Date: found[1],
+            Cat: found[2],
+            Remove: found[3],
+            MakeDirectory: found[4],
+            MakeTemporary: found[5],
+            Sleep: found[6],
+            Grep: found[7],
+            Awk: found[8],
             Hash: hash,
             HashName: hashName,
-            Curl: found[10]
+            Curl: found[9]
         );
     }
 
