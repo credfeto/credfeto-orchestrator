@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Run;
@@ -30,20 +32,8 @@ namespace Credfeto.Orchestrator.Run;
 // printed before the first write.
 public sealed class PullRequestRest
 {
-    // The commands bash runs on the path besides ORCHESTRATOR_CMD and the hash, in RestPlan's order
-    private static readonly IReadOnlyList<string> PlanCommands =
-    [
-        "jq",
-        "date",
-        "cat",
-        "rm",
-        "mkdir",
-        "mktemp",
-        "sleep",
-        "grep",
-        "awk",
-        "curl",
-    ];
+    // The commands the path runs besides ORCHESTRATOR_CMD and the hash, in RestPlan's order
+    private static readonly IReadOnlyList<string> PlanCommands = ["jq", "grep", "awk", "curl"];
 
     public const string ReviewCommentsFailed = "review-comments-failed";
 
@@ -92,25 +82,34 @@ public sealed class PullRequestRest
 
     // The path for the pull request the run read (its JSON and fields) and whose stand-off it answered none, with the
     // trusted logins that check left in main's trusted_logins
-    public byte[] Take(
+    public ValueTask<byte[]> TakeAsync(
         PullRequestRestRequest request,
         PullRequestOpenRead read,
         ReadOnlyMemory<byte> trustedLogins,
-        int child
+        int child,
+        CancellationToken cancellationToken
     )
     {
-        return this.Take(request: request, read: read, trustedLogins: trustedLogins, child: child, issueChanged: null);
+        return this.TakeAsync(
+            request: request,
+            read: read,
+            trustedLogins: trustedLogins,
+            child: child,
+            issueChanged: null,
+            cancellationToken: cancellationToken
+        );
     }
 
     // As Take, with oneshot's pivot check (slice 127 of 128 of #252): for an unchanged pull request, whether the Issue
     // it was reached from changed (after its info line), in which case it goes on to the Work block; it throws
     // RestDiedException for an Issue fingerprint that could not be computed
-    public byte[] Take(
+    public async ValueTask<byte[]> TakeAsync(
         PullRequestRestRequest request,
         PullRequestOpenRead read,
         ReadOnlyMemory<byte> trustedLogins,
         int child,
-        Func<bool>? issueChanged
+        Func<bool>? issueChanged,
+        CancellationToken cancellationToken
     )
     {
         this.LastRecords = null;
@@ -139,7 +138,7 @@ public sealed class PullRequestRest
 
         try
         {
-            string verdict = Run(run);
+            string verdict = await RunAsync(run: run, cancellationToken: cancellationToken);
             byte[] detail = StringComparer.Ordinal.Equals(x: verdict, y: IdleExhaustedMergeState)
                 ? run.State.MergeState
                 : [];
@@ -205,8 +204,8 @@ public sealed class PullRequestRest
         return true;
     }
 
-    // A directory the path writes in: one that is not there yet (mkdir -p makes it) or one this process may create a
-    // file in
+    // A directory the path writes in: one that is not there yet (made with its parents) or one this process may create
+    // a file in
     private bool Writable(ReadOnlySpan<byte> directory)
     {
         return !directory.IsEmpty && (!this._tools.Exists(directory) || this._tools.IsWritableDirectory(directory));
@@ -245,24 +244,18 @@ public sealed class PullRequestRest
         return new(
             Command: command,
             Jq: found[0],
-            Date: found[1],
-            Cat: found[2],
-            Remove: found[3],
-            MakeDirectory: found[4],
-            MakeTemporary: found[5],
-            Sleep: found[6],
-            Grep: found[7],
-            Awk: found[8],
+            Grep: found[1],
+            Awk: found[2],
             Hash: hash,
             HashName: hashName,
-            Curl: found[9]
+            Curl: found[3]
         );
     }
 
     // main's lines from the comment reads to the Work block: the verdict
-    private static string Run(RestRun run)
+    private static async ValueTask<string> RunAsync(RestRun run, CancellationToken cancellationToken)
     {
-        if (!RestReads.ReviewComments(run))
+        if (!await RestReads.ReviewCommentsAsync(run, cancellationToken: cancellationToken))
         {
             byte[] warning = Failed(run: run, what: "Failed to fetch review comments for PR #");
             run.Warn(warning);
@@ -270,7 +263,7 @@ public sealed class PullRequestRest
             return ReviewCommentsFailed;
         }
 
-        if (!RestReads.IssueComments(run))
+        if (!await RestReads.IssueCommentsAsync(run, cancellationToken: cancellationToken))
         {
             byte[] warning = Failed(run: run, what: "Failed to fetch issue comments for PR #");
             run.Warn(warning);
@@ -279,12 +272,12 @@ public sealed class PullRequestRest
         }
 
         RestReads.RequiredChecks(run);
-        RestReads.Fingerprint(run);
-        RestReads.SavedFingerprint(run);
+        await RestReads.FingerprintAsync(run, cancellationToken: cancellationToken);
+        await RestReads.SavedFingerprintAsync(run, cancellationToken: cancellationToken);
         run.State.Draft = run.Field(RestFields.DRAFT);
         run.State.MergeState = run.Field(RestFields.MERGE_STATE);
 
-        if (RestReads.StuckBehind(run))
+        if (await RestReads.StuckBehindAsync(run, cancellationToken: cancellationToken))
         {
             run.Info(
                 run.PullRequestText(": merge state UNKNOWN and the branch is behind its base - treating as BEHIND")
@@ -292,13 +285,14 @@ public sealed class PullRequestRest
             run.State.MergeState = "BEHIND"u8.ToArray();
         }
 
-        RestReads.Unaddressed(run);
+        await RestReads.UnaddressedAsync(run, cancellationToken: cancellationToken);
 
-        return CiGate(run) ?? RestSettled.Decide(run);
+        return await CiGateAsync(run: run, cancellationToken: cancellationToken)
+            ?? await RestSettled.DecideAsync(run: run, cancellationToken: cancellationToken);
     }
 
     // The CI gate's lines: the verdict that ends the item there, or null when CI is clear (the pending state cleared)
-    private static string? CiGate(RestRun run)
+    private static async ValueTask<string?> CiGateAsync(RestRun run, CancellationToken cancellationToken)
     {
         RestCiGate.Annotate(run);
         string gate = RestCiGate.Gate(run);
@@ -311,7 +305,11 @@ public sealed class PullRequestRest
                 return CiPending;
             case RestCiGate.Pending:
                 run.Info(run.PullRequestText(": CI checks pending - deferring"));
-                RestNotices.Waiting(run: run, progress: "Waiting on CI");
+                await RestNotices.WaitingAsync(
+                    run: run,
+                    progress: "Waiting on CI",
+                    cancellationToken: cancellationToken
+                );
 
                 return CiPending;
             case RestCiGate.Clear:

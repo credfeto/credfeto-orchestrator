@@ -5,6 +5,8 @@ using System.IO;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -21,6 +23,13 @@ public sealed partial class IssuePathTools : IIssuePathTools
 
     // The statuses a lib/git write or read takes as git's answer
     private static readonly int[] GitAnswers = [0, 1, 128, 129];
+
+    private readonly TimeProvider _time;
+
+    public IssuePathTools(TimeProvider time)
+    {
+        this._time = time;
+    }
 
     public void Info(string message)
     {
@@ -322,41 +331,10 @@ public sealed partial class IssuePathTools : IIssuePathTools
         );
     }
 
-    private static byte[]? FindOnPath(string name)
+    // sleep <seconds>, as fetch_issue_json slept between tries
+    private ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
-        string? path = Environment.GetEnvironmentVariable("PATH");
-
-        if (string.IsNullOrEmpty(path))
-        {
-            return null;
-        }
-
-        foreach (string directory in path.Split(':'))
-        {
-            string folder = directory.Length == 0 ? "." : directory;
-            string candidate = Path.Combine(path1: folder, path2: name);
-
-            if (File.Exists(candidate) && File.GetUnixFileMode(candidate).HasFlag(UnixFileMode.UserExecute))
-            {
-                return Bytes(candidate);
-            }
-        }
-
-        return null;
-    }
-
-    // sleep <seconds>, as fetch_issue_json slept between tries: the command, not a delay of the tool's own
-    private static void Pause(int seconds)
-    {
-        byte[]? sleep = seconds > 0 ? FindOnPath("sleep") : null;
-
-        if (sleep is not null)
-        {
-            string delay = seconds.ToString(CultureInfo.InvariantCulture);
-            IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words("sleep", delay);
-            IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
-            _ = ChildProcess.RunAsIs(path: sleep, arguments: arguments, environment: environment, blockedSignals: 0);
-        }
+        return LocalSteps.PauseAsync(seconds: seconds, timeProvider: this._time, cancellationToken: cancellationToken);
     }
 
     private static int? Count(string text)

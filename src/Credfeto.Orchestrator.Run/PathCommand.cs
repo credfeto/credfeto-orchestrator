@@ -26,7 +26,7 @@ internal static class PathCommand
         Stream input,
         TextWriter error,
         (string Name, int FieldCount) command,
-        Func<IReadOnlyList<byte[]>, byte[]?> decide,
+        Func<IReadOnlyList<byte[]>, CancellationToken, ValueTask<byte[]?>> decide,
         CancellationToken cancellationToken
     )
     {
@@ -42,7 +42,7 @@ internal static class PathCommand
 
         using MemoryStream buffer = new();
         await input.CopyToAsync(destination: buffer, cancellationToken: cancellationToken);
-        byte[]? answer = decide(IssuePathCommand.Fields(buffer.ToArray()));
+        byte[]? answer = await decide(IssuePathCommand.Fields(buffer.ToArray()), cancellationToken);
 
         if (answer is null)
         {

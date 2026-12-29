@@ -31,7 +31,8 @@ public sealed class PullRequestBlockedTools : IPullRequestBlockedTools
     public PullRequestBlockedTools(ulong blockedSignals)
     {
         this._blockedSignals = blockedSignals;
-        this._lookup = new(blockedSignals);
+        // Only its path and file lookups are used, none of which waits on the clock
+        this._lookup = new(blockedSignals: blockedSignals, time: TimeProvider.System);
     }
 
     public bool SameWorkingDirectory(int child)

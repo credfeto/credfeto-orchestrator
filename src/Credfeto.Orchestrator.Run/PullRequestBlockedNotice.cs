@@ -50,7 +50,7 @@ public sealed class PullRequestBlockedNotice
 
     // The commands the notice runs by name, besides bash's builtins and the tool: an exported function of one of these
     // names is what bash runs in its place
-    private static readonly string[] Commands = ["curl", "mkdir"];
+    private static readonly string[] Commands = ["curl"];
 
     // The local variables of the functions bash runs the notice through: notify_discord_blocked_item,
     // blocked_marker_file_path, build_item_url, gh_noun_for_item_type, discord_item_field, discord_text_slice,
@@ -162,7 +162,7 @@ public sealed class PullRequestBlockedNotice
             && this._tools.SameSettings(child);
     }
 
-    // The plan with the tool bash finds, or null when it finds none; gh, curl and mkdir may be missing, as for bash
+    // The plan with the tool bash finds, or null when it finds none; curl may be missing, as for bash
     private BlockedNoticePlan? Found(
         PullRequestBlockedNoticeRequest request,
         IReadOnlyList<string> directories,
@@ -177,12 +177,7 @@ public sealed class PullRequestBlockedNotice
 
         return command is null
             ? null
-            : new(
-                Command: command,
-                Curl: this._tools.Find(directories: directories, name: "curl"),
-                MakeDirectory: this._tools.Find(directories: directories, name: "mkdir"),
-                Options: options
-            );
+            : new(Command: command, Curl: this._tools.Find(directories: directories, name: "curl"), Options: options);
     }
 
     // _WF_OPTION_IDS as bash sent it, in its order: each name and id ended by a unit separator and a record separator,

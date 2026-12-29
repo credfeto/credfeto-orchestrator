@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 
 namespace Credfeto.Orchestrator.Run;
@@ -264,7 +266,11 @@ public sealed partial class WorkTools
     }
 
     // A read tried the given number of times, sleep <delay> between tries as bash slept
-    private static string? Retried(WorkRetry retry, Func<string?> read)
+    private async ValueTask<string?> RetriedAsync(
+        WorkRetry retry,
+        Func<string?> read,
+        CancellationToken cancellationToken
+    )
     {
         for (int attempt = 1; attempt <= retry.Attempts; ++attempt)
         {
@@ -277,7 +283,7 @@ public sealed partial class WorkTools
 
             if (attempt < retry.Attempts)
             {
-                Pause(retry.DelaySeconds);
+                await this.PauseAsync(seconds: retry.DelaySeconds, cancellationToken: cancellationToken);
             }
         }
 
@@ -335,19 +341,9 @@ public sealed partial class WorkTools
         return File.Exists(candidate) && File.GetUnixFileMode(candidate).HasFlag(UnixFileMode.UserExecute);
     }
 
-    private static void Pause(int seconds)
+    private ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
-        byte[]? sleep = seconds > 0 ? FindOnPath("sleep") : null;
-
-        if (sleep is not null)
-        {
-            _ = ChildProcess.RunAsIs(
-                path: sleep,
-                arguments: Words("sleep", Number(seconds)),
-                environment: ProcessEnvironment.ReadOwn(),
-                blockedSignals: 0
-            );
-        }
+        return LocalSteps.PauseAsync(seconds: seconds, timeProvider: this._time, cancellationToken: cancellationToken);
     }
 
     // lib/github's _LABEL_NAMES_PATTERN: lines with no control characters, each ended by a newline

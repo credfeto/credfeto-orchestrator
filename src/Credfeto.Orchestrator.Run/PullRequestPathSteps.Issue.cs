@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Orchestrator.Config;
 using Credfeto.Orchestrator.Fingerprints;
 
@@ -15,9 +17,10 @@ public sealed partial class PullRequestPathSteps
 {
     private const string MCP_URL_VARIABLE = "ORCHESTRATOR_CFWF_MCP_URL";
 
-    private readonly IssuePathTools _issueTools = new();
-
-    public byte[]? ResolveLogin(PullRequestPathRequest request)
+    public async ValueTask<byte[]?> ResolveLoginAsync(
+        PullRequestPathRequest request,
+        CancellationToken cancellationToken
+    )
     {
         _ = PullRequestRead.Plain(text: request.UserAttempts.Span, value: out int attempts);
         _ = PullRequestRead.Plain(text: request.UserDelay.Span, value: out int delay);
@@ -34,7 +37,7 @@ public sealed partial class PullRequestPathSteps
 
             if (attempt < attempts)
             {
-                this.Pause(delay);
+                await this.PauseAsync(seconds: delay, cancellationToken: cancellationToken);
             }
         }
 
@@ -67,7 +70,7 @@ public sealed partial class PullRequestPathSteps
             : null;
     }
 
-    public byte[]? FetchIssue(PullRequestPathRequest request)
+    public async ValueTask<byte[]?> FetchIssueAsync(PullRequestPathRequest request, CancellationToken cancellationToken)
     {
         _ = PullRequestRead.Plain(text: request.FetchAttempts.Span, value: out int attempts);
         _ = PullRequestRead.Plain(text: request.FetchDelay.Span, value: out int delay);
@@ -97,7 +100,7 @@ public sealed partial class PullRequestPathSteps
 
             if (attempt < attempts)
             {
-                this.Pause(delay);
+                await this.PauseAsync(seconds: delay, cancellationToken: cancellationToken);
             }
         }
 
@@ -304,30 +307,10 @@ public sealed partial class PullRequestPathSteps
         return output is { Started: true, Status: 0 };
     }
 
-    // sleep <seconds> between two tries, as bash slept: the command, not a delay of the tool's own
-    private void Pause(int seconds)
+    // sleep <seconds> between two tries, as bash slept
+    private ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
-        byte[]? sleep = seconds > 0 ? this.Find("sleep") : null;
-
-        if (sleep is not null)
-        {
-            _ = ChildProcess.RunAsIs(
-                path: sleep,
-                arguments: Words("sleep", RestRun.Number(seconds)),
-                environment: this._environment,
-                blockedSignals: 0
-            );
-        }
-    }
-
-    private byte[]? Find(string name)
-    {
-        IReadOnlyList<string>? directories = ShellCommands.Directories(
-            path: this.Variable("PATH"),
-            home: this.Variable("HOME")
-        );
-
-        return directories is null ? null : RequiredTools.Find(directories: directories, name: name);
+        return LocalSteps.PauseAsync(seconds: seconds, timeProvider: this._time, cancellationToken: cancellationToken);
     }
 
     private IReadOnlyList<ReadOnlyMemory<byte>> WithMcp(PullRequestPathRequest request)

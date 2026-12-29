@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -20,21 +22,25 @@ public sealed class PullRequestReadTests : TestBase
     private const string JSON = "{\"state\":\"OPEN\"}";
 
     [Fact]
-    public static void AnOpenPullRequestIsReadAsBashReadsIt()
+    public async Task AnOpenPullRequestIsReadAsBashReadsItAsync()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: JSON + "\n\n"));
 
-        string answer = Read(tools: tools, request: Request(login: "bot"));
+        string answer = await ReadAsync(
+            tools: tools,
+            request: Request(login: "bot"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: @"read\0open\0\042\0", actual: answer);
         Assert.Equal(
             expected:
             [
                 "capture /opt/tool " + GH_ARGUMENTS,
-                "as-is-capture /bin/mktemp mktemp",
+                "mktemp",
                 "piped /opt/tool /opt/tool discovery pr-fields-for --me bot > /tmp/tmp.fields",
-                "run /bin/rm rm -f /tmp/tmp.fields",
+                "rm -f /tmp/tmp.fields",
             ],
             actual: tools.Calls
         );
@@ -43,14 +49,18 @@ public sealed class PullRequestReadTests : TestBase
     }
 
     [Fact]
-    public static void WithoutALoginTheFieldsArePrFields()
+    public async Task WithoutALoginTheFieldsArePrFieldsAsync()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 20));
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: JSON));
 
         Assert.Equal(
             expected: @"read\0open\0\042\0",
-            actual: Read(tools: tools, request: Request(login: string.Empty))
+            actual: await ReadAsync(
+                tools: tools,
+                request: Request(login: string.Empty),
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Equal(
             expected: "piped /opt/tool /opt/tool discovery pr-fields > /tmp/tmp.fields",
@@ -61,20 +71,18 @@ public sealed class PullRequestReadTests : TestBase
     // Each command gets the child's environment with "_" its path; the tool call the MCP URL assignment first, as bash
     // puts a temporary assignment
     [Fact]
-    public static void EachCommandGetsTheChildsEnvironmentWithItsPath()
+    public async Task EachCommandGetsTheChildsEnvironmentWithItsPathAsync()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: JSON));
 
-        _ = Read(tools: tools, request: Request(login: "bot"));
+        _ = await ReadAsync(tools: tools, request: Request(login: "bot"), cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: ["A=1", "_=/opt/tool", "B=2"], actual: Texts(tools.Environments[0]));
-        Assert.Equal(expected: ["A=1", "_=/bin/mktemp", "B=2"], actual: Texts(tools.Environments[1]));
         Assert.Equal(
             expected: ["ORCHESTRATOR_CFWF_MCP_URL=https://mcp.example/mcp", "A=1", "_=/opt/tool", "B=2"],
-            actual: Texts(tools.Environments[2])
+            actual: Texts(tools.Environments[1])
         );
-        Assert.Equal(expected: ["A=1", "_=/bin/rm", "B=2"], actual: Texts(tools.Environments[3]));
     }
 
     [Theory]
@@ -85,50 +93,61 @@ public sealed class PullRequestReadTests : TestBase
     [InlineData("OPEN ", "closed")]
     [InlineData("open", "closed")]
     [InlineData("", "closed")]
-    public static void OnlyTheStateOpenIsOpenAsMainsTestHasIt(string state, string verdict)
+    public async Task OnlyTheStateOpenIsOpenAsMainsTestHasItAsync(string state, string verdict)
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21, state: state));
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: JSON));
 
-        Assert.Equal(expected: @"read\0" + verdict + @"\0\042\0", actual: Read(tools: tools, request: Request()));
+        Assert.Equal(
+            expected: @"read\0" + verdict + @"\0\042\0",
+            actual: await ReadAsync(tools: tools, request: Request(), cancellationToken: this.CancellationToken())
+        );
     }
 
     [Fact]
-    public static void AFailedFetchIsTriedAgainUpToTheAttemptsWithASleepBetween()
+    public async Task AFailedFetchIsTriedAgainUpToTheAttemptsWithASleepBetweenAsync()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
-        tools.Sleep = FakePullRequestReadTools.Output(status: 0, output: "z");
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 1, output: "partial"));
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 4, output: string.Empty));
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: JSON + "\n"));
 
-        string answer = Read(tools: tools, request: Request(attempts: "3", delay: "2"));
+        string answer = await ReadAsync(
+            tools: tools,
+            request: Request(attempts: "3", delay: "2"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: @"read\0open\0\042\0", actual: answer);
         Assert.Equal(
             expected:
             [
                 "capture /opt/tool " + GH_ARGUMENTS,
-                "as-is-capture /bin/sleep sleep 2",
+                "sleep 2",
                 "capture /opt/tool " + GH_ARGUMENTS,
-                "as-is-capture /bin/sleep sleep 2",
+                "sleep 2",
                 "capture /opt/tool " + GH_ARGUMENTS,
             ],
             actual: tools.Calls.GetRange(index: 0, count: 5)
         );
-        // what the sleeps printed comes before the read's answer, as the function printed it
-        Assert.Equal(expected: "zz" + JSON, actual: Encoding.UTF8.GetString(tools.Inputs.Single()));
+        Assert.Equal(expected: JSON, actual: Encoding.UTF8.GetString(tools.Inputs.Single()));
     }
 
     [Fact]
-    public static void WithoutADelayNothingSleeps()
+    public async Task WithoutADelayNothingSleepsAsync()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
-        tools.Found.Remove("sleep");
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 1, output: string.Empty));
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: JSON));
 
-        Assert.Equal(expected: @"read\0open\0\042\0", actual: Read(tools: tools, request: Request(attempts: "2")));
+        Assert.Equal(
+            expected: @"read\0open\0\042\0",
+            actual: await ReadAsync(
+                tools: tools,
+                request: Request(attempts: "2"),
+                cancellationToken: this.CancellationToken()
+            )
+        );
         Assert.Equal(
             expected: 2,
             actual: tools.Calls.Count(static c => c.StartsWith("capture", StringComparison.Ordinal))
@@ -139,38 +158,48 @@ public sealed class PullRequestReadTests : TestBase
     }
 
     [Fact]
-    public static void EveryAttemptFailingIsAFetchFailureWithWhatTheSleepsPrinted()
+    public async Task EveryAttemptFailingIsAFetchFailureAsync()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
-        tools.Sleep = FakePullRequestReadTools.Output(status: 0, output: "s\n");
 
-        string answer = Read(tools: tools, request: Request(attempts: "3", delay: "1"));
+        string answer = await ReadAsync(
+            tools: tools,
+            request: Request(attempts: "3", delay: "1"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: @"read\0fetch-failed\0\042\0", actual: answer);
         Assert.Equal(expected: 5, actual: tools.Calls.Count);
-        Assert.Equal(expected: "s\ns\0", actual: Encoding.UTF8.GetString(tools.Content!));
+        Assert.Equal(expected: "\0", actual: Encoding.UTF8.GetString(tools.Content!));
     }
 
     [Fact]
-    public static void NoAttemptsIsAFetchFailureWithNothingRun()
+    public async Task NoAttemptsIsAFetchFailureWithNothingRunAsync()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
 
         Assert.Equal(
             expected: @"read\0fetch-failed\0\042\0",
-            actual: Read(tools: tools, request: Request(attempts: "0"))
+            actual: await ReadAsync(
+                tools: tools,
+                request: Request(attempts: "0"),
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Empty(tools.Calls);
     }
 
     [Fact]
-    public static void AFailedMktempFailsTheFieldsWithNothingMoreRun()
+    public async Task AFailedMktempFailsTheFieldsWithNothingMoreRunAsync()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: JSON));
-        tools.MakeTemporary = FakePullRequestReadTools.Output(status: 1, output: string.Empty);
+        tools.MakeTemporary = null;
 
-        Assert.Equal(expected: @"read\0fields-failed\0mktemp\042\0", actual: Read(tools: tools, request: Request()));
+        Assert.Equal(
+            expected: @"read\0fields-failed\0mktemp\042\0",
+            actual: await ReadAsync(tools: tools, request: Request(), cancellationToken: this.CancellationToken())
+        );
         Assert.Equal(expected: 2, actual: tools.Calls.Count);
         Assert.Equal(expected: JSON + "\0", actual: Encoding.UTF8.GetString(tools.Content!));
     }
@@ -183,7 +212,7 @@ public sealed class PullRequestReadTests : TestBase
     [InlineData(0, 0, "true", "count:0")]
     [InlineData(0, 21, "", "blocked")]
     [InlineData(0, 21, "True", "blocked")]
-    public static void FieldsTheShellWouldNotTakeFailTheRead(int status, int count, string blocked, string reason)
+    public async Task FieldsTheShellWouldNotTakeFailTheReadAsync(int status, int count, string blocked, string reason)
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: count, blocked: blocked));
         tools.ToolStatus = status;
@@ -191,9 +220,13 @@ public sealed class PullRequestReadTests : TestBase
 
         Assert.Equal(
             expected: @"read\0fields-failed\0" + reason + @"\042\0",
-            actual: Read(tools: tools, request: Request(login: "bot"))
+            actual: await ReadAsync(
+                tools: tools,
+                request: Request(login: "bot"),
+                cancellationToken: this.CancellationToken()
+            )
         );
-        Assert.Equal(expected: "run /bin/rm rm -f /tmp/tmp.fields", actual: tools.Calls[^1]);
+        Assert.Equal(expected: "rm -f /tmp/tmp.fields", actual: tools.Calls[^1]);
         Assert.Equal(expected: JSON + "\0", actual: Encoding.UTF8.GetString(tools.Content!));
     }
 
@@ -208,93 +241,98 @@ public sealed class PullRequestReadTests : TestBase
     [InlineData("3", "01")]
     [InlineData("3", "x")]
     [InlineData("3", "")]
-    public static void RetryValuesThatAreNotPlainNumbersAreRefused(string attempts, string delay)
+    public async Task RetryValuesThatAreNotPlainNumbersAreRefusedAsync(string attempts, string delay)
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
 
         Assert.Equal(
             expected: @"read\0refused\0\0\0",
-            actual: Read(tools: tools, request: Request(attempts: attempts, delay: delay))
+            actual: await ReadAsync(
+                tools: tools,
+                request: Request(attempts: attempts, delay: delay),
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Empty(tools.Calls);
     }
 
-    [Theory]
-    [InlineData("mktemp")]
-    [InlineData("rm")]
-    public static void ACommandBashWouldNotFindIsRefused(string missing)
-    {
-        FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
-        tools.Found.Remove(missing);
-
-        Assert.Equal(expected: @"read\0refused\0\0\0", actual: Read(tools: tools, request: Request()));
-        Assert.Empty(tools.Calls);
-    }
-
     [Fact]
-    public static void AMissingSleepIsRefusedOnlyWhenTheReadMaySleep()
-    {
-        FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
-        tools.Found.Remove("sleep");
-
-        Assert.Equal(
-            expected: @"read\0refused\0\0\0",
-            actual: Read(tools: tools, request: Request(attempts: "2", delay: "1"))
-        );
-        tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: JSON));
-        Assert.Equal(
-            expected: @"read\0open\0\042\0",
-            actual: Read(tools: tools, request: Request(attempts: "1", delay: "1"))
-        );
-    }
-
-    [Fact]
-    public static void AToolThatCannotRunIsRefused()
+    public async Task AToolThatCannotRunIsRefusedAsync()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
         tools.Runnable = false;
 
-        Assert.Equal(expected: @"read\0refused\0\0\0", actual: Read(tools: tools, request: Request()));
+        Assert.Equal(
+            expected: @"read\0refused\0\0\0",
+            actual: await ReadAsync(tools: tools, request: Request(), cancellationToken: this.CancellationToken())
+        );
     }
 
     [Fact]
-    public static void AnotherWorkingDirectoryIsRefused()
+    public async Task AnotherWorkingDirectoryIsRefusedAsync()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
         tools.SameDirectory = false;
 
-        Assert.Equal(expected: @"read\0refused\0\0\0", actual: Read(tools: tools, request: Request()));
+        Assert.Equal(
+            expected: @"read\0refused\0\0\0",
+            actual: await ReadAsync(tools: tools, request: Request(), cancellationToken: this.CancellationToken())
+        );
         Assert.Empty(tools.Calls);
     }
 
     [Fact]
-    public static void APathThatIsNotSetOrNotUtf8IsRefused()
+    public async Task APathThatIsNotSetOrNotUtf8IsRefusedAsync()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
 
         Assert.Equal(
             expected: @"read\0refused\0\0\0",
-            actual: Read(tools: tools, request: Request() with { Path = null })
+            actual: await ReadAsync(
+                tools: tools,
+                request: Request() with
+                {
+                    Path = null,
+                },
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Equal(
             expected: @"read\0refused\0\0\0",
-            actual: Read(tools: tools, request: Request() with { Path = new byte[] { 0x2f, 0xff } })
+            actual: await ReadAsync(
+                tools: tools,
+                request: Request() with
+                {
+                    Path = new byte[] { 0x2f, 0xff },
+                },
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Equal(
             expected: @"read\0refused\0\0\0",
-            actual: Read(tools: tools, request: Request() with { Home = new byte[] { 0x2f, 0xff } })
+            actual: await ReadAsync(
+                tools: tools,
+                request: Request() with
+                {
+                    Home = new byte[] { 0x2f, 0xff },
+                },
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Empty(tools.Calls);
     }
 
     [Fact]
-    public static void AHandBackThatCannotBeMadeIsRefused()
+    public async Task AHandBackThatCannotBeMadeIsRefusedAsync()
     {
         FakePullRequestReadTools tools = Tools(fields: Fields(count: 21));
         tools.HandedBack = -1;
         tools.GitHub.Enqueue(FakePullRequestReadTools.Output(status: 0, output: JSON));
 
-        Assert.Equal(expected: @"read\0refused\0\0\0", actual: Read(tools: tools, request: Request()));
+        Assert.Equal(
+            expected: @"read\0refused\0\0\0",
+            actual: await ReadAsync(tools: tools, request: Request(), cancellationToken: this.CancellationToken())
+        );
     }
 
     [Theory]
@@ -348,10 +386,20 @@ public sealed class PullRequestReadTests : TestBase
         );
     }
 
-    private static string Read(FakePullRequestReadTools tools, PullRequestReadRequest request)
+    private static async ValueTask<string> ReadAsync(
+        FakePullRequestReadTools tools,
+        PullRequestReadRequest request,
+        CancellationToken cancellationToken
+    )
     {
         return Encoding
-            .UTF8.GetString(new PullRequestRead(tools).Read(request: request, child: 1))
+            .UTF8.GetString(
+                await new PullRequestRead(tools).ReadAsync(
+                    request: request,
+                    child: 1,
+                    cancellationToken: cancellationToken
+                )
+            )
             .Replace(oldValue: "\0", newValue: @"\0", comparisonType: StringComparison.Ordinal);
     }
 

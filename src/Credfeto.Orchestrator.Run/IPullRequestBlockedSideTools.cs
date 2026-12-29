@@ -42,15 +42,6 @@ public interface IPullRequestBlockedSideTools : ICommandLookup
         IReadOnlyList<ReadOnlyMemory<byte>> environment
     );
 
-    // "$(command <<EOF ... EOF)": stdin the here-document holding the body, as bash makes it, stdout read, stderr this
-    // process's
-    ChildOutput ReadHereDocument(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment,
-        ReadOnlyMemory<byte> body
-    );
-
     // "command 2>/dev/null" (discardOutput false) or "command >/dev/null 2>&1" (true): stdin this process's
     int Run(
         ReadOnlySpan<byte> path,

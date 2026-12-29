@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
@@ -222,9 +224,11 @@ internal sealed class FakeSessionTools : ISessionTools
         return new(year: 2026, month: 12, day: 27, hour: 10, minute: 30, second: 5, offset: TimeSpan.Zero);
     }
 
-    public void Pause(int seconds)
+    public ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
         _ = this.Record(arguments: ["pause"], input: null);
+
+        return ValueTask.CompletedTask;
     }
 
     public void MarkStarted()

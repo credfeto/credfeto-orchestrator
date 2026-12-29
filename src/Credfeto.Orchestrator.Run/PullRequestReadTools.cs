@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Orchestrator.Config;
 using Credfeto.Orchestrator.State;
 
@@ -37,11 +38,13 @@ public sealed class PullRequestReadTools : IPullRequestReadTools
     private static readonly byte[] MemoryFileName = "pr-read\0"u8.ToArray();
 
     private readonly ulong _blockedSignals;
+    private readonly TimeProvider _time;
     private int _handedBack = -1;
 
-    public PullRequestReadTools(ulong blockedSignals)
+    public PullRequestReadTools(ulong blockedSignals, TimeProvider time)
     {
         this._blockedSignals = blockedSignals;
+        this._time = time;
     }
 
     public bool SameWorkingDirectory(int child)
@@ -86,20 +89,6 @@ public sealed class PullRequestReadTools : IPullRequestReadTools
     )
     {
         return ChildProcess.Capture(
-            path: path,
-            arguments: arguments,
-            environment: environment,
-            blockedSignals: this._blockedSignals
-        );
-    }
-
-    public ChildOutput CaptureAsIs(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment
-    )
-    {
-        return ChildProcess.CaptureAsIs(
             path: path,
             arguments: arguments,
             environment: environment,
@@ -170,18 +159,19 @@ public sealed class PullRequestReadTools : IPullRequestReadTools
         }
     }
 
-    public int RunAsIs(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment
-    )
+    public ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
-        return ChildProcess.RunAsIs(
-            path: path,
-            arguments: arguments,
-            environment: environment,
-            blockedSignals: this._blockedSignals
-        );
+        return LocalSteps.PauseAsync(seconds: seconds, timeProvider: this._time, cancellationToken: cancellationToken);
+    }
+
+    public byte[]? MakeTemporaryFile(IReadOnlyList<ReadOnlyMemory<byte>> environment)
+    {
+        return LocalSteps.MakeTemporaryFile(environment: environment, suffix: string.Empty);
+    }
+
+    public void Remove(ReadOnlySpan<byte> path)
+    {
+        _ = LocalSteps.Remove(path);
     }
 
     public int HandBack(ReadOnlySpan<byte> content)

@@ -37,14 +37,16 @@ public static class TickFactory
                 Variable: Environment.GetEnvironmentVariable,
                 IsExecutable: TickSettings.IsExecutableFile,
                 Steps: (values, settings) =>
-                    new TickSteps(resolveLogin: async cancellationToken =>
-                        Encoding.UTF8.GetString(
-                            await gitHub.ResolveLoginAsync(
-                                values: values,
-                                settings: settings,
-                                cancellationToken: cancellationToken
-                            )
-                        )
+                    new TickSteps(
+                        resolveLogin: async cancellationToken =>
+                            Encoding.UTF8.GetString(
+                                await gitHub.ResolveLoginAsync(
+                                    values: values,
+                                    settings: settings,
+                                    cancellationToken: cancellationToken
+                                )
+                            ),
+                        time: TimeProvider.System
                     ),
                 UseEnvironment: TickRunner.UseEnvironment
             )
@@ -60,7 +62,10 @@ public static class TickFactory
     private static TickComponents Components(TickSettings settings, TickRunState run, IBashLog log)
     {
         TickTools tools = new(settings: settings, log: log, time: TimeProvider.System);
-        TickWorkflowBoard board = new(tools: new TickBoardTools(settings), settings: settings);
+        TickWorkflowBoard board = new(
+            tools: new TickBoardTools(settings: settings, time: TimeProvider.System),
+            settings: settings
+        );
         TickNotices notices = new(settings: settings, board: board, tools: tools);
 
         return new(

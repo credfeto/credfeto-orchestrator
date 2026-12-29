@@ -23,13 +23,14 @@ public sealed class TickBoardTools : ITickBoardTools
     private readonly SessionTools _session;
     private readonly TickSettings _settings;
 
-    public TickBoardTools(TickSettings settings)
+    public TickBoardTools(TickSettings settings, TimeProvider time)
     {
         this._settings = settings;
         this._session = new(
             answer: string.Empty,
             command: settings.OrchestratorCmd,
-            mcpEndpoint: settings.OrchestratorCfwfMcpEndpoint
+            mcpEndpoint: settings.OrchestratorCfwfMcpEndpoint,
+            time: time
         );
     }
 

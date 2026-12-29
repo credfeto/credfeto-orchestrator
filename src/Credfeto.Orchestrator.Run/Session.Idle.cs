@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -9,7 +11,10 @@ namespace Credfeto.Orchestrator.Run;
 // whether the no-progress branch ran
 public sealed partial class Session
 {
-    private (int Idle, bool NoProgress) PullRequestIdle(SessionState state)
+    private async ValueTask<(int Idle, bool NoProgress)> PullRequestIdleAsync(
+        SessionState state,
+        CancellationToken cancellationToken
+    )
     {
         SessionRequest request = state.Request;
         int idle = request.Number("PR_INVOCATION_IDLE");
@@ -19,7 +24,7 @@ public sealed partial class Session
             return (0, false);
         }
 
-        string? postJson = this.FetchPullRequestJson(state);
+        string? postJson = await this.FetchPullRequestJsonAsync(state, cancellationToken: cancellationToken);
         string[]? fields = postJson is null ? null : this.ReadPullRequestFields(state: state, prJson: postJson);
 
         if (postJson is not null && fields is not null)
@@ -55,10 +60,22 @@ public sealed partial class Session
             return (idle, false);
         }
 
-        return this.JudgeProgress(state: state, postJson: fields is null ? null : postJson, fields: fields, idle: idle);
+        return await this.JudgeProgressAsync(
+            state: state,
+            postJson: fields is null ? null : postJson,
+            fields: fields,
+            idle: idle,
+            cancellationToken: cancellationToken
+        );
     }
 
-    private (int Idle, bool NoProgress) JudgeProgress(SessionState state, string? postJson, string[]? fields, int idle)
+    private async ValueTask<(int Idle, bool NoProgress)> JudgeProgressAsync(
+        SessionState state,
+        string? postJson,
+        string[]? fields,
+        int idle,
+        CancellationToken cancellationToken
+    )
     {
         SessionRequest request = state.Request;
         string prefix = "PR #" + request.ItemId + " in " + request.ItemRepo + ": ";
@@ -73,7 +90,11 @@ public sealed partial class Session
 
         if (progress is not { Status: 0 } && state.PreCommentTime is not null)
         {
-            string postComment = this.FetchLatestTrustedComment(state: state, prJson: postJson) ?? string.Empty;
+            string postComment = await this.FetchLatestTrustedCommentAsync(
+                state: state,
+                prJson: postJson,
+                cancellationToken: cancellationToken
+            ) ?? string.Empty;
             progress = this.ProgressReason(
                 state: state,
                 postBoard: postBoard,

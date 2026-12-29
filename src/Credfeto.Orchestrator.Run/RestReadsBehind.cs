@@ -1,5 +1,7 @@
 using System;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Orchestrator.Git;
 using Credfeto.Orchestrator.State;
 
@@ -22,7 +24,7 @@ internal static class RestReadsBehind
     private const int LOOKUP_FAILED = 2;
 
     // pr_merge_state_stuck_behind "${item_id}" "${item_repo}" "${pr_merge_state}"
-    public static bool StuckBehind(RestRun run)
+    public static async ValueTask<bool> StuckBehindAsync(RestRun run, CancellationToken cancellationToken)
     {
         byte[] file = run.SessionFile(".unknown_merge_state");
 
@@ -33,7 +35,7 @@ internal static class RestReadsBehind
             return false;
         }
 
-        if (!RecheckDue(run: run, file: file))
+        if (!await RecheckDueAsync(run: run, file: file, cancellationToken: cancellationToken))
         {
             return false;
         }
@@ -80,10 +82,12 @@ internal static class RestReadsBehind
 
     // pr_unknown_merge_state_recheck_due for an UNKNOWN merge state: no readable record, or one at least
     // UNKNOWN_MERGE_STATE_TIMEOUT_MINUTES old
-    private static bool RecheckDue(RestRun run, byte[] file)
+    private static async ValueTask<bool> RecheckDueAsync(RestRun run, byte[] file, CancellationToken cancellationToken)
     {
         byte[] now = run.Now();
-        byte[] saved = run.Tools.IsRegularFile(file) ? run.Cat(path: file, quiet: true) : [];
+        byte[] saved = run.Tools.IsRegularFile(file)
+            ? await run.CatAsync(path: file, cancellationToken: cancellationToken)
+            : [];
 
         if (!IsDigits(run: run, text: saved))
         {

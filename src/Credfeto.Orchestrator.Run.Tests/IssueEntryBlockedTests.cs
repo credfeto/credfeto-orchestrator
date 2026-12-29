@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -10,12 +11,14 @@ namespace Credfeto.Orchestrator.Run.Tests;
 public sealed class IssueEntryBlockedTests : TestBase
 {
     [Fact]
-    public void ABlockedIssueWithNoPlanAndItsCardInPlanningIsReplanned()
+    public async Task ABlockedIssueWithNoPlanAndItsCardInPlanningIsReplannedAsync()
     {
         FakeIssuePathTools tools = Blocked(IssuePaths.NO_PLAN);
         tools.Card = ("present", "o2");
 
-        IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+        IssueEntryDecision decision = await IssuePaths
+            .Path(tools)
+            .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
         Assert.True(condition: decision.Replanning, userMessage: "the re-plan notice is sent");
         Assert.Equal(expected: IssuePath.Work, actual: decision.Path.Verdict);
@@ -29,19 +32,21 @@ public sealed class IssueEntryBlockedTests : TestBase
     }
 
     [Fact]
-    public void ABlockedIssueWithAPlanIsNeverReplannedOrWorked()
+    public async Task ABlockedIssueWithAPlanIsNeverReplannedOrWorkedAsync()
     {
         FakeIssuePathTools tools = Blocked(IssuePaths.WITH_PLAN);
         tools.Card = ("present", "o2");
 
-        IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+        IssueEntryDecision decision = await IssuePaths
+            .Path(tools)
+            .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
         AssertBlocked(decision: decision, tools: tools);
     }
 
     // Each answer the re-plan turns on, unknown or against it: the Issue stays Blocked and skipped, never worked
     [Fact]
-    public void NoUnknownOrUnfitAnswerReplansABlockedIssue()
+    public async Task NoUnknownOrUnfitAnswerReplansABlockedIssueAsync()
     {
         Action<FakeIssuePathTools>[] answers =
         [
@@ -65,20 +70,24 @@ public sealed class IssueEntryBlockedTests : TestBase
             tools.Card = ("present", "o1");
             answer(tools);
 
-            IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+            IssueEntryDecision decision = await IssuePaths
+                .Path(tools)
+                .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
             AssertBlocked(decision: decision, tools: tools);
         }
     }
 
     [Fact]
-    public void AReplanMarkerThatCannotBeWrittenSkipsTheIssue()
+    public async Task AReplanMarkerThatCannotBeWrittenSkipsTheIssueAsync()
     {
         FakeIssuePathTools tools = Blocked(IssuePaths.NO_PLAN);
         tools.Card = ("present", "o1");
         tools.Marks = false;
 
-        IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+        IssueEntryDecision decision = await IssuePaths
+            .Path(tools)
+            .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: IssuePath.ErrorCounter, actual: decision.Path.Counter);
         Assert.Equal(
@@ -89,24 +98,28 @@ public sealed class IssueEntryBlockedTests : TestBase
     }
 
     [Fact]
-    public void ABlockedSkipMarksAnIssueAtACapForForgiveness()
+    public async Task ABlockedSkipMarksAnIssueAtACapForForgivenessAsync()
     {
         FakeIssuePathTools tools = Blocked(IssuePaths.WITH_PLAN);
         tools.Counts = (10, 0);
 
-        _ = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+        _ = await IssuePaths
+            .Path(tools)
+            .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: "mark runaway-blocked", actual: tools.Calls[^1]);
         Assert.Equal(expected: ["info: Issue #7 in acme/r1 is blocked - skipping"], actual: tools.Lines);
     }
 
     [Fact]
-    public void AnUnblockedIssueAtACapHasItsBudgetResetOnceBlockedIsGoneLive()
+    public async Task AnUnblockedIssueAtACapHasItsBudgetResetOnceBlockedIsGoneLiveAsync()
     {
         FakeIssuePathTools tools = new();
         tools.Markers["runaway-blocked"] = true;
 
-        IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+        IssueEntryDecision decision = await IssuePaths
+            .Path(tools)
+            .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: IssuePath.Work, actual: decision.Path.Verdict);
         Assert.Equal(
@@ -116,18 +129,20 @@ public sealed class IssueEntryBlockedTests : TestBase
     }
 
     [Fact]
-    public void AnUnblockedIssueStillBlockedLiveIsSkippedAsBlocked()
+    public async Task AnUnblockedIssueStillBlockedLiveIsSkippedAsBlockedAsync()
     {
         FakeIssuePathTools tools = new() { GoneLive = false };
         tools.Markers["runaway-blocked"] = true;
 
-        IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+        IssueEntryDecision decision = await IssuePaths
+            .Path(tools)
+            .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
         AssertBlocked(decision: decision, tools: tools);
     }
 
     [Fact]
-    public void ARunawayMarkerThatCannotBeReadOrRemovedSkipsTheIssue()
+    public async Task ARunawayMarkerThatCannotBeReadOrRemovedSkipsTheIssueAsync()
     {
         FakeIssuePathTools unread = new();
         unread.Markers["runaway-blocked"] = null;
@@ -137,7 +152,9 @@ public sealed class IssueEntryBlockedTests : TestBase
 
         foreach (FakeIssuePathTools tools in new[] { unread, kept })
         {
-            IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+            IssueEntryDecision decision = await IssuePaths
+                .Path(tools)
+                .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
             Assert.Equal(expected: IssuePath.ErrorCounter, actual: decision.Path.Counter);
             Assert.Equal(
@@ -152,12 +169,14 @@ public sealed class IssueEntryBlockedTests : TestBase
     }
 
     [Fact]
-    public void ResetCountersThatCannotBeWrittenDieAsBashDid()
+    public async Task ResetCountersThatCannotBeWrittenDieAsBashDidAsync()
     {
         FakeIssuePathTools tools = new() { Saves = false };
         tools.Markers["runaway-blocked"] = true;
 
-        IssueEntryDecision decision = IssuePaths.Path(tools).Enter(IssueEntries.Request());
+        IssueEntryDecision decision = await IssuePaths
+            .Path(tools)
+            .EnterAsync(IssueEntries.Request(), cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: IssuePath.Died, actual: decision.Path.Verdict);
         Assert.Equal(

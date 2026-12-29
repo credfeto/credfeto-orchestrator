@@ -4,14 +4,17 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
 // The pull request read of main's direct pull-request path (slice 119 of ~126 of #252), run by the tool's run for the
 // child oneshot whose loop it drives, as that oneshot's bash ran it: fetch_pr_json's gh pr view with its retries and
-// sleeps (lib/github's fetch_pr_fields_json, inside main's $(...)), then read_pr_fields (lib/github): $(mktemp), the
-// tool's discovery pr-fields (pr-fields-for --me with a login) with the pull request on its stdin and its stdout on that
-// file, the file's NUL-ended records, rm -f, and its three checks; then whether the pull request is open (main's
+// sleeps (lib/github's fetch_pr_fields_json, inside main's $(...)), then read_pr_fields (lib/github): a temporary file
+// (made in this process, as the sleeps and its removal are), the tool's discovery pr-fields (pr-fields-for --me with a
+// login) with the pull request on its stdin and its stdout on that file, the file's NUL-ended records, and its three
+// checks; then whether the pull request is open (main's
 // $(pr_field state) is OPEN). Each command runs with the child's environment, in its working directory, with the
 // signal mask and dispositions bash's children got. The answer is the fields "read", the verdict (fetch-failed,
 // fields-failed, closed or open), why the fields could not be read (mktemp, exit:<status>, count:<records> or blocked,
@@ -65,12 +68,18 @@ public sealed class PullRequestRead
     // its fields); null when the last answer was anything else
     public PullRequestOpenRead? LastOpen { get; private set; }
 
-    public byte[] Read(PullRequestReadRequest request, int child)
+    public async ValueTask<byte[]> ReadAsync(
+        PullRequestReadRequest request,
+        int child,
+        CancellationToken cancellationToken
+    )
     {
         this.LastOpen = null;
         Plan? plan = this.Prepare(request: request, child: child);
 
-        return plan is null ? RefusedAnswer : this.Run(request: request, plan: plan);
+        return plan is null
+            ? RefusedAnswer
+            : await this.RunAsync(request: request, plan: plan, cancellationToken: cancellationToken);
     }
 
     // The commands the read runs, found as bash finds them, or null when bash's read could differ from the run's
@@ -88,33 +97,26 @@ public sealed class PullRequestRead
             return null;
         }
 
-        byte[]? sleep = attempts > 1 && delay > 0 ? this._tools.Find(directories: directories, name: "sleep") : [];
-        byte[]? makeTemporary = this._tools.Find(directories: directories, name: "mktemp");
-        byte[]? remove = this._tools.Find(directories: directories, name: "rm");
         byte[]? command = ShellCommands.Find(
             tools: this._tools,
             command: request.Command.Span,
             directories: directories
         );
 
-        if (sleep is null || makeTemporary is null || remove is null || command is null)
-        {
-            return null;
-        }
-
-        return new(
-            Attempts: attempts,
-            Delay: delay,
-            Sleep: sleep,
-            MakeTemporary: makeTemporary,
-            Remove: remove,
-            Command: command
-        );
+        return command is null ? null : new(Attempts: attempts, Delay: delay, Command: command);
     }
 
-    private byte[] Run(PullRequestReadRequest request, Plan plan)
+    private async ValueTask<byte[]> RunAsync(
+        PullRequestReadRequest request,
+        Plan plan,
+        CancellationToken cancellationToken
+    )
     {
-        (bool fetched, byte[] json) = this.Fetch(request: request, plan: plan);
+        (bool fetched, byte[] json) = await this.FetchAsync(
+            request: request,
+            plan: plan,
+            cancellationToken: cancellationToken
+        );
 
         if (!fetched)
         {
@@ -151,13 +153,14 @@ public sealed class PullRequestRead
         return answer;
     }
 
-    // fetch_pr_json inside main's $(...): gh pr view (the tool's github-api since #2348) up to the attempts, a sleep
-    // between two when the delay is above 0; what the function printed (each sleep's output, then the read's $(...) of
-    // the attempt that worked) as main's $(...) keeps it, and whether an attempt worked
-    private (bool Fetched, byte[] Json) Fetch(PullRequestReadRequest request, Plan plan)
+    // fetch_pr_json: gh pr view (the tool's github-api since #2348) up to the attempts, the delay slept between two;
+    // the JSON of the attempt that worked as $(...) keeps it, and whether an attempt worked
+    private async ValueTask<(bool Fetched, byte[] Json)> FetchAsync(
+        PullRequestReadRequest request,
+        Plan plan,
+        CancellationToken cancellationToken
+    )
     {
-        List<byte> printed = [];
-
         for (int attempt = 1; attempt <= plan.Attempts; ++attempt)
         {
             ChildOutput output = this._tools.Capture(
@@ -179,23 +182,16 @@ public sealed class PullRequestRead
 
             if (output.Status == 0)
             {
-                printed.AddRange(CommandSubstitution.Text(output.Output.Span));
-
-                return (true, CommandSubstitution.Text(printed.ToArray()));
+                return (true, CommandSubstitution.Text(output.Output.Span));
             }
 
             if (attempt < plan.Attempts && plan.Delay > 0)
             {
-                ChildOutput slept = this._tools.CaptureAsIs(
-                    path: plan.Sleep,
-                    arguments: ["sleep"u8.ToArray(), request.Delay],
-                    environment: Environment(request.Environment, commandPath: plan.Sleep)
-                );
-                printed.AddRange(slept.Output.Span);
+                await this._tools.PauseAsync(seconds: plan.Delay, cancellationToken: cancellationToken);
             }
         }
 
-        return (false, CommandSubstitution.Text(printed.ToArray()));
+        return (false, []);
     }
 
     // read_pr_fields: why it returned 1 (null when it read them), the tool's output and its records
@@ -205,18 +201,11 @@ public sealed class PullRequestRead
         byte[] json
     )
     {
-        ChildOutput made = this._tools.CaptureAsIs(
-            path: plan.MakeTemporary,
-            arguments: ["mktemp"u8.ToArray()],
-            environment: Environment(request.Environment, commandPath: plan.MakeTemporary)
-        );
-
-        if (made.Status != 0)
+        if (this._tools.MakeTemporaryFile(request.Environment) is not { } file)
         {
             return ("mktemp", [], []);
         }
 
-        byte[] file = CommandSubstitution.Text(made.Output.Span);
         bool forLogin = !request.Login.IsEmpty;
         int status = this._tools.RunPipedToFile(
             path: plan.Command,
@@ -230,11 +219,7 @@ public sealed class PullRequestRead
             file: file
         );
         byte[] fields = status == 0 ? this._tools.ReadAll(file) ?? [] : [];
-        _ = this._tools.RunAsIs(
-            path: plan.Remove,
-            arguments: ["rm"u8.ToArray(), "-f"u8.ToArray(), file],
-            environment: Environment(request.Environment, commandPath: plan.Remove)
-        );
+        this._tools.Remove(file);
 
         if (status != 0)
         {
@@ -344,12 +329,5 @@ public sealed class PullRequestRead
     }
 
     [DebuggerDisplay("Attempts={Attempts}, Delay={Delay}")]
-    private sealed record Plan(
-        int Attempts,
-        int Delay,
-        byte[] Sleep,
-        byte[] MakeTemporary,
-        byte[] Remove,
-        byte[] Command
-    );
+    private sealed record Plan(int Attempts, int Delay, byte[] Command);
 }

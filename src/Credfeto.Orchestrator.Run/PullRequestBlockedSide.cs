@@ -14,8 +14,7 @@ namespace Credfeto.Orchestrator.Run;
 // pr-env-block-image-sha with the pull request's JSON (the run's own read's, as main's pr_json held it) piped on its
 // stdin, the tool's podman image-sha of ORCHESTRATOR_IMAGE, the tool's state env-unblock-attempts read; at or over
 // MAX_PR_ENV_AUTO_UNBLOCKS the cap notice marker's [ -f ], the warning, the tool's state mark of it and gh's cap
-// comment
-// (its body from cat and a here-document); under it the tool's state save-env-unblock-attempts, the info line, gh's
+// comment; under it the tool's state save-env-unblock-attempts, the info line, gh's
 // label removal and gh's resumption comment; else the "is blocked" line, the tool's state invocations read and, at or
 // over a cap, its state mark of the runaway-blocked marker. Each command runs with the child's environment, in its
 // working directory, with the signal mask and dispositions bash's children got, its output going where bash's went,
@@ -26,10 +25,9 @@ namespace Credfeto.Orchestrator.Run;
 // was not written: bash dies, and nothing after it ran) or refused when the run cannot run it exactly as bash would:
 // nothing that changes anything has run then (the predicate, the image read and the attempts read may have, which
 // change nothing), and bash takes the side itself. It refuses for a cap that is not 1 to 18 ASCII digits, a PATH or
-// HOME that is not UTF-8, a command bash would not find (the tool, cat: a missing cat's error line names lib/state's
-// path and line), another working directory, standard
-// files, umask or cgroup, an environment holding a variable one of the side's bash functions declares local or sets
-// (ENV_UNBLOCK_ATTEMPTS, PR_INVOCATION_TOTAL, PR_INVOCATION_IDLE), a NUL in what the predicate, the image read or the
+// HOME that is not UTF-8, a tool bash would not find, another working directory, standard files, umask or cgroup, an
+// environment holding a variable one of the side's bash functions declares local or sets (ENV_UNBLOCK_ATTEMPTS,
+// PR_INVOCATION_TOTAL, PR_INVOCATION_IDLE), a NUL in what the predicate, the image read or the
 // attempts read printed (bash's warning names its path and line) or an attempts count that is not 0 or 1 to 18 ASCII
 // digits without a leading 0 (bash's test and arithmetic could read it otherwise).
 public sealed class PullRequestBlockedSide
@@ -166,7 +164,7 @@ public sealed class PullRequestBlockedSide
             && this._tools.SameSettings(child);
     }
 
-    // The plan with the tool and cat bash finds, or null when it finds either not
+    // The plan with the tool bash finds, or null when it finds none
     private Plan? Found(PullRequestBlockedSideRequest request, IReadOnlyList<string> directories, long[] caps)
     {
         byte[]? command = ShellCommands.Find(
@@ -174,13 +172,10 @@ public sealed class PullRequestBlockedSide
             command: request.Command.Span,
             directories: directories
         );
-        byte[]? cat = this._tools.Find(directories: directories, name: "cat");
-
-        return command is null || cat is null
+        return command is null
             ? null
             : new(
                 Command: command,
-                Cat: cat,
                 Ctype: Locale(environment: request.Environment, category: "LC_CTYPE"),
                 Collate: Locale(environment: request.Environment, category: "LC_COLLATE"),
                 MaxEnvUnblocks: caps[0],
@@ -544,18 +539,11 @@ public sealed class PullRequestBlockedSide
         return Blocked;
     }
 
-    // gh pr comment <number> --repo <repository> --body "$(cat <<COMMENT ... COMMENT)" 2>/dev/null || true
+    // gh pr comment <number> --repo <repository> --body "$(cat <<COMMENT ... COMMENT)" 2>/dev/null || true: the body
+    // as $(...) keeps it, without a cat
     private void Comment(PullRequestBlockedSideRequest request, Plan plan, byte[] body)
     {
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments = ["cat"u8.ToArray()];
-        IReadOnlyList<ReadOnlyMemory<byte>> environment = Environment(request: request, path: plan.Cat);
-        ChildOutput output = this._tools.ReadHereDocument(
-            path: plan.Cat,
-            arguments: arguments,
-            environment: environment,
-            body: body
-        );
-        byte[] text = CommandSubstitution.Text(output.Output.Span);
+        byte[] text = CommandSubstitution.Text(body);
         this.GitHub(request: request, plan: plan, words: ["comment"], body: text);
     }
 
@@ -764,7 +752,6 @@ public sealed class PullRequestBlockedSide
     [DebuggerDisplay("MaxEnvUnblocks={MaxEnvUnblocks}")]
     private sealed record Plan(
         byte[] Command,
-        byte[] Cat,
         byte[] Ctype,
         byte[] Collate,
         long MaxEnvUnblocks,

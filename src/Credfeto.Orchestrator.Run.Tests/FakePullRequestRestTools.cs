@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
@@ -11,8 +13,11 @@ namespace Credfeto.Orchestrator.Run.Tests;
 // captured; stderr i, n, o the same as stdout; then "&" when asynchronous), the arguments space-separated; a write as
 // "write <path> <content>"; "info <message>" and "warn <message>". Answers holds the outputs by the start of the call's
 // text (the longest matching start wins; each queue gives its outputs in turn, the last again and again); any other
-// command exits 0 printing nothing (mktemp a new name, /tmp/f1, /tmp/f2 and so on). Inputs keeps what each piped or
-// here-string call got on its stdin, Environments what each command got, Files the files the run's tests and reads see
+// command exits 0 printing nothing. A step done in this process is recorded as the command it replaces: "date +%s"
+// (answering Clock), "sleep <seconds>", "mktemp --suffix=.json" (a new name, /tmp/f1, /tmp/f2 and so on), "rm -f
+// <paths>", "mkdir -p <directory>" and "cat <path>" (its answer, else the file's content). Inputs keeps what each piped
+// or here-string call got on its stdin, Environments what each command got, Files the files the run's tests and reads
+// see
 internal sealed class FakePullRequestRestTools : IPullRequestRestTools
 {
     public const string TOOL = "/opt/tool";
@@ -30,6 +35,9 @@ internal sealed class FakePullRequestRestTools : IPullRequestRestTools
 
     // Directories that are there, writable or not
     public Dictionary<string, bool> Directories { get; } = [with(StringComparer.Ordinal)];
+
+    // What date +%s answers
+    public long Clock { get; set; } = 1700000000;
 
     public bool SameDirectory { get; set; } = true;
 
@@ -118,10 +126,60 @@ internal sealed class FakePullRequestRestTools : IPullRequestRestTools
             this.Inputs.Add(Encoding.UTF8.GetString(this._hereStrings[io.Descriptor]));
         }
 
-        // mktemp prints a new name each time, unless answered otherwise
-        return !this.HasAnswer(call) && arguments[0].Span.SequenceEqual("mktemp"u8)
-            ? Output(status: 0, text: "/tmp/f" + (++this._temporaries).ToString(CultureInfo.InvariantCulture) + "\n")
-            : this.Respond(call);
+        return this.Respond(call);
+    }
+
+    public long Now()
+    {
+        this.Calls.Add("date +%s");
+
+        return this.Clock;
+    }
+
+    public ValueTask PauseAsync(ReadOnlyMemory<byte> seconds, CancellationToken cancellationToken)
+    {
+        this.Calls.Add("sleep " + Encoding.UTF8.GetString(seconds.Span));
+
+        return ValueTask.CompletedTask;
+    }
+
+    // A new name each time, /tmp/f1, /tmp/f2 and so on; null when it is answered with a failure
+    public byte[]? MakeTemporaryFile(IReadOnlyList<ReadOnlyMemory<byte>> environment)
+    {
+        const string call = "mktemp --suffix=.json";
+        this.Calls.Add(call);
+
+        return this.HasAnswer(call) && this.Respond(call).Status != 0
+            ? null
+            : Encoding.UTF8.GetBytes("/tmp/f" + (++this._temporaries).ToString(CultureInfo.InvariantCulture));
+    }
+
+    public void Remove(IReadOnlyList<ReadOnlyMemory<byte>> paths)
+    {
+        this.Calls.Add("rm -f " + Join(paths));
+    }
+
+    public bool MakeDirectoryParents(ReadOnlySpan<byte> directory)
+    {
+        string call = "mkdir -p " + Encoding.UTF8.GetString(directory);
+        this.Calls.Add(call);
+
+        return this.Respond(call).Status == 0;
+    }
+
+    // What the answer for "cat <path>" printed, as $(...) keeps it; else the file's content so kept
+    public ValueTask<byte[]> ReadTextAsync(ReadOnlyMemory<byte> path, CancellationToken cancellationToken)
+    {
+        string name = Encoding.UTF8.GetString(path.Span);
+        string call = "cat " + name;
+        this.Calls.Add(call);
+
+        if (this.HasAnswer(call))
+        {
+            return ValueTask.FromResult(Kept(this.Respond(call).Output.ToArray()));
+        }
+
+        return ValueTask.FromResult(this.Files.TryGetValue(key: name, value: out byte[]? content) ? Kept(content) : []);
     }
 
     public int Pipeline(
@@ -255,6 +313,20 @@ internal sealed class FakePullRequestRestTools : IPullRequestRestTools
         return outputs.Count > 1 ? outputs.Dequeue() : outputs.Peek();
     }
 
+    // As $(...) keeps output: NULs dropped, the trailing newlines removed
+    private static byte[] Kept(byte[] output)
+    {
+        byte[] text = [.. output.Where(static b => b != 0)];
+        int end = text.Length;
+
+        while (end > 0 && text[end - 1] == (byte)'\n')
+        {
+            --end;
+        }
+
+        return text[..end];
+    }
+
     private static string How(ShellIo io)
     {
         char input = io.Input switch
@@ -289,24 +361,7 @@ internal sealed class FakePullRequestRestTools : IPullRequestRestTools
     {
         Dictionary<string, string> found = new(StringComparer.Ordinal) { [TOOL] = TOOL };
 
-        foreach (
-            string name in (string[])
-                [
-                    "awk",
-                    "cat",
-                    "curl",
-                    "date",
-                    "git",
-                    "grep",
-                    "jq",
-                    "mkdir",
-                    "mktemp",
-                    "rm",
-                    "sed",
-                    "sha256sum",
-                    "sleep",
-                ]
-        )
+        foreach (string name in (string[])["awk", "curl", "git", "grep", "jq", "sed", "sha256sum"])
         {
             found[name] = "/bin/" + name;
         }

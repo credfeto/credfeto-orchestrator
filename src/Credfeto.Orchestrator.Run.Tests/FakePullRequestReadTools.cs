@@ -1,29 +1,26 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// Answers PullRequestRead's commands from tables and records each call as "<how> <path> <arguments>" (how: capture,
-// as-is-capture, piped, run), the arguments space-separated; Environments and Inputs keep what each call got
+// Answers PullRequestRead's commands from tables and records each call as "<how> <path> <arguments>" (how: capture or
+// piped), the arguments space-separated, and each step done in this process as the command it replaces ("sleep <n>",
+// "mktemp", "rm -f <path>"); Environments and Inputs keep what each command got
 internal sealed class FakePullRequestReadTools : IPullRequestReadTools
 {
     // The commands Find finds, by name
-    public Dictionary<string, string> Found { get; } =
-        new(StringComparer.Ordinal)
-        {
-            ["sleep"] = "/bin/sleep",
-            ["mktemp"] = "/bin/mktemp",
-            ["rm"] = "/bin/rm",
-        };
+    public Dictionary<string, string> Found { get; } = [with(StringComparer.Ordinal)];
 
     // The github-api pr view answers in turn (then failure, status 1)
     public Queue<ChildOutput> GitHub { get; } = [];
 
-    public ChildOutput Sleep { get; set; } = Output(status: 0, output: string.Empty);
-
-    public ChildOutput MakeTemporary { get; set; } = Output(status: 0, output: "/tmp/tmp.fields\n");
+    // The file MakeTemporaryFile makes, or null when it fails
+    public string? MakeTemporary { get; set; } = "/tmp/tmp.fields";
 
     public int ToolStatus { get; set; }
 
@@ -74,15 +71,23 @@ internal sealed class FakePullRequestReadTools : IPullRequestReadTools
         return this.GitHub.Count > 0 ? this.GitHub.Dequeue() : Output(status: 1, output: string.Empty);
     }
 
-    public ChildOutput CaptureAsIs(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment
-    )
+    public ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
-        this.Record(how: "as-is-capture", path: path, arguments: arguments, environment: environment);
+        this.Calls.Add("sleep " + seconds.ToString(CultureInfo.InvariantCulture));
 
-        return path.SequenceEqual("/bin/sleep"u8) ? this.Sleep : this.MakeTemporary;
+        return ValueTask.CompletedTask;
+    }
+
+    public byte[]? MakeTemporaryFile(IReadOnlyList<ReadOnlyMemory<byte>> environment)
+    {
+        this.Calls.Add("mktemp");
+
+        return this.MakeTemporary is null ? null : Encoding.UTF8.GetBytes(this.MakeTemporary);
+    }
+
+    public void Remove(ReadOnlySpan<byte> path)
+    {
+        this.Calls.Add("rm -f " + Encoding.UTF8.GetString(path));
     }
 
     public int RunPipedToFile(
@@ -103,17 +108,6 @@ internal sealed class FakePullRequestReadTools : IPullRequestReadTools
     public byte[]? ReadAll(ReadOnlySpan<byte> file)
     {
         return this.ToolOutput;
-    }
-
-    public int RunAsIs(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment
-    )
-    {
-        this.Record(how: "run", path: path, arguments: arguments, environment: environment);
-
-        return 0;
     }
 
     public int HandBack(ReadOnlySpan<byte> content)

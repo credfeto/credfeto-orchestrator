@@ -81,11 +81,8 @@ public sealed class WorkQueueStep
             );
         }
 
-        byte[]? file = await this.TemporaryFileAsync(
-            values: values,
-            settings: settings,
-            cancellationToken: cancellationToken
-        );
+        // answer_file=$(mktemp) || return 3, made in this process
+        byte[]? file = this._tools.MakeTemporaryFile();
 
         if (file is null)
         {
@@ -139,24 +136,6 @@ public sealed class WorkQueueStep
         };
     }
 
-    // answer_file=$(mktemp) || return 3: the file's name, or null when mktemp failed (having said why)
-    private async ValueTask<byte[]?> TemporaryFileAsync(
-        StartUpValues values,
-        EnvSettings settings,
-        CancellationToken cancellationToken
-    )
-    {
-        ToolAnswer made = await this._tools.CommandOutputAsync(
-            command: new(Name: "mktemp", Arguments: [], DiscardOutput: false, Values: values, Settings: settings)
-            {
-                AsIs = true,
-            },
-            cancellationToken: cancellationToken
-        );
-
-        return made.Status == 0 ? CommandSubstitution.Text(made.Output.Span) : null;
-    }
-
     // `_work_queue_answer ... > "${answer_file}" || cmd_rc=$?`, `mapfile -d '' -t answer < "${answer_file}"` only when
     // it succeeded, then `rm -f "${answer_file}"`; before the removal, the file is opened again for the hand-back
     private async ValueTask<(int Status, IReadOnlyList<byte[]> Answer, int Descriptor)> ReadAnswerAsync(
@@ -184,19 +163,7 @@ public sealed class WorkQueueStep
             descriptor = this._tools.OpenForHandBack(file);
         }
 
-        _ = await this._tools.CommandAsync(
-            command: new(
-                Name: "rm",
-                Arguments: ["-f"u8.ToArray(), file],
-                DiscardOutput: false,
-                Values: values,
-                Settings: settings
-            )
-            {
-                AsIs = true,
-            },
-            cancellationToken: cancellationToken
-        );
+        this._tools.Remove(file);
 
         return (status, answer, descriptor);
     }

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
@@ -218,9 +220,9 @@ internal sealed class FakeIssuePathTools : IIssuePathTools
         return this.BotOwned?.Contains(number);
     }
 
-    public string? IssueJson(IssuePathRequest request)
+    public ValueTask<string?> IssueJsonAsync(IssuePathRequest request, CancellationToken cancellationToken)
     {
-        return this.Record(name: "issue-view", answer: this.Json);
+        return ValueTask.FromResult(this.Record(name: "issue-view", answer: this.Json));
     }
 
     public IssueFields? IssueFields(IssuePathRequest request, string issueJson)

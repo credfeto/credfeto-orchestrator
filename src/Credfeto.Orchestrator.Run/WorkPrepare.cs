@@ -1,3 +1,5 @@
+using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Orchestrator.Fingerprints;
 
 namespace Credfeto.Orchestrator.Run;
@@ -27,14 +29,19 @@ public sealed partial class WorkPrepare
         this._fingerprints = fingerprints;
     }
 
-    public WorkAnswer Decide(WorkPrepareRequest request)
+    public async ValueTask<WorkAnswer> DecideAsync(WorkPrepareRequest request, CancellationToken cancellationToken)
     {
         WorkTally tally = new(Step);
         WorkPrepareState state = new(request);
 
         try
         {
-            return this.Prepare(request: request, state: state, tally: tally);
+            return await this.PrepareAsync(
+                request: request,
+                state: state,
+                tally: tally,
+                cancellationToken: cancellationToken
+            );
         }
         catch (WorkDiedException exception)
         {
@@ -42,7 +49,12 @@ public sealed partial class WorkPrepare
         }
     }
 
-    private WorkAnswer Prepare(WorkPrepareRequest request, WorkPrepareState state, WorkTally tally)
+    private async ValueTask<WorkAnswer> PrepareAsync(
+        WorkPrepareRequest request,
+        WorkPrepareState state,
+        WorkTally tally,
+        CancellationToken cancellationToken
+    )
     {
         WorkContext context = request.Context;
 
@@ -69,7 +81,12 @@ public sealed partial class WorkPrepare
             this.SyncLabels(request);
         }
 
-        int current = this.Current(request: request, state: state, tally: tally);
+        int current = await this.CurrentAsync(
+            request: request,
+            state: state,
+            tally: tally,
+            cancellationToken: cancellationToken
+        );
 
         if (current < 0)
         {
@@ -126,7 +143,12 @@ public sealed partial class WorkPrepare
 
     // The checkout brought up to date for the item: ensure_repo_current's status (0, or 1 for a dirty checkout handed
     // to the agent), or -1 when the item is skipped (counted and recorded)
-    private int Current(WorkPrepareRequest request, WorkPrepareState state, WorkTally tally)
+    private async ValueTask<int> CurrentAsync(
+        WorkPrepareRequest request,
+        WorkPrepareState state,
+        WorkTally tally,
+        CancellationToken cancellationToken
+    )
     {
         WorkContext context = request.Context;
         int status = this.EnsureRepoCurrent(context: context, state: state);
@@ -134,7 +156,11 @@ public sealed partial class WorkPrepare
 
         if (status == 1 && !BelongsToItem(context: context, dirty: state.Dirty, headBranch: state.Branch))
         {
-            (status, skipReason) = this.DirtyOfAnother(request: request, state: state);
+            (status, skipReason) = await this.DirtyOfAnotherAsync(
+                request: request,
+                state: state,
+                cancellationToken: cancellationToken
+            );
         }
 
         switch (status)
@@ -155,7 +181,16 @@ public sealed partial class WorkPrepare
             case 1:
                 return this.Dirty(context: context, state: state, skipReason: skipReason, tally: tally);
             default:
-                return context.IsPullRequest && this.Rebased(request: request, state: state, tally: tally) ? -1 : 0;
+                bool rebased =
+                    context.IsPullRequest
+                    && await this.RebasedAsync(
+                        request: request,
+                        state: state,
+                        tally: tally,
+                        cancellationToken: cancellationToken
+                    );
+
+                return rebased ? -1 : 0;
         }
     }
 

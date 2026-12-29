@@ -12,7 +12,7 @@ namespace Credfeto.Orchestrator.Run;
 internal static class RestNames
 {
     public static IReadOnlyList<string> Commands { get; } =
-    ["awk", "cat", "curl", "date", "git", "grep", "jq", "mkdir", "mktemp", "rm", "sed", "sha256sum", "shasum", "sleep"];
+    ["awk", "curl", "git", "grep", "jq", "sed", "sha256sum", "shasum"];
 
     // In ordinal order
     private static readonly string[] Locals =

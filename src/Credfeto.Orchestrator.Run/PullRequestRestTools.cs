@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.Versioning;
+using System.Threading;
+using System.Threading.Tasks;
 using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Run;
@@ -28,13 +30,15 @@ public sealed class PullRequestRestTools : IPullRequestRestTools
     private readonly PullRequestBlockedTools _checks;
     private readonly PullRequestBlockedNoticeTools _files;
     private readonly PullRequestReadTools _handing;
+    private readonly TimeProvider _time;
 
-    public PullRequestRestTools(ulong blockedSignals)
+    public PullRequestRestTools(ulong blockedSignals, TimeProvider time)
     {
+        this._time = time;
         this._blockedSignals = blockedSignals;
         this._checks = new(blockedSignals);
         this._files = new(blockedSignals);
-        this._handing = new(blockedSignals);
+        this._handing = new(blockedSignals: blockedSignals, time: time);
     }
 
     public bool SameWorkingDirectory(int child)
@@ -109,6 +113,39 @@ public sealed class PullRequestRestTools : IPullRequestRestTools
     public void Close(int descriptor)
     {
         _ = NativeMethods.Close(descriptor);
+    }
+
+    public long Now()
+    {
+        return this._time.GetUtcNow().ToUnixTimeSeconds();
+    }
+
+    public ValueTask PauseAsync(ReadOnlyMemory<byte> seconds, CancellationToken cancellationToken)
+    {
+        return LocalSteps.PauseAsync(seconds: seconds, timeProvider: this._time, cancellationToken: cancellationToken);
+    }
+
+    public byte[]? MakeTemporaryFile(IReadOnlyList<ReadOnlyMemory<byte>> environment)
+    {
+        return LocalSteps.MakeTemporaryFile(environment: environment, suffix: ".json");
+    }
+
+    public void Remove(IReadOnlyList<ReadOnlyMemory<byte>> paths)
+    {
+        foreach (ReadOnlyMemory<byte> path in paths)
+        {
+            _ = LocalSteps.Remove(path.Span);
+        }
+    }
+
+    public bool MakeDirectoryParents(ReadOnlySpan<byte> directory)
+    {
+        return LocalSteps.MakeDirectoryParents(directory);
+    }
+
+    public ValueTask<byte[]> ReadTextAsync(ReadOnlyMemory<byte> path, CancellationToken cancellationToken)
+    {
+        return LocalSteps.ReadTextAsync(path: path, cancellationToken: cancellationToken);
     }
 
     public bool IsRegularFile(ReadOnlySpan<byte> path)

@@ -12,7 +12,9 @@ namespace Credfeto.Orchestrator.Run;
 // invitations (lib/github's accept_owner_repo_invitations) and resolving the GitHub login (resolve_gh_me, with main's
 // warning when it fails). Each read is the command bash ran, the tool run again as a process with the same arguments
 // (IStartUpTools.ToolReadAsync), read as bash read it: through $(...) and the same tests. This process therefore starts
-// no HTTP client, socket or timer of its own before run exec replaces it with oneshot.
+// no HTTP client or socket of its own. The delay between login tries is a timer on the tool's clock: run tick runs the
+// whole tick in this process, and run exec --start-up (which no host runs since run tick) starts it before its execv
+// only after a failed try.
 public sealed class GitHubSteps
 {
     private const int DIE_STATUS = 1;
@@ -247,7 +249,6 @@ public sealed class GitHubSteps
                 settings: settings,
                 owner: owner,
                 fields: fields,
-                input: input,
                 cancellationToken: cancellationToken
             );
         }
@@ -258,20 +259,12 @@ public sealed class GitHubSteps
         EnvSettings settings,
         byte[] owner,
         InvitationFields fields,
-        int input,
         CancellationToken cancellationToken
     )
     {
         if (fields.Expired.Span.SequenceEqual("true"u8))
         {
-            await this.ExpiredAsync(
-                values: values,
-                settings: settings,
-                owner: owner,
-                fields: fields,
-                input: input,
-                cancellationToken: cancellationToken
-            );
+            await this.ExpiredAsync(values: values, owner: owner, fields: fields, cancellationToken: cancellationToken);
 
             return;
         }
@@ -306,13 +299,11 @@ public sealed class GitHubSteps
     }
 
     // repo_invitation_expired_marker_file_path's marker: an existing regular file keeps it quiet; else the warning,
-    // then mkdir -p "${marker%/*}" 2>/dev/null && touch "${marker}" 2>/dev/null
+    // then mkdir -p "${marker%/*}" 2>/dev/null && touch "${marker}" 2>/dev/null, both in this process
     private async ValueTask ExpiredAsync(
         StartUpValues values,
-        EnvSettings settings,
         byte[] owner,
         InvitationFields fields,
-        int input,
         CancellationToken cancellationToken
     )
     {
@@ -340,35 +331,9 @@ public sealed class GitHubSteps
         );
 
         byte[] directory = marker.AsSpan(0, Array.LastIndexOf(array: marker, value: (byte)'/')).ToArray();
-        int made = await this._tools.CommandAsync(
-            command: new(
-                Name: "mkdir",
-                Arguments: [Bytes("-p"), directory],
-                DiscardOutput: false,
-                Values: values,
-                Settings: settings
-            )
-            {
-                Input = input,
-            },
-            cancellationToken: cancellationToken
-        );
-
-        if (made == 0)
+        if (this._tools.MakeDirectoryParents(directory) is null)
         {
-            _ = await this._tools.CommandAsync(
-                command: new(
-                    Name: "touch",
-                    Arguments: [marker],
-                    DiscardOutput: false,
-                    Values: values,
-                    Settings: settings
-                )
-                {
-                    Input = input,
-                },
-                cancellationToken: cancellationToken
-            );
+            _ = this._tools.Touch(marker);
         }
     }
 
@@ -415,7 +380,7 @@ public sealed class GitHubSteps
     )
     {
         int attempts = int.Parse(s: values.LoginAttempts, provider: CultureInfo.InvariantCulture);
-        bool sleeps = int.Parse(s: values.LoginDelay, provider: CultureInfo.InvariantCulture) > 0;
+        int delay = int.Parse(s: values.LoginDelay, provider: CultureInfo.InvariantCulture);
 
         for (int attempt = 1; attempt <= attempts; ++attempt)
         {
@@ -439,9 +404,9 @@ public sealed class GitHubSteps
                 }
             }
 
-            if (attempt < attempts && sleeps)
+            if (attempt < attempts && delay > 0)
             {
-                await this.SleepAsync(values: values, settings: settings, cancellationToken: cancellationToken);
+                await this._tools.PauseAsync(seconds: delay, cancellationToken: cancellationToken);
             }
         }
 
@@ -455,24 +420,6 @@ public sealed class GitHubSteps
         );
 
         return [];
-    }
-
-    // sleep "${GH_USER_RETRY_DELAY_SECS}", found in PATH and run as bash ran it
-    private async ValueTask SleepAsync(StartUpValues values, EnvSettings settings, CancellationToken cancellationToken)
-    {
-        _ = await this._tools.CommandAsync(
-            command: new(
-                Name: "sleep",
-                Arguments: [Bytes(values.LoginDelay)],
-                DiscardOutput: false,
-                Values: values,
-                Settings: settings
-            )
-            {
-                AsIs = true,
-            },
-            cancellationToken: cancellationToken
-        );
     }
 
     private static void AddEach(

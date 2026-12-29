@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Versioning;
@@ -33,16 +34,30 @@ public static class PullRequestPathCommand
             input: input,
             error: error,
             command: (Name, PullRequestPathRequest.FieldCount),
-            decide: Decide,
+            decide: DecideAsync,
             cancellationToken: cancellationToken
         );
     }
 
     [SupportedOSPlatform("linux")]
-    private static byte[]? Decide(IReadOnlyList<byte[]> fields)
+    private static async ValueTask<byte[]?> DecideAsync(
+        IReadOnlyList<byte[]> fields,
+        CancellationToken cancellationToken
+    )
     {
         PullRequestPathRequest? request = PullRequestPathRequest.Read(fields);
 
-        return request is null ? null : new PullRequestPath(new PullRequestPathSteps()).Decide(request).Answer();
+        if (request is null)
+        {
+            return null;
+        }
+
+        PullRequestPath path = new(new PullRequestPathSteps(TimeProvider.System));
+        PullRequestPathDecision decision = await path.DecideAsync(
+            request: request,
+            cancellationToken: cancellationToken
+        );
+
+        return decision.Answer();
     }
 }

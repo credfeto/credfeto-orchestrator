@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -15,9 +17,12 @@ public sealed class SessionTests : TestBase
     private readonly FakeSessionTools _tools = new();
 
     [Fact]
-    public void ACompletedIssueSessionSavesItsCountersAndFingerprintAndSaysSo()
+    public async Task ACompletedIssueSessionSavesItsCountersAndFingerprintAndSaysSoAsync()
     {
-        SessionAnswer answer = this.Run(SessionRequests.Issue());
+        SessionAnswer answer = await this.RunAsync(
+            SessionRequests.Issue(),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: SessionAnswer.Completed, actual: answer.Verdict);
         Assert.Contains(
@@ -42,9 +47,12 @@ public sealed class SessionTests : TestBase
     }
 
     [Fact]
-    public void AnIdleIssueAdvanceChargesItsIdleCount()
+    public async Task AnIdleIssueAdvanceChargesItsIdleCountAsync()
     {
-        _ = this.Run(SessionRequests.Issue(("ISSUE_IDLE_ADVANCE", "1"), ("ISSUE_INVOCATION_IDLE", "2")));
+        _ = await this.RunAsync(
+            SessionRequests.Issue(("ISSUE_IDLE_ADVANCE", "1"), ("ISSUE_INVOCATION_IDLE", "2")),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(
             expected: 1,
@@ -55,9 +63,9 @@ public sealed class SessionTests : TestBase
     }
 
     [Fact]
-    public void TheContainerRunsClaudeAfterTheImageWithThePromptLast()
+    public async Task TheContainerRunsClaudeAfterTheImageWithThePromptLastAsync()
     {
-        _ = this.Run(SessionRequests.Issue());
+        _ = await this.RunAsync(SessionRequests.Issue(), cancellationToken: this.CancellationToken());
 
         int image = this._tools.RunArguments.FindIndex(word =>
             StringComparer.Ordinal.Equals(x: word, y: "registry.example/agent:latest")
@@ -79,9 +87,9 @@ public sealed class SessionTests : TestBase
     }
 
     [Fact]
-    public void TheOwnerTokenOnlyReachesPodmanAsASecretAndIsRemovedAfterTheRun()
+    public async Task TheOwnerTokenOnlyReachesPodmanAsASecretAndIsRemovedAfterTheRunAsync()
     {
-        _ = this.Run(SessionRequests.Issue());
+        _ = await this.RunAsync(SessionRequests.Issue(), cancellationToken: this.CancellationToken());
 
         Assert.Equal(expected: [(CLAUDE_SECRET, SessionRequests.TOKEN)], actual: this._tools.Created);
         Assert.DoesNotContain(this._tools.Calls, call =>
@@ -108,9 +116,12 @@ public sealed class SessionTests : TestBase
     }
 
     [Fact]
-    public void TheEnterpriseAndKnowledgeBaseTokensAreRootOnlyMountedSecrets()
+    public async Task TheEnterpriseAndKnowledgeBaseTokensAreRootOnlyMountedSecretsAsync()
     {
-        _ = this.Run(SessionRequests.Issue(("GH_ENTERPRISE_TOKEN", "ghe-value"), ("KB_MCP_TOKEN", "kb-value")));
+        _ = await this.RunAsync(
+            SessionRequests.Issue(("GH_ENTERPRISE_TOKEN", "ghe-value"), ("KB_MCP_TOKEN", "kb-value")),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Contains(
             expected: ("gh-enterprise-token-orchestrator-acme", "ghe-value"),
@@ -130,9 +141,12 @@ public sealed class SessionTests : TestBase
     }
 
     [Fact]
-    public void EverySecretIsRemovedFirstEvenWithNoTokenAndTheOldNamesAreSwept()
+    public async Task EverySecretIsRemovedFirstEvenWithNoTokenAndTheOldNamesAreSweptAsync()
     {
-        _ = this.Run(SessionRequests.Issue(("OWNER_TOKEN", string.Empty)));
+        _ = await this.RunAsync(
+            SessionRequests.Issue(("OWNER_TOKEN", string.Empty)),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Empty(this._tools.Created);
         Assert.Equal(
@@ -151,19 +165,22 @@ public sealed class SessionTests : TestBase
     }
 
     [Fact]
-    public void NoTemporaryFileOrDirectoryOutlivesACompletedRun()
+    public async Task NoTemporaryFileOrDirectoryOutlivesACompletedRunAsync()
     {
-        _ = this.Run(SessionRequests.Issue());
+        _ = await this.RunAsync(SessionRequests.Issue(), cancellationToken: this.CancellationToken());
 
         Assert.Empty(this._tools.Temporaries());
     }
 
     [Fact]
-    public void ATimedOutSessionDiesWithItsNoticeRecordedAndLeavesNothingBehind()
+    public async Task ATimedOutSessionDiesWithItsNoticeRecordedAndLeavesNothingBehindAsync()
     {
         this._tools.ContainerStatus = 124;
 
-        SessionAnswer answer = this.Run(SessionRequests.Issue());
+        SessionAnswer answer = await this.RunAsync(
+            SessionRequests.Issue(),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: SessionAnswer.Died, actual: answer.Verdict);
         Assert.Equal(
@@ -185,15 +202,16 @@ public sealed class SessionTests : TestBase
     }
 
     [Fact]
-    public void TheStartedMarkComesBeforeTheContainerAndNeverForAPromptTooLong()
+    public async Task TheStartedMarkComesBeforeTheContainerAndNeverForAPromptTooLongAsync()
     {
-        _ = this.Run(SessionRequests.Issue());
+        _ = await this.RunAsync(SessionRequests.Issue(), cancellationToken: this.CancellationToken());
         Assert.True(condition: this._tools.Started, userMessage: "marked before the run");
 
         FakeSessionTools tools = new();
         tools.Answer(words: "prompt check-length", status: 3, output: "200001\n");
-        SessionAnswer answer = new Session(tools: tools, fingerprints: new FakeFingerprints()).Run(
-            SessionRequests.Issue()
+        SessionAnswer answer = await new Session(tools: tools, fingerprints: new FakeFingerprints()).RunAsync(
+            SessionRequests.Issue(),
+            cancellationToken: this.CancellationToken()
         );
 
         Assert.False(condition: tools.Started, userMessage: "nothing started");
@@ -206,12 +224,15 @@ public sealed class SessionTests : TestBase
     }
 
     [Fact]
-    public void ALeftoverRunningContainerStopsTheLaunch()
+    public async Task ALeftoverRunningContainerStopsTheLaunchAsync()
     {
         this._tools.Answer(words: "podman container-exists", status: 0, output: string.Empty);
         this._tools.Answer(words: "podman container-running", status: 0, output: string.Empty);
 
-        SessionAnswer answer = this.Run(SessionRequests.Issue());
+        SessionAnswer answer = await this.RunAsync(
+            SessionRequests.Issue(),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(
             expected: "Container orchestrator-acme already exists and is running - remove it manually before running",
@@ -221,12 +242,12 @@ public sealed class SessionTests : TestBase
     }
 
     [Fact]
-    public void ASecretFileUntrackedInTheCheckoutIsMaskedAndATrackedOneIsNot()
+    public async Task ASecretFileUntrackedInTheCheckoutIsMaskedAndATrackedOneIsNotAsync()
     {
         this._tools.RepositoryFiles.AddRange(["config/.env", "keys/server.pem", ".env.example", "src/a.cs"]);
         this._tools.Answer(words: "git -C /work/r1 ls-files -z", status: 0, output: "keys/server.pem\0src/a.cs\0");
 
-        _ = this.Run(SessionRequests.Issue());
+        _ = await this.RunAsync(SessionRequests.Issue(), cancellationToken: this.CancellationToken());
 
         Assert.Contains(
             expected: "/dev/null:/workspace/config/.env:ro",
@@ -246,11 +267,14 @@ public sealed class SessionTests : TestBase
     }
 
     [Fact]
-    public void AMissingSecretPatternListStopsTheLaunch()
+    public async Task AMissingSecretPatternListStopsTheLaunchAsync()
     {
         _ = this._tools.Delete("/secrets/secret-files");
 
-        SessionAnswer answer = this.Run(SessionRequests.Issue());
+        SessionAnswer answer = await this.RunAsync(
+            SessionRequests.Issue(),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(
             expected: "Secret file pattern list /secrets/secret-files is missing or unreadable",
@@ -259,8 +283,11 @@ public sealed class SessionTests : TestBase
         Assert.Empty(this._tools.Temporaries());
     }
 
-    private SessionAnswer Run(SessionRequest request)
+    private ValueTask<SessionAnswer> RunAsync(SessionRequest request, CancellationToken cancellationToken)
     {
-        return new Session(tools: this._tools, fingerprints: new FakeFingerprints()).Run(request);
+        return new Session(tools: this._tools, fingerprints: new FakeFingerprints()).RunAsync(
+            request,
+            cancellationToken: cancellationToken
+        );
     }
 }

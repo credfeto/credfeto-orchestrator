@@ -28,12 +28,12 @@ public sealed partial class SessionTools
 
     public string? TemporaryFile(string directory, string suffix)
     {
-        return MakeTemporary(directory: directory, arguments: ["--suffix=" + suffix]);
+        return MakeTemporary(directory: directory, suffix: suffix, directoryWanted: false);
     }
 
     public string? TemporaryDirectory(string directory, string suffix)
     {
-        return MakeTemporary(directory: directory, arguments: ["-d", "--suffix=" + suffix]);
+        return MakeTemporary(directory: directory, suffix: suffix, directoryWanted: true);
     }
 
     public bool WriteFile(string path, ReadOnlySpan<byte> content)
@@ -206,33 +206,17 @@ public sealed partial class SessionTools
         };
     }
 
-    // TMPDIR=<directory> mktemp <arguments> (the caller's TMPDIR for none): the path, or null when it failed
-    private static string? MakeTemporary(string directory, IReadOnlyList<string> arguments)
+    // TMPDIR=<directory> mktemp [-d] --suffix=<suffix> (the caller's TMPDIR for none), made in this process: the path,
+    // or null when it could not be made
+    private static string? MakeTemporary(string directory, string suffix, bool directoryWanted)
     {
-        byte[]? mktemp = FindOnPath("mktemp");
-
-        if (mktemp is null)
-        {
-            return null;
-        }
-
-        IReadOnlyList<ReadOnlyMemory<byte>> environment =
+        byte[] parent =
             directory.Length == 0
-                ? ProcessEnvironment.ReadOwn()
-                : ChildEnvironment.WithTemporaryAssignment(
-                    environment: ProcessEnvironment.ReadOwn(),
-                    name: "TMPDIR",
-                    value: Encoding.UTF8.GetBytes(directory)
-                );
-        SessionOutput output = Run(
-            path: mktemp,
-            arguments: ["mktemp", .. arguments],
-            environment: environment,
-            io: ShellIo.Of(input: ShellInput.Null, output: ShellOutput.Capture, errors: ShellErrors.Inherit)
-        );
-        string path = output.Trimmed;
+                ? HereString.TemporaryDirectory(ProcessEnvironment.ReadOwn())
+                : Encoding.UTF8.GetBytes(directory);
+        byte[]? made = LocalSteps.MakeTemporary(directory: parent, suffix: suffix, directoryWanted: directoryWanted);
 
-        return output.Status == 0 && path.Length > 0 ? path : null;
+        return made is null ? null : Encoding.UTF8.GetString(made);
     }
 
     private static bool Attempt(Action action)

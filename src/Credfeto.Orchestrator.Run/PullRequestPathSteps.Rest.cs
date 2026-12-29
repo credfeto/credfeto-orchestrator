@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -8,20 +10,22 @@ namespace Credfeto.Orchestrator.Run;
 // held for the pull request
 public sealed partial class PullRequestPathSteps
 {
-    public PullRequestPathRest Rest(
+    public async ValueTask<PullRequestPathRest> RestAsync(
         PullRequestPathRequest request,
         PullRequestOpenRead read,
         ReadOnlyMemory<byte> login,
         ReadOnlyMemory<byte> trustedLogins,
-        Func<bool>? issueChanged
+        Func<bool>? issueChanged,
+        CancellationToken cancellationToken
     )
     {
-        byte[] answer = this._rest.Take(
+        byte[] answer = await this._rest.TakeAsync(
             request: this.RestRequest(request: request, login: login),
             read: read,
             trustedLogins: trustedLogins,
             child: Child,
-            issueChanged: issueChanged
+            issueChanged: issueChanged,
+            cancellationToken: cancellationToken
         );
         IReadOnlyList<byte[]> fields = PullRequestRead.Records(answer);
 

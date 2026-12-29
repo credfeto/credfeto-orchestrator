@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
@@ -244,21 +246,34 @@ internal sealed class FakeWorkTools : IWorkTools
         return this.Record(name: "open-count " + branch, answer: this.OpenCount);
     }
 
-    public bool? PullRequestBlocked(WorkContext context, string number, WorkRetry retry)
+    public ValueTask<bool?> PullRequestBlockedAsync(
+        WorkContext context,
+        string number,
+        WorkRetry retry,
+        CancellationToken cancellationToken
+    )
     {
         bool? blocked = this.BlockedUnknown ? null : this.BlockedPullRequests.Contains(number);
 
-        return this.Record(name: "blocked " + number, answer: blocked);
+        return ValueTask.FromResult(this.Record(name: "blocked " + number, answer: blocked));
     }
 
-    public string? PullRequestJson(WorkContext context, WorkRetry retry)
+    public ValueTask<string?> PullRequestJsonAsync(
+        WorkContext context,
+        WorkRetry retry,
+        CancellationToken cancellationToken
+    )
     {
-        return this.Record(name: "pr-json", answer: this.Json);
+        return ValueTask.FromResult(this.Record(name: "pr-json", answer: this.Json));
     }
 
-    public string? ReviewComments(WorkContext context, WorkRetry retry)
+    public ValueTask<string?> ReviewCommentsAsync(
+        WorkContext context,
+        WorkRetry retry,
+        CancellationToken cancellationToken
+    )
     {
-        return this.Record(name: "review-comments", answer: this.Comments);
+        return ValueTask.FromResult(this.Record(name: "review-comments", answer: this.Comments));
     }
 
     public string? TrustedLogins(WorkContext context, WorkTrustedQuery query)

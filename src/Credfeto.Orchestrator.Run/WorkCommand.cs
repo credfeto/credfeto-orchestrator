@@ -51,7 +51,14 @@ public static class WorkCommand
         using MemoryStream buffer = new();
         await input.CopyToAsync(destination: buffer, cancellationToken: cancellationToken);
         WorkRecords? records = WorkRecords.Read(IssuePathCommand.Fields(buffer.ToArray()));
-        WorkAnswer? answer = records is null ? null : Answer(step: step, records: records, tools: new WorkTools());
+        WorkAnswer? answer = records is null
+            ? null
+            : await AnswerAsync(
+                step: step,
+                records: records,
+                tools: new WorkTools(TimeProvider.System),
+                cancellationToken: cancellationToken
+            );
 
         if (answer is null)
         {
@@ -69,13 +76,25 @@ public static class WorkCommand
     }
 
     // The step taken on the records, or null when they are not its request
-    public static WorkAnswer? Answer(string step, WorkRecords records, IWorkTools tools)
+    public static async ValueTask<WorkAnswer?> AnswerAsync(
+        string step,
+        WorkRecords records,
+        IWorkTools tools,
+        CancellationToken cancellationToken
+    )
     {
+        if (StringComparer.Ordinal.Equals(x: step, y: WorkPrepare.Step))
+        {
+            return WorkPrepareRequest.Read(records) is { } prepare
+                ? await new WorkPrepare(tools: tools, fingerprints: new FingerprintCalculator()).DecideAsync(
+                    request: prepare,
+                    cancellationToken: cancellationToken
+                )
+                : null;
+        }
+
         return step switch
         {
-            WorkPrepare.Step => WorkPrepareRequest.Read(records) is { } prepare
-                ? new WorkPrepare(tools: tools, fingerprints: new FingerprintCalculator()).Decide(prepare)
-                : null,
             WorkReady.Step => WorkReadyRequest.Read(records) is { } ready ? new WorkReady(tools).Decide(ready) : null,
             WorkStart.Step => WorkStartRequest.Read(records) is { } start ? new WorkStart(tools).Decide(start) : null,
             WorkPrompts.Step => WorkPromptsRequest.Read(records) is { } prompts

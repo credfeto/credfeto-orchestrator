@@ -99,38 +99,6 @@ public sealed class PullRequestBlockedSideTools : IPullRequestBlockedSideTools
         return this._checks.RunFromNull(path: path, arguments: arguments, environment: environment);
     }
 
-    // The body on a pipe, or a temporary file in the children's TMPDIR, as bash 5.3's here_document_to_fd makes it
-    public ChildOutput ReadHereDocument(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment,
-        ReadOnlyMemory<byte> body
-    )
-    {
-        byte[] directory = HereString.TemporaryDirectory(environment);
-        int input = HereString.Open(content: body.Span, temporaryDirectory: directory);
-
-        if (input < 0)
-        {
-            return new(Status: ChildProcess.CannotRun, Started: false, Output: ReadOnlyMemory<byte>.Empty);
-        }
-
-        try
-        {
-            return ChildProcess.ReadFromDescriptor(
-                path: path,
-                arguments: arguments,
-                environment: environment,
-                blockedSignals: this._blockedSignals,
-                input: input
-            );
-        }
-        finally
-        {
-            _ = NativeMethods.Close(input);
-        }
-    }
-
     public int Run(
         ReadOnlySpan<byte> path,
         IReadOnlyList<ReadOnlyMemory<byte>> arguments,

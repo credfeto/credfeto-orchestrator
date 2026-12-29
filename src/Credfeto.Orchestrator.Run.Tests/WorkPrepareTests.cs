@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -22,9 +24,12 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void ACleanPullRequestIsPreparedOnItsBranchAndItsPendingCiRecordRemoved()
+    public async Task ACleanPullRequestIsPreparedOnItsBranchAndItsPendingCiRecordRemovedAsync()
     {
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.CONTINUE, actual: answer.Verdict);
         Assert.Equal(
@@ -60,9 +65,12 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void AnIssueIsPreparedOnMainWithoutCheckingItOutAgain()
+    public async Task AnIssueIsPreparedOnMainWithoutCheckingItOutAgainAsync()
     {
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.ISSUE));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.ISSUE),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.CONTINUE, actual: answer.Verdict);
         Assert.Equal(expected: "main", actual: answer.Values[3]);
@@ -80,10 +88,11 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void AMissingMergeStateIsUnknownAndAForkIsWorkedOnMain()
+    public async Task AMissingMergeStateIsUnknownAndAForkIsWorkedOnMainAsync()
     {
-        WorkAnswer answer = this.Decide(
-            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=", "cross-repository=true")
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=", "cross-repository=true"),
+            cancellationToken: this.CancellationToken()
         );
 
         Assert.Equal(expected: "UNKNOWN", actual: answer.Values[0]);
@@ -91,11 +100,14 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void APullRequestInAContainerRepositoryWaitsOutAGitHubPackagesIncident()
+    public async Task APullRequestInAContainerRepositoryWaitsOutAGitHubPackagesIncidentAsync()
     {
         this._tools.Incident = "Packages degraded\tmajor\tinvestigating";
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
         Assert.Equal(expected: "open", actual: answer.Values[5]);
@@ -116,10 +128,11 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void TheRegistryGateUsesWhatTheRunHasFoundAlready()
+    public async Task TheRegistryGateUsesWhatTheRunHasFoundAlreadyAsync()
     {
-        WorkAnswer answer = this.Decide(
-            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "container=1", "incident-state=clear", "incident-name=")
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "container=1", "incident-state=clear", "incident-name="),
+            cancellationToken: this.CancellationToken()
         );
 
         Assert.Equal(expected: WorkTally.CONTINUE, actual: answer.Verdict);
@@ -128,11 +141,14 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void AnOwnerNotOnTheRegistryListIsNeverGated()
+    public async Task AnOwnerNotOnTheRegistryListIsNeverGatedAsync()
     {
         this._tools.Incident = "Packages degraded";
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST, "registry-owner=other"));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "registry-owner=other"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.CONTINUE, actual: answer.Verdict);
         Assert.Equal(expected: string.Empty, actual: answer.Values[7]);
@@ -140,11 +156,14 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void ARepositoryWithNoContainerFilesIsNotGatedAndNoIncidentIsRead()
+    public async Task ARepositoryWithNoContainerFilesIsNotGatedAndNoIncidentIsReadAsync()
     {
         this._tools.ContainerFiles = false;
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.CONTINUE, actual: answer.Verdict);
         Assert.Equal(expected: "0", actual: answer.Values[7]);
@@ -152,11 +171,14 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void ALinkedIssueLabelThePullRequestLacksIsAdded()
+    public async Task ALinkedIssueLabelThePullRequestLacksIsAddedAsync()
     {
         this._tools.ClosingLabels = "enhancement\npriority";
 
-        _ = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST, "label-names=priority"));
+        _ = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "label-names=priority"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Contains(
             expected: "add-label enhancement",
@@ -176,12 +198,15 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void LabelsThatCannotBeReadAreNotSynced()
+    public async Task LabelsThatCannotBeReadAreNotSyncedAsync()
     {
         this._tools.ClosingLabels = "enhancement";
         this._tools.Labels = null;
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST, "labels-known=false"));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "labels-known=false"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.CONTINUE, actual: answer.Verdict);
         Assert.DoesNotContain(
@@ -197,12 +222,15 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void ACloneThatFailsDies()
+    public async Task ACloneThatFailsDiesAsync()
     {
         this._tools.Directories.Clear();
         this._tools.Failing.Add("clone git@github.com:acme/r1.git " + WorkRequests.CHECKOUT);
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.ISSUE));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.ISSUE),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.DIED, actual: answer.Verdict);
         Assert.Equal(expected: "Failed to clone acme/r1 to " + WorkRequests.CHECKOUT, actual: answer.Message);
@@ -210,11 +238,14 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void ARemoteThatCannotBeFetchedSkipsTheItemWithAnError()
+    public async Task ARemoteThatCannotBeFetchedSkipsTheItemWithAnErrorAsync()
     {
         this._tools.Failing.Add("fetch-prune");
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.ISSUE));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.ISSUE),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
         Assert.Equal(expected: 1, actual: answer.Tally.Errors);
@@ -230,11 +261,14 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void ACheckoutWhoseBranchCannotBeReadSkipsTheItem()
+    public async Task ACheckoutWhoseBranchCannotBeReadSkipsTheItemAsync()
     {
         this._tools.Git["current-branch"] = null;
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.ISSUE));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.ISSUE),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
         Assert.Equal(
@@ -249,7 +283,7 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void ACheckoutLeftOnAGoneBranchIsReturnedToMainAndRebased()
+    public async Task ACheckoutLeftOnAGoneBranchIsReturnedToMainAndRebasedAsync()
     {
         this._tools.GitQueue["current-branch"] = new([
             new WorkGitAnswer(Status: 0, Output: "feat/9-old"),
@@ -257,7 +291,10 @@ public sealed class WorkPrepareTests : TestBase
         ]);
         this._tools.Git["origin-branch-exists"] = new(Status: 1, Output: string.Empty);
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.ISSUE));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.ISSUE),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.CONTINUE, actual: answer.Verdict);
         Assert.Contains(
@@ -272,11 +309,14 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void AMainThatCannotBeRebasedSkipsTheItem()
+    public async Task AMainThatCannotBeRebasedSkipsTheItemAsync()
     {
         this._tools.Failing.Add("rebase");
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.ISSUE));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.ISSUE),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
         Assert.Contains(
@@ -291,12 +331,15 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void ADirtyCheckoutOnThePullRequestsBranchIsHandedToTheAgent()
+    public async Task ADirtyCheckoutOnThePullRequestsBranchIsHandedToTheAgentAsync()
     {
         this._tools.Git["current-branch"] = new(Status: 0, Output: "feat/5-x");
         this._tools.Git["uncommitted-changes"] = new(Status: 0, Output: string.Empty);
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST, "merge-state=BEHIND"),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.CONTINUE, actual: answer.Verdict);
         Assert.Equal(expected: "feat/5-x", actual: answer.Values[2]);
@@ -314,11 +357,14 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void AnItemBranchThatCannotBeCheckedOutSkipsTheItem()
+    public async Task AnItemBranchThatCannotBeCheckedOutSkipsTheItemAsync()
     {
         this._tools.Failing.Add("checkout-tracking feat/5-x");
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.PULL_REQUEST));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.PULL_REQUEST),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.SKIP, actual: answer.Verdict);
         Assert.Equal(expected: 1, actual: answer.Tally.Errors);
@@ -330,18 +376,24 @@ public sealed class WorkPrepareTests : TestBase
     }
 
     [Fact]
-    public void AnUnreadableHeadIsEmpty()
+    public async Task AnUnreadableHeadIsEmptyAsync()
     {
         this._tools.Git["head-sha"] = null;
 
-        WorkAnswer answer = this.Decide(WorkRequests.Prepare(WorkContext.ISSUE));
+        WorkAnswer answer = await this.DecideAsync(
+            WorkRequests.Prepare(WorkContext.ISSUE),
+            cancellationToken: this.CancellationToken()
+        );
 
         Assert.Equal(expected: WorkTally.CONTINUE, actual: answer.Verdict);
         Assert.Equal(expected: string.Empty, actual: answer.Values[4]);
     }
 
-    private WorkAnswer Decide(WorkPrepareRequest request)
+    private ValueTask<WorkAnswer> DecideAsync(WorkPrepareRequest request, CancellationToken cancellationToken)
     {
-        return new WorkPrepare(tools: this._tools, fingerprints: WorkRequests.Fingerprints).Decide(request);
+        return new WorkPrepare(tools: this._tools, fingerprints: WorkRequests.Fingerprints).DecideAsync(
+            request,
+            cancellationToken: cancellationToken
+        );
     }
 }

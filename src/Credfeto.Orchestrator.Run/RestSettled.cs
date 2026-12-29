@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -14,17 +16,20 @@ internal static class RestSettled
     private const string SETTLED = ": settled (ready to merge, nothing failed/pending)";
 
     // The verdict (PullRequestRest's), Work to fall through
-    public static string Decide(RestRun run)
+    public static async ValueTask<string> DecideAsync(RestRun run, CancellationToken cancellationToken)
     {
         bool draft = run.State.Draft.AsSpan().SequenceEqual("true"u8);
 
-        string? verdict = !draft && RestSettledChecks.AllowsSettled(run) ? SettledBlock(run) : null;
+        string? verdict =
+            !draft && RestSettledChecks.AllowsSettled(run)
+                ? await SettledBlockAsync(run: run, cancellationToken: cancellationToken)
+                : null;
 
         return verdict ?? RestIdle.Unchanged(run);
     }
 
     // The settled block: the verdict that ends the item there, or null to go on to the unchanged-fingerprint lines
-    private static string? SettledBlock(RestRun run)
+    private static async ValueTask<string?> SettledBlockAsync(RestRun run, CancellationToken cancellationToken)
     {
         bool finished = PipelineFinished(run);
         run.State.PipelineFinished = Boolean(finished);
@@ -54,24 +59,24 @@ internal static class RestSettled
             RestNotices.NeedsApproval(run);
         }
 
-        return unaddressed ? null : Waiting(run);
+        return unaddressed ? null : await WaitingAsync(run, cancellationToken: cancellationToken);
     }
 
     // A settled pull request with no unaddressed comment: BEHIND falls through to the rebase, any other is settled
-    private static string? Waiting(RestRun run)
+    private static async ValueTask<string?> WaitingAsync(RestRun run, CancellationToken cancellationToken)
     {
         bool behind = run.State.MergeState.AsSpan().SequenceEqual("BEHIND"u8);
 
         if (behind)
         {
             run.Info(run.PullRequestText(SETTLED + " but BEHIND - trying the non-agentic rebase"));
-            RestNotices.Waiting(run: run, progress: WAITING_ON_REVIEW);
+            await RestNotices.WaitingAsync(run: run, progress: WAITING_ON_REVIEW, cancellationToken: cancellationToken);
 
             return null;
         }
 
         run.Info(run.PullRequestText(SETTLED + " - no agent needed"));
-        RestNotices.Waiting(run: run, progress: WAITING_ON_REVIEW);
+        await RestNotices.WaitingAsync(run: run, progress: WAITING_ON_REVIEW, cancellationToken: cancellationToken);
 
         return PullRequestRest.Settled;
     }

@@ -65,6 +65,18 @@ public interface IStartUpTools
     // date +%s
     long Now();
 
+    // sleep <seconds>, in this process: a delay on the tool's clock
+    ValueTask PauseAsync(int seconds, CancellationToken cancellationToken);
+
+    // touch <path> 2>/dev/null, in this process: null when it was done, else why not
+    string? Touch(ReadOnlySpan<byte> path);
+
+    // $(mktemp), in this process: a new file in TMPDIR, or null when none could be made
+    byte[]? MakeTemporaryFile();
+
+    // rm -f <path>, in this process
+    void Remove(ReadOnlySpan<byte> path);
+
     // [ -f path ]: a regular file, following links
     bool IsRegularFile(string path);
 
@@ -145,10 +157,6 @@ public interface IStartUpTools
 
     // The loop's end: the here-string's descriptor closed
     void CloseHereString(int descriptor);
-
-    // What $(command) printed (slice 116 of ~122: read_work_queue's $(mktemp)), and its exit status (127 when it cannot be
-    // found): the command found in PATH and run as CommandAsync runs one, with this process's stdin and stderr
-    ValueTask<ToolAnswer> CommandOutputAsync(ChildCommand command, CancellationToken cancellationToken);
 
     // The exit status of "${ORCHESTRATOR_CMD}" <arguments> < /dev/null with its stdout on the file at path, opened as
     // bash opens a > redirection before it runs the command (slice 116 of ~122: read_work_queue's work-queue read); 1,

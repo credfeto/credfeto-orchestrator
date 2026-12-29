@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.Versioning;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -14,16 +16,26 @@ public sealed partial class PullRequestPathSteps : IPullRequestPathSteps
 {
     private static readonly int Child = Environment.ProcessId;
 
-    private readonly PullRequestBlocked _blocked = new(new PullRequestBlockedTools(blockedSignals: 0));
-    private readonly PullRequestBlocked _issueBlocked = PullRequestBlocked.ForIssue(
-        new PullRequestBlockedTools(blockedSignals: 0)
-    );
+    private readonly TimeProvider _time;
+    private readonly IssuePathTools _issueTools;
+    private readonly PullRequestRead _read;
+    private readonly PullRequestRest _rest;
+    private readonly PullRequestBlocked _blocked;
+    private readonly PullRequestBlocked _issueBlocked;
     private readonly PullRequestBlockedNotice _notice = new(new PullRequestBlockedNoticeTools(blockedSignals: 0));
-    private readonly PullRequestRead _read = new(new PullRequestReadTools(blockedSignals: 0));
-    private readonly PullRequestRest _rest = new(new PullRequestRestTools(blockedSignals: 0));
     private readonly PullRequestBlockedSide _side = new(new PullRequestBlockedSideTools(blockedSignals: 0));
     private readonly PullRequestStandOff _standOff = new(new PullRequestStandOffTools(blockedSignals: 0));
     private readonly IReadOnlyList<ReadOnlyMemory<byte>> _environment = ProcessEnvironment.ReadOwn();
+
+    public PullRequestPathSteps(TimeProvider time)
+    {
+        this._time = time;
+        this._issueTools = new(time);
+        this._blocked = new(new PullRequestBlockedTools(blockedSignals: 0));
+        this._issueBlocked = PullRequestBlocked.ForIssue(new PullRequestBlockedTools(blockedSignals: 0));
+        this._read = new(new PullRequestReadTools(blockedSignals: 0, time: time));
+        this._rest = new(new PullRequestRestTools(blockedSignals: 0, time: time));
+    }
 
     public void Info(string message)
     {
@@ -40,7 +52,11 @@ public sealed partial class PullRequestPathSteps : IPullRequestPathSteps
         _ = PullRequestReadTools.WriteAll(descriptor: Terminal.ERROR, bytes: line);
     }
 
-    public PullRequestPathRead Read(PullRequestPathRequest request, ReadOnlyMemory<byte> login)
+    public async ValueTask<PullRequestPathRead> ReadAsync(
+        PullRequestPathRequest request,
+        ReadOnlyMemory<byte> login,
+        CancellationToken cancellationToken
+    )
     {
         PullRequestReadRequest read = new(
             Index: 0,
@@ -55,7 +71,9 @@ public sealed partial class PullRequestPathSteps : IPullRequestPathSteps
             Home: this.Variable("HOME"),
             Environment: this._environment
         );
-        IReadOnlyList<byte[]> answer = PullRequestRead.Records(this._read.Read(request: read, child: Child));
+        IReadOnlyList<byte[]> answer = PullRequestRead.Records(
+            await this._read.ReadAsync(request: read, child: Child, cancellationToken: cancellationToken)
+        );
         string verdict = Field(answer: answer, index: 1);
 
         if (StringComparer.Ordinal.Equals(x: verdict, y: PullRequestRead.FieldsFailed))

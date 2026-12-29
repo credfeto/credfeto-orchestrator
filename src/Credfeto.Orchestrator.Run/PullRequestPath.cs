@@ -1,5 +1,7 @@
 using System;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -38,19 +40,28 @@ public sealed partial class PullRequestPath
         this._steps = steps;
     }
 
-    public PullRequestPathDecision Decide(PullRequestPathRequest request)
+    public ValueTask<PullRequestPathDecision> DecideAsync(
+        PullRequestPathRequest request,
+        CancellationToken cancellationToken
+    )
     {
-        return request.Pivot ? this.Pivot(request) : this.Direct(request);
+        return request.Pivot
+            ? this.PivotAsync(request: request, cancellationToken: cancellationToken)
+            : this.DirectAsync(request: request, cancellationToken: cancellationToken);
     }
 
     // The direct path: the shared steps, then the stand-off check before the rest
-    private PullRequestPathDecision Direct(PullRequestPathRequest request)
+    private async ValueTask<PullRequestPathDecision> DirectAsync(
+        PullRequestPathRequest request,
+        CancellationToken cancellationToken
+    )
     {
         PullRequestPathDecision item = new() { LogNumber = request.NumberText };
-        (PullRequestPathDecision? ended, PullRequestOpenRead? read) = this.ToUnblocked(
+        (PullRequestPathDecision? ended, PullRequestOpenRead? read) = await this.ToUnblockedAsync(
             request: request,
             login: request.Login,
-            item: item
+            item: item,
+            cancellationToken: cancellationToken
         );
 
         if (read is null)
@@ -63,7 +74,7 @@ public sealed partial class PullRequestPath
 
         if (login.Length == 0)
         {
-            login = this._steps.ResolveLogin(request) ?? [];
+            login = await this._steps.ResolveLoginAsync(request: request, cancellationToken: cancellationToken) ?? [];
 
             if (login.Length == 0)
             {
@@ -73,18 +84,29 @@ public sealed partial class PullRequestPath
             item = item with { Login = login };
         }
 
-        return this.StandOff(request: request, read: read, login: login, item: item);
+        return await this.StandOffAsync(
+            request: request,
+            read: read,
+            login: login,
+            item: item,
+            cancellationToken: cancellationToken
+        );
     }
 
     // The read and the Blocked step (with the side and the notice for a Blocked pull request): the decision that ends
     // the item there, or the read of an open, un-blocked one
-    private (PullRequestPathDecision? Ended, PullRequestOpenRead? Read) ToUnblocked(
+    private async ValueTask<(PullRequestPathDecision? Ended, PullRequestOpenRead? Read)> ToUnblockedAsync(
         PullRequestPathRequest request,
         ReadOnlyMemory<byte> login,
-        PullRequestPathDecision item
+        PullRequestPathDecision item,
+        CancellationToken cancellationToken
     )
     {
-        PullRequestPathRead read = this._steps.Read(request: request, login: login);
+        PullRequestPathRead read = await this._steps.ReadAsync(
+            request: request,
+            login: login,
+            cancellationToken: cancellationToken
+        );
         PullRequestPathDecision? ended = this.ReadEnded(request: request, item: item, verdict: read.Verdict);
 
         if (ended is not null || read.Open is not { } open)
@@ -203,11 +225,12 @@ public sealed partial class PullRequestPath
 
     // The stand-off check of the direct path: a pull request assigned to another user and not to the bot stands off
     // (#1745), one whose owner cannot be told is skipped and its repository serialised, any other goes on to the rest
-    private PullRequestPathDecision StandOff(
+    private async ValueTask<PullRequestPathDecision> StandOffAsync(
         PullRequestPathRequest request,
         PullRequestOpenRead read,
         byte[] login,
-        PullRequestPathDecision item
+        PullRequestPathDecision item,
+        CancellationToken cancellationToken
     )
     {
         (string verdict, byte[] logins) = this._steps.StandOff(request: request, read: read, login: login);
@@ -216,7 +239,14 @@ public sealed partial class PullRequestPath
         switch (verdict)
         {
             case PullRequestStandOff.None:
-                return this.Rest(request: request, read: read, login: login, item: item, issueChanged: null);
+                return await this.RestAsync(
+                    request: request,
+                    read: read,
+                    login: login,
+                    item: item,
+                    issueChanged: null,
+                    cancellationToken: cancellationToken
+                );
             case PullRequestStandOff.NoTrustedLogins:
                 return item with { Counter = ErrorCounter, Serialise = true };
             case PullRequestStandOff.Assigned:

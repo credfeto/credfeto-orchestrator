@@ -38,8 +38,9 @@ public sealed partial class TickLoop
             this.Run.GhMe = await this._parts.Steps.ResolveLoginAsync(cancellationToken);
         }
 
-        IReadOnlyList<string> fields = this._parts.Steps.IssuePathAnswer(
-            this.IssuePathRequest(item: item, repository: repository)
+        IReadOnlyList<string> fields = await this._parts.Steps.IssuePathAnswerAsync(
+            request: this.IssuePathRequest(item: item, repository: repository),
+            cancellationToken: cancellationToken
         ) ?? [];
 
         if (

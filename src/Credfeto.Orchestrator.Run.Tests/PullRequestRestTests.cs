@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using FunFair.Test.Common;
 using Xunit;
 
@@ -28,7 +29,7 @@ public sealed class PullRequestRestTests : TestBase
 
     private const string TERMINAL = "bno " + TOOL + "predicate pr-is-terminal";
 
-    private const string SAVED = "ici /bin/cat cat /s/PullRequest_5.fingerprint";
+    private const string SAVED = "cat /s/PullRequest_5.fingerprint";
 
     private const string FINGERPRINT_FILE = "/s/PullRequest_5.fingerprint";
 
@@ -41,43 +42,46 @@ public sealed class PullRequestRestTests : TestBase
         REVIEW_READ,
         ISSUE_READ,
         "bno " + TOOL + "predicate pr-has-only-passed-checks",
-        "icn /bin/mktemp mktemp --suffix=.json",
+        "mktemp --suffix=.json",
         "write /tmp/f1 ",
         "bcn " + TOOL + "predicate pr-annotate-required-checks --required-file /tmp/f1 --base-requires-checks ",
-        "icn /bin/rm rm -f /tmp/f1",
-        "ici /bin/mktemp mktemp --suffix=.json",
+        "rm -f /tmp/f1",
+        "mktemp --suffix=.json",
         "write /tmp/f2 " + RestCases.LOGINS,
-        "ici /bin/mktemp mktemp --suffix=.json",
+        "mktemp --suffix=.json",
         "write /tmp/f3 [\"r\"]",
         "bci " + TOOL + "fingerprint pr --schema-version 4 --trusted-file /tmp/f2 --review-comments-file /tmp/f3",
-        "ici /bin/rm rm -f /tmp/f2 /tmp/f3",
-        "iin /bin/rm rm -f /s/PullRequest_5.unknown_merge_state",
-        "ici /bin/mktemp mktemp --suffix=.json",
+        "rm -f /tmp/f2 /tmp/f3",
+        "rm -f /s/PullRequest_5.unknown_merge_state",
+        "mktemp --suffix=.json",
         "write /tmp/f4 " + RestCases.LOGINS,
-        "ici /bin/mktemp mktemp --suffix=.json",
+        "mktemp --suffix=.json",
         "write /tmp/f5 [\"r\"]",
-        "ici /bin/mktemp mktemp --suffix=.json",
+        "mktemp --suffix=.json",
         "write /tmp/f6 [\"i\"]",
         "bci "
             + TOOL
             + "predicate pr-latest-trusted-comment-timestamp --trusted-file /tmp/f4 --review-comments-file /tmp/f5 "
             + "--issue-comments-file /tmp/f6 --exclude-login bot",
-        "ici /bin/rm rm -f /tmp/f4 /tmp/f5 /tmp/f6",
+        "rm -f /tmp/f4 /tmp/f5 /tmp/f6",
         "bnn " + TOOL + "predicate pr-has-pending-ci-checks",
         "nni " + TOOL + "checks has-running-check-runs --repo acme/r1 --sha abc123",
         "bcn /bin/jq jq -c .headCheckRunsRunning = true",
-        "ici /bin/date date +%s",
+        "date +%s",
         GATE + " --state-file /s/PullRequest_5.pending_ci --head-sha abc123 --now 1700000000 --timeout-minutes 60",
-        "iin /bin/rm rm -f /s/PullRequest_5.pending_ci",
+        "rm -f /s/PullRequest_5.pending_ci",
         SETTLED + " --merge-state CLEAN",
     ];
 
     [Fact]
-    public static void APullRequestThatChangedGoesOnToTheWorkBlock()
+    public async Task APullRequestThatChangedGoesOnToTheWorkBlockAsync()
     {
         FakePullRequestRestTools tools = Worked();
 
-        Assert.Equal(expected: RestCases.Answer(PullRequestRest.Work), actual: RestCases.Take(tools));
+        Assert.Equal(
+            expected: RestCases.Answer(PullRequestRest.Work),
+            actual: await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken())
+        );
         Assert.Equal(expected: [.. WorkCalls], actual: tools.Calls);
         Assert.Equal(
             expected:
@@ -108,73 +112,36 @@ public sealed class PullRequestRestTests : TestBase
 
     // Each command gets the child's environment with "_" its path; the GitHub reads the MCP URL assigned before it
     [Fact]
-    public static void EachCommandGetsTheChildsEnvironment()
+    public async Task EachCommandGetsTheChildsEnvironmentAsync()
     {
         FakePullRequestRestTools tools = Worked();
 
-        _ = RestCases.Take(tools);
+        _ = await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken());
         Assert.Equal(
             expected: ["ORCHESTRATOR_CFWF_MCP_URL=https://mcp.example/mcp", "LANG=C.UTF-8", "B=2", "_=/opt/tool"],
             actual: Texts(tools.Environments[0])
         );
-        Assert.Equal(expected: ["LANG=C.UTF-8", "B=2", "_=/bin/mktemp"], actual: Texts(tools.Environments[3]));
-    }
-
-    // bash execs the one simple command of a $(...) without a redirection ($(mktemp --suffix=.json), $(date +%s)) from
-    // the subshell, and its exec lowers SHLVL by one, not below 0: those commands get that level, every other the shell's
-    [Theory]
-    [InlineData("2", "1")]
-    [InlineData("1", "0")]
-    [InlineData("0", "0")]
-    public static void ACommandBashExecsFromACommandSubstitutionGetsTheLevelItsExecLeaves(string level, string lowered)
-    {
-        FakePullRequestRestTools tools = Worked();
-        PullRequestRestRequest request = RestCases.Request() with
-        {
-            Environment = ["LANG=C.UTF-8"u8.ToArray(), Encoding.UTF8.GetBytes("SHLVL=" + level), "B=2"u8.ToArray()],
-        };
-
-        _ = RestCases.Take(tools: tools, request: request, read: RestCases.Read());
-        IReadOnlyList<IReadOnlyList<string>> environments = [.. tools.Environments.Select(Texts)];
-        IReadOnlyList<string> substituted = [.. environments.Where(Substituted).Select(Level)];
-        IReadOnlyList<string> others = [.. environments.Where(static e => !Substituted(e)).Select(Level)];
-
-        Assert.NotEmpty(substituted);
-        Assert.NotEmpty(others);
-        Assert.All(collection: substituted, action: e => Assert.Equal(expected: "SHLVL=" + lowered, actual: e));
-        Assert.All(collection: others, action: e => Assert.Equal(expected: "SHLVL=" + level, actual: e));
-    }
-
-    // mktemp and date: the commands the path runs as the one simple command of a $(...) without a redirection
-    private static bool Substituted(IReadOnlyList<string> environment)
-    {
-        return environment.Any(static e =>
-            StringComparer.Ordinal.Equals(x: e, y: "_=/bin/mktemp")
-            || StringComparer.Ordinal.Equals(x: e, y: "_=/bin/date")
-        );
-    }
-
-    private static string Level(IReadOnlyList<string> environment)
-    {
-        return environment.Single(static e => e.StartsWith(value: "SHLVL=", comparisonType: StringComparison.Ordinal));
     }
 
     // _fetch_pr_comment_list: the read retried GH_ITEM_FETCH_RETRY_ATTEMPTS times, the delay slept between attempts,
     // then main's warning and nothing more
     [Fact]
-    public static void ReviewCommentsThatCannotBeReadSkipTheItem()
+    public async Task ReviewCommentsThatCannotBeReadSkipTheItemAsync()
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(start: REVIEW_READ, RestCases.Output(status: 1, text: string.Empty));
 
-        Assert.Equal(expected: RestCases.Answer(PullRequestRest.ReviewCommentsFailed), actual: RestCases.Take(tools));
+        Assert.Equal(
+            expected: RestCases.Answer(PullRequestRest.ReviewCommentsFailed),
+            actual: await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken())
+        );
         Assert.Equal(
             expected:
             [
                 REVIEW_READ,
-                "ici /bin/sleep sleep 2",
+                "sleep 2",
                 REVIEW_READ,
-                "ici /bin/sleep sleep 2",
+                "sleep 2",
                 REVIEW_READ,
                 "warn Failed to fetch review comments for PR #5 in acme/r1 - skipping this item for now",
             ],
@@ -184,7 +151,7 @@ public sealed class PullRequestRestTests : TestBase
     }
 
     [Fact]
-    public static void IssueCommentsThatCannotBeReadSkipTheItem()
+    public async Task IssueCommentsThatCannotBeReadSkipTheItemAsync()
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(start: ISSUE_READ, RestCases.Output(status: 2, text: string.Empty));
@@ -192,7 +159,12 @@ public sealed class PullRequestRestTests : TestBase
 
         Assert.Equal(
             expected: RestCases.Answer(PullRequestRest.IssueCommentsFailed),
-            actual: RestCases.Take(tools: tools, request: request, read: RestCases.Read())
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: request,
+                read: RestCases.Read(),
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Equal(
             expected:
@@ -210,30 +182,36 @@ public sealed class PullRequestRestTests : TestBase
     [InlineData(1, "fp1\n")]
     [InlineData(0, "")]
     [InlineData(0, "\n")]
-    public static void AFingerprintThatCannotBeComputedDies(int status, string printed)
+    public async Task AFingerprintThatCannotBeComputedDiesAsync(int status, string printed)
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(start: "bci " + TOOL + "fingerprint pr", RestCases.Output(status: status, text: printed));
 
-        Assert.Equal(expected: @"rest\0died\0fingerprint\09\0", actual: RestCases.Take(tools));
-        Assert.Equal(expected: "ici /bin/rm rm -f /tmp/f2 /tmp/f3", actual: tools.Calls[^1]);
+        Assert.Equal(
+            expected: @"rest\0died\0fingerprint\09\0",
+            actual: await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken())
+        );
+        Assert.Equal(expected: "rm -f /tmp/f2 /tmp/f3", actual: tools.Calls[^1]);
     }
 
     // [ -f ] && cat: the saved fingerprint read only when the file is there, kept as $(...) keeps it
     [Fact]
-    public static void TheSavedFingerprintIsReadWhenItIsThere()
+    public async Task TheSavedFingerprintIsReadWhenItIsThereAsync()
     {
         FakePullRequestRestTools tools = Worked().Answer(start: SAVED, RestCases.Output(status: 0, text: "fp0\n\n"));
         tools.Files[FINGERPRINT_FILE] = "fp0"u8.ToArray();
 
-        Assert.Equal(expected: RestCases.Answer(PullRequestRest.Work), actual: RestCases.Take(tools));
+        Assert.Equal(
+            expected: RestCases.Answer(PullRequestRest.Work),
+            actual: await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken())
+        );
         Assert.Contains(expected: SAVED, collection: tools.Calls, comparer: StringComparer.Ordinal);
         Assert.Equal(expected: "fp0", actual: RestCases.Records(tools)[RestCases.SAVED_FINGERPRINT_RECORD]);
     }
 
     // An UNKNOWN merge state whose branch is behind its base is taken as BEHIND, with main's line
     [Fact]
-    public static void AnUnknownMergeStateBehindItsBaseIsBehind()
+    public async Task AnUnknownMergeStateBehindItsBaseIsBehindAsync()
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(
@@ -244,13 +222,18 @@ public sealed class PullRequestRestTests : TestBase
 
         Assert.Equal(
             expected: RestCases.Answer(PullRequestRest.Work),
-            actual: RestCases.Take(tools: tools, request: RestCases.Request(), read: read)
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: RestCases.Request(),
+                read: read,
+                cancellationToken: this.CancellationToken()
+            )
         );
         RestCases.AssertOrdered(
             calls: tools.Calls,
-            "ici /bin/date date +%s",
+            "date +%s",
             "nci " + TOOL + "github branch-behind-by --repo acme/r1 --base main --head feat/x",
-            "iin /bin/rm rm -f /s/PullRequest_5.unknown_merge_state",
+            "rm -f /s/PullRequest_5.unknown_merge_state",
             "info PR #5 in acme/r1: merge state UNKNOWN and the branch is behind its base - treating as BEHIND",
             SETTLED + " --merge-state BEHIND"
         );
@@ -259,27 +242,35 @@ public sealed class PullRequestRestTests : TestBase
 
     // Not behind: the time it was found so is recorded, the session directory made first
     [Fact]
-    public static void AnUnknownMergeStateNotBehindItsBaseIsRecorded()
+    public async Task AnUnknownMergeStateNotBehindItsBaseIsRecordedAsync()
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(start: "nci " + TOOL + "github branch-behind-by", RestCases.Output(status: 0, text: "0\n"));
         PullRequestOpenRead read = RestCases.Read((RestCases.MERGE_STATE_FIELD, "UNKNOWN"));
 
-        _ = RestCases.Take(tools: tools, request: RestCases.Request(), read: read);
+        _ = await RestCases.TakeAsync(
+            tools: tools,
+            request: RestCases.Request(),
+            read: read,
+            cancellationToken: this.CancellationToken()
+        );
         RestCases.AssertOrdered(
             calls: tools.Calls,
-            "iii /bin/mkdir mkdir -p /s",
+            "mkdir -p /s",
             "write /s/PullRequest_5.unknown_merge_state 1700000000\n",
             SETTLED + " --merge-state UNKNOWN"
         );
     }
 
     [Fact]
-    public static void PendingChecksDeferThePullRequest()
+    public async Task PendingChecksDeferThePullRequestAsync()
     {
         FakePullRequestRestTools tools = Worked().Answer(start: GATE, RestCases.Output(status: 0, text: "pending\n"));
 
-        Assert.Equal(expected: RestCases.Answer(PullRequestRest.CiPending), actual: RestCases.Take(tools));
+        Assert.Equal(
+            expected: RestCases.Answer(PullRequestRest.CiPending),
+            actual: await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken())
+        );
         RestCases.AssertOrdered(
             calls: tools.Calls,
             GATE,
@@ -295,27 +286,33 @@ public sealed class PullRequestRestTests : TestBase
 
     // pending-restart: the head and the time saved, and the checks pending
     [Fact]
-    public static void APendingRestartSavesTheHead()
+    public async Task APendingRestartSavesTheHeadAsync()
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(start: GATE, RestCases.Output(status: 0, text: "pending-restart\n"));
 
-        Assert.Equal(expected: RestCases.Answer(PullRequestRest.CiPending), actual: RestCases.Take(tools));
+        Assert.Equal(
+            expected: RestCases.Answer(PullRequestRest.CiPending),
+            actual: await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken())
+        );
         RestCases.AssertOrdered(
             calls: tools.Calls,
             GATE,
-            "iii /bin/mkdir mkdir -p /s",
+            "mkdir -p /s",
             "write /s/PullRequest_5.pending_ci abc123 1700000000\n",
             "info PR #5 in acme/r1: CI checks pending - deferring"
         );
     }
 
     [Fact]
-    public static void ChecksPendingPastTheTimeoutBlockThePullRequest()
+    public async Task ChecksPendingPastTheTimeoutBlockThePullRequestAsync()
     {
         FakePullRequestRestTools tools = Worked().Answer(start: GATE, RestCases.Output(status: 0, text: "timed-out\n"));
 
-        Assert.Equal(expected: RestCases.Answer(PullRequestRest.CiPending), actual: RestCases.Take(tools));
+        Assert.Equal(
+            expected: RestCases.Answer(PullRequestRest.CiPending),
+            actual: await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken())
+        );
         RestCases.AssertOrdered(
             calls: tools.Calls,
             "info PR #5 in acme/r1: CI checks pending past 60-minute timeout - blocking",
@@ -323,7 +320,7 @@ public sealed class PullRequestRestTests : TestBase
             "iin /opt/tool /opt/tool github-api pr comment 5 --repo acme/r1 --body CI checks have been pending for over 60 minutes. "
                 + "Blocking this PR until a human investigates.",
             INVOCATIONS,
-            "iin /bin/rm rm -f /s/PullRequest_5.pending_ci"
+            "rm -f /s/PullRequest_5.pending_ci"
         );
     }
 
@@ -332,11 +329,14 @@ public sealed class PullRequestRestTests : TestBase
     [InlineData("")]
     [InlineData("Clear\n")]
     [InlineData("clear\n\n")]
-    public static void AGateTheShellCannotReadSkipsTheItem(string printed)
+    public async Task AGateTheShellCannotReadSkipsTheItemAsync(string printed)
     {
         FakePullRequestRestTools tools = Worked().Answer(start: GATE, RestCases.Output(status: 0, text: printed));
 
-        Assert.Equal(expected: RestCases.Answer(PullRequestRest.CiUnknown), actual: RestCases.Take(tools));
+        Assert.Equal(
+            expected: RestCases.Answer(PullRequestRest.CiUnknown),
+            actual: await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken())
+        );
         Assert.Equal(
             expected: "warn Failed to determine whether the CI checks of PR #5 in acme/r1 are pending - skipping this item for now",
             actual: tools.Calls[^1]
@@ -344,12 +344,15 @@ public sealed class PullRequestRestTests : TestBase
     }
 
     [Fact]
-    public static void ASettledPullRequestNeedsNoAgent()
+    public async Task ASettledPullRequestNeedsNoAgentAsync()
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(start: SETTLED, RestCases.Output(status: 0, text: string.Empty));
 
-        Assert.Equal(expected: RestCases.Answer(PullRequestRest.Settled), actual: RestCases.Take(tools));
+        Assert.Equal(
+            expected: RestCases.Answer(PullRequestRest.Settled),
+            actual: await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken())
+        );
         RestCases.AssertOrdered(
             calls: tools.Calls,
             SETTLED + " --merge-state CLEAN",
@@ -362,7 +365,7 @@ public sealed class PullRequestRestTests : TestBase
 
     // Settled but BEHIND: the non-agentic rebase is tried in the Work block
     [Fact]
-    public static void ASettledPullRequestBehindItsBaseGoesOnToTheRebase()
+    public async Task ASettledPullRequestBehindItsBaseGoesOnToTheRebaseAsync()
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(start: SETTLED, RestCases.Output(status: 0, text: string.Empty));
@@ -370,7 +373,12 @@ public sealed class PullRequestRestTests : TestBase
 
         Assert.Equal(
             expected: RestCases.Answer(PullRequestRest.Work),
-            actual: RestCases.Take(tools: tools, request: RestCases.Request(), read: read)
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: RestCases.Request(),
+                read: read,
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Contains(
             expected: "info PR #5 in acme/r1: settled (ready to merge, nothing failed/pending) but BEHIND - trying the "
@@ -382,14 +390,19 @@ public sealed class PullRequestRestTests : TestBase
 
     // Unchanged and BEHIND, within the idle budget: re-run, the counters handed back
     [Fact]
-    public static void AnUnchangedPullRequestBehindItsBaseIsReRunWithinTheIdleBudget()
+    public async Task AnUnchangedPullRequestBehindItsBaseIsReRunWithinTheIdleBudgetAsync()
     {
         FakePullRequestRestTools tools = Unchanged("2 1");
         PullRequestOpenRead read = RestCases.Read((RestCases.MERGE_STATE_FIELD, "BEHIND"));
 
         Assert.Equal(
             expected: RestCases.Answer(PullRequestRest.Work),
-            actual: RestCases.Take(tools: tools, request: RestCases.Request(), read: read)
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: RestCases.Request(),
+                read: read,
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Equal(
             expected: "info PR #5 in acme/r1 unchanged but BEHIND - re-running (idle budget 1/3)",
@@ -404,14 +417,19 @@ public sealed class PullRequestRestTests : TestBase
 
     // Exhausted: blocked, the merge state handed back as the answer's detail for main's status
     [Fact]
-    public static void AnUnchangedPullRequestBehindItsBaseIsBlockedOnceTheIdleBudgetIsSpent()
+    public async Task AnUnchangedPullRequestBehindItsBaseIsBlockedOnceTheIdleBudgetIsSpentAsync()
     {
         FakePullRequestRestTools tools = Unchanged("4 3");
         PullRequestOpenRead read = RestCases.Read((RestCases.MERGE_STATE_FIELD, "DIRTY"));
 
         Assert.Equal(
             expected: @"rest\0idle-exhausted-merge-state\0DIRTY\09\0",
-            actual: RestCases.Take(tools: tools, request: RestCases.Request(), read: read)
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: RestCases.Request(),
+                read: read,
+                cancellationToken: this.CancellationToken()
+            )
         );
         RestCases.AssertOrdered(
             calls: tools.Calls,
@@ -424,7 +442,7 @@ public sealed class PullRequestRestTests : TestBase
     [Theory]
     [InlineData("BEHIND")]
     [InlineData("CLEAN")]
-    public static void CountersThatCannotBeReadSkipTheItem(string mergeState)
+    public async Task CountersThatCannotBeReadSkipTheItemAsync(string mergeState)
     {
         FakePullRequestRestTools tools = Unchanged("x")
             .Answer(start: INVOCATIONS, RestCases.Output(status: 2, text: string.Empty));
@@ -433,7 +451,12 @@ public sealed class PullRequestRestTests : TestBase
 
         Assert.Equal(
             expected: RestCases.Answer(PullRequestRest.CountersUnknown),
-            actual: RestCases.Take(tools: tools, request: RestCases.Request(), read: read)
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: RestCases.Request(),
+                read: read,
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Equal(expected: COUNTERS_WARNING, actual: tools.Calls[^1]);
         Assert.Equal(
@@ -444,26 +467,34 @@ public sealed class PullRequestRestTests : TestBase
 
     // Counters the tool printed that are not numbers: unknown, the item skipped (not taken as within the budget)
     [Fact]
-    public static void CountersThatAreNotNumbersSkipTheItem()
+    public async Task CountersThatAreNotNumbersSkipTheItemAsync()
     {
         FakePullRequestRestTools tools = Unchanged("x y");
         PullRequestOpenRead read = RestCases.Read((RestCases.MERGE_STATE_FIELD, "BEHIND"));
 
         Assert.Equal(
             expected: RestCases.Answer(PullRequestRest.CountersUnknown),
-            actual: RestCases.Take(tools: tools, request: RestCases.Request(), read: read)
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: RestCases.Request(),
+                read: read,
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Equal(expected: COUNTERS_WARNING, actual: tools.Calls[^1]);
     }
 
     // Unchanged, not terminal, within the budget: re-invoked to advance the next phase
     [Fact]
-    public static void AnUnchangedPullRequestIsReInvokedToAdvanceTheNextPhase()
+    public async Task AnUnchangedPullRequestIsReInvokedToAdvanceTheNextPhaseAsync()
     {
         FakePullRequestRestTools tools = Unchanged("2 1")
             .Answer(start: TERMINAL, RestCases.Output(status: 1, text: string.Empty));
 
-        Assert.Equal(expected: RestCases.Answer(PullRequestRest.Work), actual: RestCases.Take(tools));
+        Assert.Equal(
+            expected: RestCases.Answer(PullRequestRest.Work),
+            actual: await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken())
+        );
         Assert.Equal(
             expected: "info PR #5 in acme/r1 unchanged - re-invoking to advance the next workflow phase",
             actual: tools.Calls[^1]
@@ -479,7 +510,7 @@ public sealed class PullRequestRestTests : TestBase
     [InlineData(1, "", 1, "idle-exhausted-review", "an unaddressed review request")]
     [InlineData(1, "false", 0, "idle-exhausted-comment", "an unaddressed trusted comment")]
     [InlineData(1, "false", 1, "idle-exhausted", "no known blocking reason")]
-    public static void AnUnchangedPullRequestWithItsBudgetSpentIsBlocked(
+    public async Task AnUnchangedPullRequestWithItsBudgetSpentIsBlockedAsync(
         int failed,
         string review,
         int comment,
@@ -511,7 +542,12 @@ public sealed class PullRequestRestTests : TestBase
 
         Assert.Equal(
             expected: RestCases.Answer(verdict),
-            actual: RestCases.Take(tools: tools, request: RestCases.Request(), read: read)
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: RestCases.Request(),
+                read: read,
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Contains(
             expected: "info PR #5 in acme/r1: idle budget exhausted with " + reason + " - blocking",
@@ -541,14 +577,19 @@ public sealed class PullRequestRestTests : TestBase
     [InlineData("a local in the environment")]
     [InlineData("a function shadowing curl")]
     [InlineData("options not the count")]
-    public static void APathTheRunCannotTakeAsBashWouldIsRefused(string situation)
+    public async Task APathTheRunCannotTakeAsBashWouldIsRefusedAsync(string situation)
     {
         FakePullRequestRestTools tools = Worked();
         PullRequestRestRequest request = Refusing(tools: tools, situation: situation);
 
         Assert.Equal(
             expected: @"rest\0refused\0\0\0",
-            actual: RestCases.Take(tools: tools, request: request, read: RestCases.Read())
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: request,
+                read: RestCases.Read(),
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Empty(tools.Calls);
     }
@@ -570,7 +611,7 @@ public sealed class PullRequestRestTests : TestBase
     [InlineData("progress=x")]
     [InlineData("type=x")]
     [InlineData("value=x")]
-    public static void ANameAFunctionOnThePathSetsInTheEnvironmentIsRefused(string entry)
+    public async Task ANameAFunctionOnThePathSetsInTheEnvironmentIsRefusedAsync(string entry)
     {
         FakePullRequestRestTools tools = Worked();
         PullRequestRestRequest request = RestCases.Request() with
@@ -580,24 +621,32 @@ public sealed class PullRequestRestTests : TestBase
 
         Assert.Equal(
             expected: @"rest\0refused\0\0\0",
-            actual: RestCases.Take(tools: tools, request: request, read: RestCases.Read())
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: request,
+                read: RestCases.Read(),
+                cancellationToken: this.CancellationToken()
+            )
         );
         Assert.Empty(tools.Calls);
     }
 
     // A NUL in what a command printed before anything was written: bash would warn with lib's line, so refused
     [Fact]
-    public static void ANulBeforeTheFirstWriteRefuses()
+    public async Task ANulBeforeTheFirstWriteRefusesAsync()
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(start: REVIEW_READ, RestCases.Output(status: 0, text: "[\"r\0\"]\n"));
 
-        Assert.Equal(expected: @"rest\0refused\0\0\0", actual: RestCases.Take(tools));
+        Assert.Equal(
+            expected: @"rest\0refused\0\0\0",
+            actual: await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken())
+        );
     }
 
     // After a write it is dropped, as bash drops it
     [Fact]
-    public static void ANulAfterTheFirstWriteIsDropped()
+    public async Task ANulAfterTheFirstWriteIsDroppedAsync()
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(start: SETTLED, RestCases.Output(status: 0, text: string.Empty))
@@ -606,19 +655,25 @@ public sealed class PullRequestRestTests : TestBase
                 RestCases.Output(status: 0, text: "T\0\tb\n")
             );
 
-        Assert.Equal(expected: RestCases.Answer(PullRequestRest.Settled), actual: RestCases.Take(tools));
+        Assert.Equal(
+            expected: RestCases.Answer(PullRequestRest.Settled),
+            actual: await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken())
+        );
     }
 
     // The state handed back could not be made: refused when nothing was written, else the verdict with no descriptor,
     // which the child takes as unusable (never running the path again)
     [Fact]
-    public static void StateThatCannotBeHandedBackIsNeverAnAnswerToRunThePathAgain()
+    public async Task StateThatCannotBeHandedBackIsNeverAnAnswerToRunThePathAgainAsync()
     {
         FakePullRequestRestTools tools = Worked()
             .Answer(start: GATE, RestCases.Output(status: 0, text: "pending-restart\n"));
         tools.HandBackDescriptor = -1;
 
-        Assert.Equal(expected: @"rest\0ci-pending\0\0\0", actual: RestCases.Take(tools));
+        Assert.Equal(
+            expected: @"rest\0ci-pending\0\0\0",
+            actual: await RestCases.TakeAsync(tools, cancellationToken: this.CancellationToken())
+        );
 
         FakePullRequestRestTools quiet = Worked()
             .Answer(start: REVIEW_READ, RestCases.Output(status: 1, text: string.Empty));
@@ -627,7 +682,12 @@ public sealed class PullRequestRestTests : TestBase
 
         Assert.Equal(
             expected: @"rest\0refused\0\0\0",
-            actual: RestCases.Take(tools: quiet, request: once, read: RestCases.Read())
+            actual: await RestCases.TakeAsync(
+                tools: quiet,
+                request: once,
+                read: RestCases.Read(),
+                cancellationToken: this.CancellationToken()
+            )
         );
     }
 
@@ -687,12 +747,10 @@ public sealed class PullRequestRestTests : TestBase
     {
         FakePullRequestRestTools tools = RestCases.Baseline(RestCases.Tools());
 
-        return tools
-            .Answer(start: "ici /bin/date date +%s", RestCases.Output(status: 0, text: "1700000000\n"))
-            .Answer(
-                start: "bcn /bin/jq jq -c .headCheckRunsRunning = true",
-                RestCases.Output(status: 0, text: Annotated() + "\n")
-            );
+        return tools.Answer(
+            start: "bcn /bin/jq jq -c .headCheckRunsRunning = true",
+            RestCases.Output(status: 0, text: Annotated() + "\n")
+        );
     }
 
     // As Worked, the fingerprint the one saved, and the counters the tool reads

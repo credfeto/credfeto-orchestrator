@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -77,7 +79,7 @@ public interface IIssuePathTools
     bool? BotOwns(IssuePathRequest request, string number);
 
     // fetch_issue_json: gh issue view tried the request's number of times, or null when every try failed
-    string? IssueJson(IssuePathRequest request);
+    ValueTask<string?> IssueJsonAsync(IssuePathRequest request, CancellationToken cancellationToken);
 
     // read_issue_fields: the Issue's state, title and whether it carries Blocked, or null (with its warning) when they
     // could not be read

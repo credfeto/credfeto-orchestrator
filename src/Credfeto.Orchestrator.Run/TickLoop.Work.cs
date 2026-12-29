@@ -99,7 +99,11 @@ public sealed partial class TickLoop
             "mcp-url=" + this.Settings.OrchestratorCfwfMcpEndpoint,
             .. records,
         ];
-        IReadOnlyList<string> answer = this._parts.Steps.WorkStepAnswer(step: step, records: request) ?? [];
+        IReadOnlyList<string> answer = await this._parts.Steps.WorkStepAnswerAsync(
+            step: step,
+            records: request,
+            cancellationToken: cancellationToken
+        ) ?? [];
 
         if (!IsWorkAnswer(answer: answer, step: step, values: values))
         {

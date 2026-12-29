@@ -190,23 +190,40 @@ internal sealed class FakeStartUpTools : IStartUpTools
         );
     }
 
-    // $(mktemp)'s answer (slice 116 of ~122)
-    public ToolAnswer Mktemp { get; init; } = Answer(status: 0, output: "/tmp/tmp.q\n");
+    // The file $(mktemp) makes (slice 116 of ~122), or null when it fails
+    public string? Mktemp { get; init; } = "/tmp/tmp.q";
+
+    public byte[]? MakeTemporaryFile()
+    {
+        this.Calls.Add("$(mktemp)");
+
+        return this.Mktemp is null ? null : Encoding.UTF8.GetBytes(this.Mktemp);
+    }
+
+    public void Remove(ReadOnlySpan<byte> path)
+    {
+        this.Calls.Add("rm -f " + Encoding.UTF8.GetString(path));
+    }
+
+    public ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
+    {
+        this.Calls.Add("sleep " + seconds.ToString(CultureInfo.InvariantCulture));
+
+        return ValueTask.CompletedTask;
+    }
+
+    public string? Touch(ReadOnlySpan<byte> path)
+    {
+        this.Calls.Add("touch " + Encoding.UTF8.GetString(path));
+
+        return null;
+    }
 
     // The descriptor the work queue's answer is handed back on (-1: it cannot be opened again)
     public int HandBackDescriptor { get; init; } = 10;
 
     // The work-queue answer with no ToolAnswers for it: an empty list
     public const string EMPTY_QUEUE = "ok\00\0[]\00\0";
-
-    public ValueTask<ToolAnswer> CommandOutputAsync(ChildCommand command, CancellationToken cancellationToken)
-    {
-        this.Calls.Add(
-            "$(" + command.Name + (command.Arguments.Count == 0 ? string.Empty : " " + Joined(command.Arguments)) + ")"
-        );
-
-        return ValueTask.FromResult(this.Mktemp);
-    }
 
     // The tool's answer by its first two arguments, as ToolReadAsync, written to the file (none written for a path the
     // test lists as unwritable: status 1, as bash's failed redirection)

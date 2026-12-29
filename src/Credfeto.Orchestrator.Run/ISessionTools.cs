@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -63,7 +65,7 @@ public interface ISessionTools
     DateTimeOffset Now();
 
     // sleep <seconds>
-    void Pause(int seconds);
+    ValueTask PauseAsync(int seconds, CancellationToken cancellationToken);
 
     // Writes the answer file's "started" before the container starts
     void MarkStarted();

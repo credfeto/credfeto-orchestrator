@@ -383,26 +383,10 @@ internal sealed class BlockedNoticeRun
         );
     }
 
-    // mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null || true: nothing when bash did not find it (its message on the null)
+    // mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null || true
     private void MakeDirectory()
     {
-        if (this.Plan.MakeDirectory is not { } mkdir)
-        {
-            return;
-        }
-
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments =
-        [
-            "mkdir"u8.ToArray(),
-            "-p"u8.ToArray(),
-            this.Request.SessionDirectory,
-        ];
-        _ = this.Tools.Run(
-            path: mkdir,
-            arguments: arguments,
-            environment: this.Environment(mkdir),
-            discardOutput: false
-        );
+        this.Tools.MakeDirectoryParents(this.Request.SessionDirectory.Span);
     }
 
     private IReadOnlyList<ReadOnlyMemory<byte>> PayloadArguments(BlockedNoticeFields fields)

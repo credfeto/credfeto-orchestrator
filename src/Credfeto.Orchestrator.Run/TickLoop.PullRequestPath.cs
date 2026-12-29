@@ -47,8 +47,14 @@ public sealed partial class TickLoop
             mode: mode,
             plan: plan
         );
-        IReadOnlyList<string> fields = (request is null ? null : this._parts.Steps.PullRequestPathAnswer(request))
-            ?? [];
+        IReadOnlyList<string> fields = (
+            request is null
+                ? null
+                : await this._parts.Steps.PullRequestPathAnswerAsync(
+                    request: request,
+                    cancellationToken: cancellationToken
+                )
+        ) ?? [];
 
         if (!this.TakePullRequestPath(item: item, fields: fields))
         {

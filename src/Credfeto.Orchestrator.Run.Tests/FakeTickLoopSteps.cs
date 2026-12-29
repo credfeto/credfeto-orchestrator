@@ -23,25 +23,35 @@ internal sealed class FakeTickLoopSteps : ITickSteps
 
     public List<string> Calls { get; } = [];
 
-    public IReadOnlyList<string>? PullRequestPathAnswer(IReadOnlyList<string> request)
+    public ValueTask<IReadOnlyList<string>?> PullRequestPathAnswerAsync(
+        IReadOnlyList<string> request,
+        CancellationToken cancellationToken
+    )
     {
         this.Calls.Add("pr-path " + request[0] + " " + request[1]);
 
-        return this.PullRequestPath(request);
+        return ValueTask.FromResult(this.PullRequestPath(request));
     }
 
-    public IReadOnlyList<string>? IssuePathAnswer(IReadOnlyList<string> request)
+    public ValueTask<IReadOnlyList<string>?> IssuePathAnswerAsync(
+        IReadOnlyList<string> request,
+        CancellationToken cancellationToken
+    )
     {
         this.Calls.Add("issue-path");
 
-        return this.IssuePath(request);
+        return ValueTask.FromResult(this.IssuePath(request));
     }
 
-    public IReadOnlyList<string>? WorkStepAnswer(string step, IReadOnlyList<string> records)
+    public ValueTask<IReadOnlyList<string>?> WorkStepAnswerAsync(
+        string step,
+        IReadOnlyList<string> records,
+        CancellationToken cancellationToken
+    )
     {
         this.Calls.Add(step);
 
-        return this.WorkStep(arg1: step, arg2: records);
+        return ValueTask.FromResult(this.WorkStep(arg1: step, arg2: records));
     }
 
     public ValueTask<IReadOnlyList<string>?> SessionRunAnswerAsync(

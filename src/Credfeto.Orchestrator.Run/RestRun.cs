@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -24,14 +26,6 @@ internal sealed partial class RestRun
     private const string MCP_URL_VARIABLE = "ORCHESTRATOR_CFWF_MCP_URL";
 
     private const string GITHUB_API = "github-api";
-
-    private static readonly IReadOnlyList<ReadOnlyMemory<byte>> MakeTemporaryArguments =
-    [
-        Ascii("mktemp"),
-        Ascii("--suffix=.json"),
-    ];
-
-    private static readonly IReadOnlyList<ReadOnlyMemory<byte>> RemoveArguments = [Ascii("rm"), Ascii("-f")];
 
     public RestRun(
         IPullRequestRestTools tools,
@@ -113,17 +107,6 @@ internal sealed partial class RestRun
         return this.Checked(output);
     }
 
-    // As Run, for the one simple command of a $(...) that has no redirection: bash's subshell execs it, and its exec
-    // lowers SHLVL by one (ChildEnvironment.ExecLevel)
-    private ChildOutput RunInSubstitution(byte[] path, IReadOnlyList<ReadOnlyMemory<byte>> arguments, ShellIo io)
-    {
-        IReadOnlyList<ReadOnlyMemory<byte>> shell = this.Environment(path);
-        IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.ExecLevel(shell);
-        ChildOutput output = this.Tools.Shell(path: path, arguments: arguments, environment: environment, io: io);
-
-        return this.Checked(output);
-    }
-
     // As Run, with VAR=value before the command (bash's temporary assignment)
     public ChildOutput RunAssigning(
         byte[] path,
@@ -171,8 +154,8 @@ internal sealed partial class RestRun
     // _predicate_with_orchestrator_cmd <name> <json> <options> with the function's own redirections (outer: stdout
     // captured, thrown away or this process's; stderr /dev/null, the same as stdout or this process's): each --*-file
     // option's content in a file of its own ($(mktemp --suffix=.json), the printf to it), the JSON piped into the
-    // tool's predicate, then rm -f of the files; the status (1 when a mktemp failed) and what the tool printed (as it
-    // printed it: the caller's own $(...) or x decides what is kept)
+    // tool's predicate, then rm -f of the files; the status (1 when a temporary file could not be made) and what the
+    // tool printed (as it printed it: the caller's own $(...) or x decides what is kept)
     public (int Status, byte[] Output) Predicate(
         string name,
         ReadOnlyMemory<byte> json,
@@ -193,11 +176,11 @@ internal sealed partial class RestRun
                 continue;
             }
 
-            byte[]? file = this.MakeTemporary(output: output, errors: errors);
+            byte[]? file = this.MakeTemporary();
 
             if (file is null)
             {
-                this.RemoveFiles(files: files, output: output, errors: errors);
+                this.RemoveFiles(files);
 
                 return (1, []);
             }
@@ -209,7 +192,7 @@ internal sealed partial class RestRun
 
         ShellIo piped = ShellIo.Piped(bytes: json, output: output, errors: errors);
         ChildOutput answer = this.Tool(arguments: arguments, io: piped);
-        this.RemoveFiles(files: files, output: output, errors: errors);
+        this.RemoveFiles(files);
 
         return (answer.Status, answer.Output.ToArray());
     }
@@ -353,45 +336,31 @@ internal sealed partial class RestRun
         return text;
     }
 
-    // $(date +%s), which bash execs without a fork of the subshell's own
+    // $(date +%s), the clock read in this process
     public byte[] Now()
     {
-        ChildOutput output = this.RunInSubstitution(
-            path: this.Plan.Date,
-            arguments: [Ascii("date"), Ascii("+%s")],
-            io: ShellIo.Read
-        );
-
-        return CommandSubstitution.Text(output.Output.Span);
+        return Ascii(this.Tools.Now().ToString(CultureInfo.InvariantCulture));
     }
 
-    // $(cat <path>) or $(cat <path> 2>/dev/null)
-    public byte[] Cat(ReadOnlyMemory<byte> path, bool quiet)
+    // $(cat <path> 2>/dev/null), read in this process
+    public ValueTask<byte[]> CatAsync(ReadOnlyMemory<byte> path, CancellationToken cancellationToken)
     {
-        ShellIo io = quiet ? ShellIo.ReadQuietly : ShellIo.Read;
-        ChildOutput output = this.Run(path: this.Plan.Cat, arguments: [Ascii("cat"), path], io: io);
-
-        return CommandSubstitution.Text(output.Output.Span);
+        return this.Tools.ReadTextAsync(path: path, cancellationToken: cancellationToken);
     }
 
     // rm -f <path> 2>/dev/null || true
     public void RemoveQuietly(ReadOnlyMemory<byte> path)
     {
         this.Writes();
-        _ = this.Run(path: this.Plan.Remove, arguments: [Ascii("rm"), Ascii("-f"), path], io: ShellIo.Quietly);
+        this.Tools.Remove([path]);
     }
 
-    // mkdir -p SESSION_BASE_DIR || die "Failed to create session directory: ..." (mkdir's own error on stderr)
+    // mkdir -p SESSION_BASE_DIR || die "Failed to create session directory: ..."
     public void MakeSessionDirectory()
     {
         this.Writes();
-        ChildOutput output = this.Run(
-            path: this.Plan.MakeDirectory,
-            arguments: [Ascii("mkdir"), Ascii("-p"), this.Request.SessionDirectory],
-            io: ShellIo.AsIs
-        );
 
-        if (output.Status != 0)
+        if (!this.Tools.MakeDirectoryParents(this.Request.SessionDirectory.Span))
         {
             throw new RestDiedException(RestDeaths.SESSION_DIRECTORY);
         }
@@ -409,10 +378,11 @@ internal sealed partial class RestRun
     }
 
     // sleep <seconds>
-    public void Sleep(ReadOnlyMemory<byte> seconds)
+    public ValueTask SleepAsync(ReadOnlyMemory<byte> seconds, CancellationToken cancellationToken)
     {
         this.Writes();
-        _ = this.Run(path: this.Plan.Sleep, arguments: [Ascii("sleep"), seconds], io: ShellIo.AsIs);
+
+        return this.Tools.PauseAsync(seconds: seconds, cancellationToken: cancellationToken);
     }
 
     // The GitHub call bash made with gh <arguments>, made by the tool's github-api (#2348) with the standard files io
@@ -542,47 +512,18 @@ internal sealed partial class RestRun
         );
     }
 
-    // $(mktemp --suffix=.json) with the function's stderr (bash execs it without a fork of the subshell's own), or null
-    // when it failed or printed nothing usable
-    private byte[]? MakeTemporary(ShellOutput output, ShellErrors errors)
+    // $(mktemp --suffix=.json), made in this process: null when it could not be made
+    private byte[]? MakeTemporary()
     {
-        ShellErrors own = OwnErrors(output: output, errors: errors);
-        ShellIo io = ShellIo.Of(input: ShellInput.Inherit, output: ShellOutput.Capture, errors: own);
-        ChildOutput made = this.RunInSubstitution(
-            path: this.Plan.MakeTemporary,
-            arguments: MakeTemporaryArguments,
-            io: io
-        );
-
-        return made.Status == 0 ? CommandSubstitution.Text(made.Output.Span) : null;
+        return this.Tools.MakeTemporaryFile(this.Request.Environment);
     }
 
-    // [ "${#files[@]}" -eq 0 ] || rm -f "${files[@]}", with the function's redirections: its stdout too, the pipe of
-    // the $(...) the function runs in (rm -f prints nothing to it)
-    private void RemoveFiles(List<byte[]> files, ShellOutput output, ShellErrors errors)
+    // [ "${#files[@]}" -eq 0 ] || rm -f "${files[@]}"
+    private void RemoveFiles(List<byte[]> files)
     {
-        if (files.Count == 0)
+        if (files.Count > 0)
         {
-            return;
+            this.Tools.Remove([.. files.Select(static file => (ReadOnlyMemory<byte>)file)]);
         }
-
-        ShellErrors own = OwnErrors(output: output, errors: errors);
-        ShellIo io = ShellIo.Of(input: ShellInput.Inherit, output: output, errors: own);
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments =
-        [
-            .. RemoveArguments,
-            .. files.Select(static file => (ReadOnlyMemory<byte>)file),
-        ];
-        _ = this.Run(path: this.Plan.Remove, arguments: arguments, io: io);
-    }
-
-    // The stderr the function's own commands get under its redirections: /dev/null when 2>/dev/null, or 2>&1 with
-    // stdout thrown away; else this process's (a failing mktemp's message in a 2>&1 capture is printed instead: a rare,
-    // known difference)
-    private static ShellErrors OwnErrors(ShellOutput output, ShellErrors errors)
-    {
-        bool quiet = errors == ShellErrors.Null || errors == ShellErrors.Output && output == ShellOutput.Null;
-
-        return quiet ? ShellErrors.Null : ShellErrors.Inherit;
     }
 }
