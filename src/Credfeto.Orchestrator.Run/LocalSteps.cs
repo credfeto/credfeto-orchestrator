@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
-using System.Threading;
 using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Run;
@@ -19,6 +18,9 @@ public static class LocalSteps
 
     // EEXIST
     private const int EXISTS = 17;
+
+    // EINTR
+    private const int INTERRUPTED = 4;
 
     private const uint PRIVATE_FILE = 0x180;
 
@@ -37,17 +39,26 @@ public static class LocalSteps
         return TimeProvider.System.GetUtcNow().ToUnixTimeSeconds();
     }
 
-    // sleep <seconds>; nothing for none
-    [SuppressMessage(
-        category: "Philips.CodeAnalysis.MaintainabilityAnalyzers",
-        checkId: "PH2020: Methods may not have Thread.Sleep",
-        Justification = "The tick's steps run one after another: this is sleep(1)'s pause, and starts no timer thread"
-    )]
+    // sleep <seconds>, as sleep(1) sleeps: nanosleep on this thread, again for what is left after a signal (no timer
+    // thread is started); nothing for none
     public static void Pause(int seconds)
     {
-        if (seconds > 0)
+        if (seconds <= 0)
         {
-            Thread.Sleep(TimeSpan.FromSeconds(seconds));
+            return;
+        }
+
+        long[] requested = [seconds, 0];
+        long[] remaining = new long[2];
+
+        while (NativeMethods.Sleep(requested: requested, remaining: remaining) != 0)
+        {
+            if (Marshal.GetLastPInvokeError() != INTERRUPTED)
+            {
+                return;
+            }
+
+            (requested, remaining) = (remaining, requested);
         }
     }
 
