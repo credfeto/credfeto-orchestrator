@@ -52,9 +52,20 @@ internal static class HereString
     // The descriptor to read the text from, or -1 when neither a pipe nor a temporary file could hold it
     public static int Open(ReadOnlySpan<byte> content, ReadOnlySpan<byte> temporaryDirectory)
     {
+        return Open(content: content, temporaryDirectory: temporaryDirectory, pipeCapacity: PipeCapacity);
+    }
+
+    // pipeCapacity gives how many bytes the new pipe whose write end it is given holds: the kernel's answer
+    // (PipeCapacity), or a test's, so a test decides pipe or file without the host's pipe limits
+    public static int Open(
+        ReadOnlySpan<byte> content,
+        ReadOnlySpan<byte> temporaryDirectory,
+        Func<int, int> pipeCapacity
+    )
+    {
         if (content.Length <= PIPE_BYTES)
         {
-            int piped = Piped(content);
+            int piped = Piped(content: content, pipeCapacity: pipeCapacity);
 
             if (piped >= 0)
             {
@@ -115,8 +126,15 @@ internal static class HereString
         }
     }
 
+    // F_GETPIPE_SZ of the pipe whose descriptor it is: one page, not 64 KiB, once the user is over
+    // /proc/sys/fs/pipe-user-pages-soft
+    public static int PipeCapacity(int descriptor)
+    {
+        return NativeMethods.Control(descriptor: descriptor, command: GET_PIPE_SIZE, argument: 0);
+    }
+
     // A pipe that holds all of content without its write blocking: its read end, or -1 to use a temporary file
-    private static int Piped(ReadOnlySpan<byte> content)
+    private static int Piped(ReadOnlySpan<byte> content, Func<int, int> pipeCapacity)
     {
         int[] pipe = new int[2];
 
@@ -126,7 +144,7 @@ internal static class HereString
         }
 
         bool written =
-            NativeMethods.Control(descriptor: pipe[1], command: GET_PIPE_SIZE, argument: 0) >= content.Length
+            pipeCapacity(pipe[1]) >= content.Length
             && NativeMethods.Control(descriptor: pipe[1], command: SET_STATUS_FLAGS, argument: NO_BLOCK) == 0
             && UnixFiles.WriteAll(descriptor: pipe[1], content: content) == 0;
         _ = NativeMethods.Close(pipe[1]);
