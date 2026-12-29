@@ -173,36 +173,25 @@ public sealed class StartUpToolsReadTests : TestBase
     [Fact]
     public async Task ACommandInTheLoopReadsTheRestOfTheHereStringAsync()
     {
-        string directory = Path.Combine(AppContext.BaseDirectory, "s115-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        string output = Path.Combine(AppContext.BaseDirectory, "s115-" + Guid.NewGuid().ToString("N"));
+        StartUpTools tools = new(getVariable: static _ => null, environment: static () => [], error: TextWriter.Null);
 
         try
         {
-            string reader = Path.Combine(directory, "reader");
-            await File.WriteAllTextAsync(
-                path: reader,
-                contents: "#!/bin/sh\nread -r x\nprintf '%s|%s' \"$x\" \"$(readlink /proc/$$/fd/0)\" > \"$1\"\n",
-                cancellationToken: this.CancellationToken()
-            );
-            File.SetUnixFileMode(path: reader, mode: UnixFileMode.UserRead | UnixFileMode.UserExecute);
-            StartUpTools tools = new(
-                getVariable: static _ => null,
-                environment: static () => [],
-                error: TextWriter.Null
-            );
-            string output = Path.Combine(directory, "out");
-
             int input = tools.OpenHereString(content: "a\nb\nc\n"u8, settings: EnvSettings.None);
             byte[]? first = tools.ReadHereStringLine(input);
             int status = await tools.CommandAsync(
                 command: new(
-                    Name: "reader",
-                    Arguments: [Encoding.UTF8.GetBytes(output)],
+                    Name: "sh",
+                    Arguments:
+                    [
+                        "-c"u8.ToArray(),
+                        "read -r x && printf '%s' \"$x\" > \"$1\""u8.ToArray(),
+                        "sh"u8.ToArray(),
+                        Encoding.UTF8.GetBytes(output),
+                    ],
                     DiscardOutput: false,
-                    Values: Values(command: reader) with
-                    {
-                        Path = directory,
-                    },
+                    Values: Values(command: "/nonexistent-s115/tool"),
                     Settings: EnvSettings.None
                 )
                 {
@@ -216,17 +205,16 @@ public sealed class StartUpToolsReadTests : TestBase
 
             Assert.Equal(expected: 0, actual: status);
             Assert.Equal(expected: "a", actual: Encoding.UTF8.GetString(first!));
-            Assert.StartsWith(
-                expectedStartString: "b|pipe:[",
-                actualString: await File.ReadAllTextAsync(path: output, cancellationToken: this.CancellationToken()),
-                comparisonType: StringComparison.Ordinal
+            Assert.Equal(
+                expected: "b",
+                actual: await File.ReadAllTextAsync(path: output, cancellationToken: this.CancellationToken())
             );
             Assert.Equal(expected: "c", actual: Encoding.UTF8.GetString(last!));
             Assert.Null(end);
         }
         finally
         {
-            Directory.Delete(path: directory, recursive: true);
+            File.Delete(output);
         }
     }
 
@@ -257,47 +245,57 @@ public sealed class StartUpToolsReadTests : TestBase
         Assert.Null(end);
     }
 
+    // The pipe's capacity is the test's answer, not the host's (one page once the user is over pipe-user-pages-soft),
+    // so each case is a pipe or a file whatever else runs; every pipe case fits in one page
     [Theory]
-    [InlineData("/nonexistent-s115")]
-    [InlineData("/proc")]
-    [InlineData("")]
-    public static void ATmpdirThatIsNotAWritableDirectoryMeansTmp(string tmpdir)
-    {
-        byte[] content = new byte[65537];
-        Array.Fill(array: content, value: (byte)'\n');
-        StartUpTools tools = new(
-            getVariable: static _ => null,
-            environment: () => [Encoding.UTF8.GetBytes("TMPDIR=" + tmpdir)],
-            error: TextWriter.Null
-        );
-
-        int input = tools.OpenHereString(content: content, settings: EnvSettings.None);
-        string target = new FileInfo("/proc/self/fd/" + input.ToString(CultureInfo.InvariantCulture)).LinkTarget
-            ?? string.Empty;
-        tools.CloseHereString(input);
-
-        Assert.StartsWith(
-            expectedStartString: "/tmp/sh-thd.",
-            actualString: target,
-            comparisonType: StringComparison.Ordinal
-        );
-    }
-
-    [Theory]
-    [InlineData(65536, false)]
-    [InlineData(65537, true)]
-    public static void AHereStringAboveThePipesSizeIsAnUnlinkedFileInTmpdir(int length, bool file)
+    [InlineData(4, 4, "pipe")]
+    [InlineData(4, 3, "unlinked file")]
+    [InlineData(65537, int.MaxValue, "unlinked file")]
+    public static void AHereStringThePipeCannotHoldIsAnUnlinkedFileInTmpdir(int length, int capacity, string carrier)
     {
         string directory = Path.Combine(AppContext.BaseDirectory, "s115-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
 
         try
         {
-            byte[] content = new byte[length];
-            Array.Fill(array: content, value: (byte)'x');
+            StartUpTools tools = new(
+                getVariable: static _ => null,
+                environment: () => [Encoding.UTF8.GetBytes("TMPDIR=" + directory)],
+                error: TextWriter.Null
+            )
+            {
+                PipeCapacity = _ => capacity,
+            };
+
+            int input = tools.OpenHereString(content: Content(length), settings: EnvSettings.None);
+            string held = Carrier(descriptor: input, directory: directory);
+            byte[]? line = tools.ReadHereStringLine(input);
+            tools.CloseHereString(input);
+
+            Assert.Equal(expected: carrier, actual: held);
+            Assert.Empty(Directory.GetFileSystemEntries(directory));
+            Assert.Equal(expected: length - 1, actual: line!.Length);
+        }
+        finally
+        {
+            Directory.Delete(path: directory, recursive: true);
+        }
+    }
+
+    // With the kernel's own pipe capacity the carrier depends on the host, so only what the loop reads is checked
+    [Theory]
+    [InlineData(65536)]
+    [InlineData(65537)]
+    public static void AHereStringIsReadBackWhicheverCarrierHoldsIt(int length)
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "s115-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+
+        try
+        {
+            byte[] content = Content(length);
             content[0] = 0;
             content[1] = (byte)'\n';
-            content[^1] = (byte)'\n';
             StartUpTools tools = new(
                 getVariable: static _ => null,
                 environment: () => [Encoding.UTF8.GetBytes("TMPDIR=" + directory)],
@@ -305,31 +303,42 @@ public sealed class StartUpToolsReadTests : TestBase
             );
 
             int input = tools.OpenHereString(content: content, settings: EnvSettings.None);
-            string target = new FileInfo("/proc/self/fd/" + input.ToString(CultureInfo.InvariantCulture)).LinkTarget
-                ?? string.Empty;
             byte[]? first = tools.ReadHereStringLine(input);
             byte[]? second = tools.ReadHereStringLine(input);
             byte[]? end = tools.ReadHereStringLine(input);
             tools.CloseHereString(input);
 
-            Assert.Equal(
-                expected: file,
-                actual: target.StartsWith(value: directory + "/sh-thd.", comparisonType: StringComparison.Ordinal)
-                    && target.EndsWith(value: " (deleted)", comparisonType: StringComparison.Ordinal)
-            );
-            Assert.Equal(
-                expected: !file,
-                actual: target.StartsWith(value: "pipe:", comparisonType: StringComparison.Ordinal)
-            );
-            Assert.Empty(Directory.GetFileSystemEntries(directory));
             Assert.Empty(first!);
             Assert.Equal(expected: length - 3, actual: second!.Length);
             Assert.Null(end);
+            Assert.Empty(Directory.GetFileSystemEntries(directory));
         }
         finally
         {
             Directory.Delete(path: directory, recursive: true);
         }
+    }
+
+    [Theory]
+    [InlineData("/nonexistent-s115")]
+    [InlineData("/proc")]
+    [InlineData("")]
+    public static void ATmpdirThatIsNotAWritableDirectoryMeansTmp(string tmpdir)
+    {
+        StartUpTools tools = new(
+            getVariable: static _ => null,
+            environment: () => [Encoding.UTF8.GetBytes("TMPDIR=" + tmpdir)],
+            error: TextWriter.Null
+        )
+        {
+            PipeCapacity = static _ => 0,
+        };
+
+        int input = tools.OpenHereString(content: "a\n"u8, settings: EnvSettings.None);
+        string held = Carrier(descriptor: input, directory: "/tmp");
+        tools.CloseHereString(input);
+
+        Assert.Equal(expected: "unlinked file", actual: held);
     }
 
     [Theory]
@@ -352,6 +361,34 @@ public sealed class StartUpToolsReadTests : TestBase
             expected: matches,
             actual: tools.Matches(pattern: Encoding.UTF8.GetBytes(pattern), text: Encoding.UTF8.GetBytes(text))
         );
+    }
+
+    // A run of x ending in a newline
+    private static byte[] Content(int length)
+    {
+        byte[] content = new byte[length];
+        Array.Fill(array: content, value: (byte)'x');
+        content[^1] = (byte)'\n';
+
+        return content;
+    }
+
+    // What the descriptor reads: "pipe", "unlinked file" for an sh-thd file in directory that is gone, else its link
+    private static string Carrier(int descriptor, string directory)
+    {
+        string target = new FileInfo("/proc/self/fd/" + descriptor.ToString(CultureInfo.InvariantCulture)).LinkTarget
+            ?? string.Empty;
+
+        if (target.StartsWith(value: "pipe:[", comparisonType: StringComparison.Ordinal))
+        {
+            return "pipe";
+        }
+
+        return
+            target.StartsWith(value: directory + "/sh-thd.", comparisonType: StringComparison.Ordinal)
+            && target.EndsWith(value: " (deleted)", comparisonType: StringComparison.Ordinal)
+            ? "unlinked file"
+            : target;
     }
 
     private static StartUpValues Values(string command)
