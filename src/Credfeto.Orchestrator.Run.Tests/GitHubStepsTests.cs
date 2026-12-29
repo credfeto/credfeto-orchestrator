@@ -234,8 +234,8 @@ public sealed class GitHubStepsTests : TestBase
             [
                 GATE_CALL,
                 "tool github repo-invitations --owner acme",
-                "mkdir -p /state/repo-invitations/acme 2>null <here",
-                "touch /state/repo-invitations/acme/7.expired-warned 2>null <here",
+                "mkdir /state/repo-invitations/acme",
+                "touch /state/repo-invitations/acme/7.expired-warned",
                 "tool github whoami",
             ],
             actual: tools.Calls
@@ -253,7 +253,7 @@ public sealed class GitHubStepsTests : TestBase
     public async Task AMarkerDirectoryThatCannotBeMadeIsNotTouchedAsync()
     {
         FakeStartUpTools tools = new();
-        tools.CommandStatuses["mkdir"] = 1;
+        tools.Unmakeable.Add("/state/repo-invitations/acme");
         Answer(tools: tools, key: INVITATIONS, status: 0, output: "7\tacme/a\ttrue");
 
         _ = await this.RunAsync(tools: tools, values: Values());
@@ -340,9 +340,9 @@ public sealed class GitHubStepsTests : TestBase
             [
                 GATE_CALL,
                 "tool github whoami",
-                "sleep 007",
+                "sleep 7",
                 "tool github whoami",
-                "sleep 007",
+                "sleep 7",
                 "tool github whoami",
             ],
             actual: tools.Calls

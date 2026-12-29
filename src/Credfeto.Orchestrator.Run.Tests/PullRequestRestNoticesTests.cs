@@ -150,9 +150,9 @@ public sealed class PullRequestRestNoticesTests : TestBase
             "icn /opt/tool /opt/tool github-api pr view 5 --repo acme/r1 --json title,labels,comments",
             PAYLOAD + "blocked-item --title Blocked:  --url https://github.com/acme/r1/pull/5",
             CURL + "{\"b\":1} hook-b",
-            "iin /bin/mkdir mkdir -p /s",
+            "mkdir -p /s",
             "write /s/PullRequest_5.blocked blocked\n",
-            "iin /bin/rm rm -f /s/PullRequest_5.pending_ci"
+            "rm -f /s/PullRequest_5.pending_ci"
         );
     }
 
@@ -177,7 +177,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
             )
         );
         Assert.DoesNotContain(
-            expected: "iin /bin/rm rm -f /s/PullRequest_5.pending_ci",
+            expected: "rm -f /s/PullRequest_5.pending_ci",
             collection: tools.Calls,
             comparer: StringComparer.Ordinal
         );
@@ -323,9 +323,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
     // As PullRequestRestTests' Worked: on to the Work block, the time 1700000000
     private static FakePullRequestRestTools Worked()
     {
-        return RestCases
-            .Baseline(RestCases.Tools())
-            .Answer(start: "ici /bin/date date +%s", RestCases.Output(status: 0, text: "1700000000\n"));
+        return RestCases.Baseline(RestCases.Tools());
     }
 
     private static FakePullRequestRestTools Pending()

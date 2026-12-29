@@ -14,13 +14,6 @@ public interface IPullRequestReadTools : ICommandLookup
         IReadOnlyList<ReadOnlyMemory<byte>> environment
     );
 
-    // "$(command)"
-    ChildOutput CaptureAsIs(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment
-    );
-
     // "printf '%s' input | command > file": the status bash gave the command
     int RunPipedToFile(
         ReadOnlySpan<byte> path,
@@ -33,12 +26,15 @@ public interface IPullRequestReadTools : ICommandLookup
     // The file's bytes, or null when it cannot be read
     byte[]? ReadAll(ReadOnlySpan<byte> file);
 
-    // A command with no redirection
-    int RunAsIs(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment
-    );
+    // sleep <seconds>, in this process; nothing for none
+    void Pause(int seconds);
+
+    // $(mktemp) with TMPDIR as the environment has it, made in this process: the new file, or null when none could be
+    // made
+    byte[]? MakeTemporaryFile(IReadOnlyList<ReadOnlyMemory<byte>> environment);
+
+    // rm -f <path>, in this process
+    void Remove(ReadOnlySpan<byte> path);
 
     // A descriptor of this process holding content, which the child opens through /proc/<this pid>/fd, the one the
     // last call gave closed first; -1 when it cannot be made

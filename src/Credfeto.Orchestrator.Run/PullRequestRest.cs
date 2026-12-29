@@ -30,20 +30,8 @@ namespace Credfeto.Orchestrator.Run;
 // printed before the first write.
 public sealed class PullRequestRest
 {
-    // The commands bash runs on the path besides ORCHESTRATOR_CMD and the hash, in RestPlan's order
-    private static readonly IReadOnlyList<string> PlanCommands =
-    [
-        "jq",
-        "date",
-        "cat",
-        "rm",
-        "mkdir",
-        "mktemp",
-        "sleep",
-        "grep",
-        "awk",
-        "curl",
-    ];
+    // The commands the path runs besides ORCHESTRATOR_CMD and the hash, in RestPlan's order
+    private static readonly IReadOnlyList<string> PlanCommands = ["jq", "grep", "awk", "curl"];
 
     public const string ReviewCommentsFailed = "review-comments-failed";
 
@@ -205,8 +193,8 @@ public sealed class PullRequestRest
         return true;
     }
 
-    // A directory the path writes in: one that is not there yet (mkdir -p makes it) or one this process may create a
-    // file in
+    // A directory the path writes in: one that is not there yet (made with its parents) or one this process may create
+    // a file in
     private bool Writable(ReadOnlySpan<byte> directory)
     {
         return !directory.IsEmpty && (!this._tools.Exists(directory) || this._tools.IsWritableDirectory(directory));
@@ -245,17 +233,11 @@ public sealed class PullRequestRest
         return new(
             Command: command,
             Jq: found[0],
-            Date: found[1],
-            Cat: found[2],
-            Remove: found[3],
-            MakeDirectory: found[4],
-            MakeTemporary: found[5],
-            Sleep: found[6],
-            Grep: found[7],
-            Awk: found[8],
+            Grep: found[1],
+            Awk: found[2],
             Hash: hash,
             HashName: hashName,
-            Curl: found[9]
+            Curl: found[3]
         );
     }
 

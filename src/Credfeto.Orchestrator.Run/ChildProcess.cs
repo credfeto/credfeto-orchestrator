@@ -628,28 +628,6 @@ internal static class ChildProcess
         );
     }
 
-    // "$(command <<EOF ... EOF)" with the here-document already open on input (slice 121 of ~128: lib/state's
-    // $(cat <<COMMENT ...) comment bodies): stdin that descriptor, stdout read through a pipe to its end, then the
-    // command waited for; stderr this process's
-    public static ChildOutput ReadFromDescriptor(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment,
-        ulong blockedSignals,
-        int input
-    )
-    {
-        return Piped(
-            path: path,
-            arguments: arguments,
-            environment: environment,
-            blockedSignals: blockedSignals,
-            redirect: (actions, writeEnd) =>
-                NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: writeEnd, target: OUTPUT) == 0
-                && NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: input, target: INPUT) == 0
-        );
-    }
-
     // "$(command <<< text 2>/dev/null)" with the here-string already open on input (slice 122 of ~128: lib/discord's
     // _discord_text_from_tool reads run with their caller's 2>/dev/null): stdin that descriptor, stdout read through a
     // pipe to its end, then the command waited for; stderr /dev/null

@@ -232,17 +232,7 @@ public sealed partial class SessionTools : ISessionTools
 
     public void Pause(int seconds)
     {
-        byte[]? sleep = FindOnPath("sleep");
-
-        if (sleep is not null)
-        {
-            _ = Run(
-                path: sleep,
-                arguments: ["sleep", seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)],
-                environment: ProcessEnvironment.ReadOwn(),
-                io: ShellIo.AsIs
-            );
-        }
+        LocalSteps.Pause(seconds);
     }
 
     public void MarkStarted()

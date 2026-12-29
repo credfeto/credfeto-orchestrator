@@ -63,11 +63,7 @@ internal static class RestDiscord
     public static void MakeDirectoryQuietly(RestRun run, ReadOnlyMemory<byte> directory)
     {
         run.Writes();
-        _ = run.Run(
-            path: run.Plan.MakeDirectory,
-            arguments: [RestRun.Ascii("mkdir"), RestRun.Ascii("-p"), directory],
-            io: ShellIo.Quietly
-        );
+        _ = run.Tools.MakeDirectoryParents(directory.Span);
     }
 
     // _discord_dedup_state_file <key> "${REPO_FULL}/<number>": ORCHESTRATOR_STATE_DIR/.<key>_<owner, each / a _>.state

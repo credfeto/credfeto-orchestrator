@@ -111,6 +111,39 @@ public sealed class PullRequestRestTools : IPullRequestRestTools
         _ = NativeMethods.Close(descriptor);
     }
 
+    public long Now()
+    {
+        return LocalSteps.Now();
+    }
+
+    public void Pause(ReadOnlySpan<byte> seconds)
+    {
+        LocalSteps.Pause(seconds);
+    }
+
+    public byte[]? MakeTemporaryFile(IReadOnlyList<ReadOnlyMemory<byte>> environment)
+    {
+        return LocalSteps.MakeTemporaryFile(environment: environment, suffix: ".json");
+    }
+
+    public void Remove(IReadOnlyList<ReadOnlyMemory<byte>> paths)
+    {
+        foreach (ReadOnlyMemory<byte> path in paths)
+        {
+            _ = LocalSteps.Remove(path.Span);
+        }
+    }
+
+    public bool MakeDirectoryParents(ReadOnlySpan<byte> directory)
+    {
+        return LocalSteps.MakeDirectoryParents(directory);
+    }
+
+    public byte[] ReadText(ReadOnlySpan<byte> path)
+    {
+        return LocalSteps.ReadText(path);
+    }
+
     public bool IsRegularFile(ReadOnlySpan<byte> path)
     {
         return this._files.IsRegularFile(path);

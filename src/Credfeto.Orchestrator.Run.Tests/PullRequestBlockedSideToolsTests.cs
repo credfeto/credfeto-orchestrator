@@ -10,8 +10,7 @@ using Xunit;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // The Blocked side's new commands run as real processes (slice 121 of ~128): "$(printf '%s' input | command
-// 2>/dev/null)", "$(command < /dev/null 2> /dev/null)", "$(cat <<EOF ... EOF)" with the here-document on a pipe or,
-// past the pipe's size, an unlinked temporary file, and [ -f ]
+// 2>/dev/null)", "$(command < /dev/null 2> /dev/null)", and [ -f ]
 [SupportedOSPlatform("linux")]
 public sealed class PullRequestBlockedSideToolsTests : TestBase
 {
@@ -75,63 +74,6 @@ public sealed class PullRequestBlockedSideToolsTests : TestBase
 
         Assert.Equal(expected: 1, actual: output.Status);
         Assert.Equal(expected: "/dev/null\n/dev/null\n", actual: Encoding.UTF8.GetString(output.Output.Span));
-    }
-
-    // bash 5.3 puts a here-document that fits the pipe on a pipe
-    [Fact]
-    public static void AShortHereDocumentIsOnAPipe()
-    {
-        ChildOutput output = new PullRequestBlockedSideTools(0).ReadHereDocument(
-            path: Shell,
-            arguments: Arguments("readlink /proc/$$/fd/0 | cut -c1-5; cat"),
-            environment: Environment,
-            body: "body `x`\n"u8.ToArray()
-        );
-
-        Assert.Equal(expected: 0, actual: output.Status);
-        Assert.Equal(expected: "pipe:\nbody `x`\n", actual: Encoding.UTF8.GetString(output.Output.Span));
-    }
-
-    // and a longer one in an unlinked temporary file in the children's TMPDIR
-    [Fact]
-    public static void ALongHereDocumentIsAnUnlinkedTemporaryFile()
-    {
-        string directory = NewDirectory();
-
-        try
-        {
-            string body = new('x', 70000);
-            IReadOnlyList<ReadOnlyMemory<byte>> environment =
-            [
-                "PATH=/usr/bin:/bin"u8.ToArray(),
-                Encoding.UTF8.GetBytes("TMPDIR=" + directory),
-            ];
-
-            ChildOutput output = new PullRequestBlockedSideTools(0).ReadHereDocument(
-                path: Shell,
-                arguments: Arguments("readlink /proc/$$/fd/0; wc -c"),
-                environment: environment,
-                body: Encoding.UTF8.GetBytes(body)
-            );
-
-            string[] lines = Encoding.UTF8.GetString(output.Output.Span).Split('\n');
-            Assert.StartsWith(
-                expectedStartString: directory + "/sh-thd.",
-                actualString: lines[0],
-                comparisonType: StringComparison.Ordinal
-            );
-            Assert.EndsWith(
-                expectedEndString: " (deleted)",
-                actualString: lines[0],
-                comparisonType: StringComparison.Ordinal
-            );
-            Assert.Equal(expected: "70000", actual: lines[1].Trim());
-            Assert.Empty(System.IO.Directory.EnumerateFileSystemEntries(directory));
-        }
-        finally
-        {
-            System.IO.Directory.Delete(path: directory, recursive: true);
-        }
     }
 
     // [ -f ]: a regular file, following links; a directory, a FIFO, a dangling link or nothing is not one

@@ -93,20 +93,6 @@ public sealed class PullRequestReadTools : IPullRequestReadTools
         );
     }
 
-    public ChildOutput CaptureAsIs(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment
-    )
-    {
-        return ChildProcess.CaptureAsIs(
-            path: path,
-            arguments: arguments,
-            environment: environment,
-            blockedSignals: this._blockedSignals
-        );
-    }
-
     public int RunPipedToFile(
         ReadOnlySpan<byte> path,
         IReadOnlyList<ReadOnlyMemory<byte>> arguments,
@@ -170,18 +156,19 @@ public sealed class PullRequestReadTools : IPullRequestReadTools
         }
     }
 
-    public int RunAsIs(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment
-    )
+    public void Pause(int seconds)
     {
-        return ChildProcess.RunAsIs(
-            path: path,
-            arguments: arguments,
-            environment: environment,
-            blockedSignals: this._blockedSignals
-        );
+        LocalSteps.Pause(seconds);
+    }
+
+    public byte[]? MakeTemporaryFile(IReadOnlyList<ReadOnlyMemory<byte>> environment)
+    {
+        return LocalSteps.MakeTemporaryFile(environment: environment, suffix: string.Empty);
+    }
+
+    public void Remove(ReadOnlySpan<byte> path)
+    {
+        _ = LocalSteps.Remove(path);
     }
 
     public int HandBack(ReadOnlySpan<byte> content)

@@ -337,17 +337,7 @@ public sealed partial class WorkTools
 
     private static void Pause(int seconds)
     {
-        byte[]? sleep = seconds > 0 ? FindOnPath("sleep") : null;
-
-        if (sleep is not null)
-        {
-            _ = ChildProcess.RunAsIs(
-                path: sleep,
-                arguments: Words("sleep", Number(seconds)),
-                environment: ProcessEnvironment.ReadOwn(),
-                blockedSignals: 0
-            );
-        }
+        LocalSteps.Pause(seconds);
     }
 
     // lib/github's _LABEL_NAMES_PATTERN: lines with no control characters, each ended by a newline
