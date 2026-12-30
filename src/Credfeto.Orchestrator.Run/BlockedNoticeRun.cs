@@ -13,8 +13,6 @@ internal sealed class BlockedNoticeRun
     private const string ITEM_TYPE = "PullRequest";
 
     // ChildProcess's status for a command bash did not find
-    private const int NOT_FOUND = 127;
-
     private static readonly byte[] NoLabels = "[]"u8.ToArray();
 
     private static readonly byte[] NoReason = Encoding.UTF8.GetBytes(
@@ -294,7 +292,7 @@ internal sealed class BlockedNoticeRun
         return output.Status == 0 ? CommandSubstitution.Text(output.Output.Span) : "Undefined"u8.ToArray();
     }
 
-    // The held lines, the payload command, then each webhook's curl, mkdir -p and the marker
+    // The held lines, the payload command, then each webhook's post, mkdir -p and the marker
     private string Post(BlockedNoticeFields fields, byte[] marker)
     {
         foreach (byte[] line in this._held)
@@ -333,14 +331,14 @@ internal sealed class BlockedNoticeRun
         return PullRequestBlockedNotice.Posted;
     }
 
-    // _discord_post: curl to each webhook of the list, warned about by position when it fails
+    // _discord_post: each webhook of the list posted to in this process, warned about by position when it fails
     private void Send(byte[] payload)
     {
         IReadOnlyList<ReadOnlyMemory<byte>> urls = WebhookPoster.Split(this.Request.Webhooks);
 
         for (int position = 1; position <= urls.Count; ++position)
         {
-            int status = this.Curl(payload: payload, url: urls[position - 1]);
+            int status = this.Tools.PostWebhook(payload: payload, url: urls[position - 1].Span);
 
             if (status == 0)
             {
@@ -351,36 +349,6 @@ internal sealed class BlockedNoticeRun
                 urls.Count > 1 ? " (target " + Number(position) + " of " + Number(urls.Count) + ")" : string.Empty;
             this.Tools.Warn(Encoding.ASCII.GetBytes("Discord webhook notification failed" + target));
         }
-    }
-
-    // curl --silent --fail --max-time 5 -H "Content-Type: application/json" -d "${payload}" "${url}" > /dev/null 2>&1
-    private int Curl(byte[] payload, ReadOnlyMemory<byte> url)
-    {
-        if (this.Plan.Curl is not { } curl)
-        {
-            return NOT_FOUND;
-        }
-
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments =
-        [
-            "curl"u8.ToArray(),
-            "--silent"u8.ToArray(),
-            "--fail"u8.ToArray(),
-            "--max-time"u8.ToArray(),
-            "5"u8.ToArray(),
-            "-H"u8.ToArray(),
-            "Content-Type: application/json"u8.ToArray(),
-            "-d"u8.ToArray(),
-            payload,
-            url,
-        ];
-
-        return this.Tools.Run(
-            path: curl,
-            arguments: arguments,
-            environment: this.Environment(curl),
-            discardOutput: true
-        );
     }
 
     // mkdir -p "${SESSION_BASE_DIR}" 2>/dev/null || true

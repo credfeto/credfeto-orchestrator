@@ -11,7 +11,7 @@ namespace Credfeto.Orchestrator.Run;
 // builtins and the tool (an exported function of one of those names is what bash runs in its place)
 internal static class RestNames
 {
-    public static IReadOnlyList<string> Commands { get; } = ["curl", "git"];
+    public static IReadOnlyList<string> Commands { get; } = ["git"];
 
     // In ordinal order
     private static readonly string[] Locals =

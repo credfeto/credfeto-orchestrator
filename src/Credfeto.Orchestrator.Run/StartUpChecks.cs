@@ -158,8 +158,8 @@ public sealed class StartUpChecks
 
         byte[] cgroupParent = await this._cgroup.RunAsync(cancellationToken);
 
-        // PODMAN_CGROUP_PARENT="${svcgroup}" (lib/globals emptied it first): exported, the notice's curl and the
-        // ssh-agent stop after it see it, as bash's children did
+        // PODMAN_CGROUP_PARENT="${svcgroup}" (lib/globals emptied it first): exported, the children after it (the
+        // ssh-agent stop) see it, as bash's children did
         this._tools.Assign(name: CGROUP_PARENT, value: cgroupParent);
         int? stopped = await this._disk.RunAsync(
             values: values,

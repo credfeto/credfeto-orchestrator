@@ -44,6 +44,6 @@ public interface ITickBoardTools
 
     ValueTask PauseAsync(int seconds, CancellationToken cancellationToken);
 
-    // The JSON payload posted to one webhook URL as lib/discord's _discord_post sent it: curl's exit status
+    // The JSON payload posted to one webhook URL as lib/discord's _discord_post's curl sent it, in this process (WebhookSender): curl's exit status
     int PostWebhook(string url, string payload);
 }

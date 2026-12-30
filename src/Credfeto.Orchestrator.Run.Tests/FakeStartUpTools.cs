@@ -10,7 +10,7 @@ using Credfeto.Orchestrator.State;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // Answers the start-up checks' commands from tables and records each call: "config <args>", "git <dir> <args>",
-// "stop <socket> <user>", "behind <dir>", "discord <args>" (the arguments), "<command> <args> >null|2>null" (curl, gpg,
+// "stop <socket> <user>", "behind <dir>", "discord <args>" (the arguments), "post <payload> <url>", "<command> <args> >null|2>null" (gpg,
 // ssh-add and how their output went), "keys <socket>", "record <dir> <path> <content>", "mkdir <dir>",
 // "write <path> <content>" (files read are not recorded), "tool <args>" (the tool run as a process, slice 115 of ~122;
 // a command run with a here-string on its stdin ends " <here")
@@ -54,15 +54,13 @@ internal sealed class FakeStartUpTools : IStartUpTools
 
     public ToolAnswer Discord { get; init; } = Answer(status: 0, output: "{\"payload\":1}\n");
 
-    // Each curl call's status in turn, 0 once they run out
-    public Queue<int> CurlStatuses { get; } = [];
+    // Each webhook post's status in turn, 0 once they run out
+    public Queue<int> WebhookStatuses { get; } = [];
 
     public long Clock { get; init; } = 1_766_000_000;
 
     // The regular files and their contents
     public Dictionary<string, byte[]> Files { get; } = [with(StringComparer.Ordinal)];
-
-    public List<IReadOnlyList<EnvExport>> CurlExports { get; } = [];
 
     public List<string> Calls { get; } = [];
 
@@ -145,6 +143,17 @@ internal sealed class FakeStartUpTools : IStartUpTools
         return ValueTask.FromResult(this.Discord);
     }
 
+    public ValueTask<int> PostWebhookAsync(
+        ReadOnlyMemory<byte> payload,
+        ReadOnlyMemory<byte> url,
+        CancellationToken cancellationToken
+    )
+    {
+        this.Calls.Add("post " + Encoding.UTF8.GetString(payload.Span) + " " + Encoding.UTF8.GetString(url.Span));
+
+        return ValueTask.FromResult(this.WebhookStatuses.Count > 0 ? this.WebhookStatuses.Dequeue() : 0);
+    }
+
     public ValueTask<int> CommandAsync(ChildCommand command, CancellationToken cancellationToken)
     {
         string redirection = command.DiscardOutput ? " >null" : " 2>null";
@@ -152,13 +161,6 @@ internal sealed class FakeStartUpTools : IStartUpTools
         this.Calls.Add(
             command.Name + " " + Joined(command.Arguments) + (command.AsIs ? string.Empty : redirection) + input
         );
-
-        if (StringComparer.Ordinal.Equals(x: command.Name, y: "curl"))
-        {
-            this.CurlExports.Add(command.Settings.Exports);
-
-            return ValueTask.FromResult(this.CurlStatuses.Count > 0 ? this.CurlStatuses.Dequeue() : 0);
-        }
 
         return ValueTask.FromResult(this.CommandStatuses.GetValueOrDefault(command.Name));
     }

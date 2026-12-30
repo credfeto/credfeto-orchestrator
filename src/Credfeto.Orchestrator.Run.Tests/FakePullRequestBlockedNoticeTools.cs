@@ -12,7 +12,7 @@ namespace Credfeto.Orchestrator.Run.Tests;
 internal sealed class FakePullRequestBlockedNoticeTools : IPullRequestBlockedNoticeTools
 {
     // The commands Find finds, by name
-    public Dictionary<string, string> Found { get; } = new(StringComparer.Ordinal) { ["curl"] = "/bin/curl" };
+    public Dictionary<string, string> Found { get; } = [with(StringComparer.Ordinal)];
 
     // The github-api answers in turn (pr view, then the board's reads); failing once they are used up
     public Queue<ChildOutput> GitHub { get; } = new([Output(status: 0, text: "{\"title\":\"t\"}\n")]);
@@ -26,7 +26,7 @@ internal sealed class FakePullRequestBlockedNoticeTools : IPullRequestBlockedNot
 
     public ChildOutput Payload { get; set; } = Output(status: 0, text: "{\"embeds\":[]}\n");
 
-    // curl's statuses in turn, 0 once they are used up
+    // The webhook posts' statuses in turn, 0 once they are used up
     public Queue<int> Posts { get; } = new();
 
     public HashSet<string> Files { get; } = [with(StringComparer.Ordinal)];
@@ -157,16 +157,11 @@ internal sealed class FakePullRequestBlockedNoticeTools : IPullRequestBlockedNot
         return this.Payload;
     }
 
-    public int Run(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment,
-        bool discardOutput
-    )
+    public int PostWebhook(ReadOnlySpan<byte> payload, ReadOnlySpan<byte> url)
     {
-        this.Record(how: discardOutput ? "discard" : "run", path: path, arguments: arguments, environment: environment);
+        this.Calls.Add("post " + Encoding.UTF8.GetString(payload) + " " + Encoding.UTF8.GetString(url));
 
-        return discardOutput && this.Posts.TryDequeue(out int status) ? status : 0;
+        return this.Posts.TryDequeue(out int status) ? status : 0;
     }
 
     public bool IsRegularFile(ReadOnlySpan<byte> path)

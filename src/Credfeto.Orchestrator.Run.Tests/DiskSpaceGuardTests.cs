@@ -90,7 +90,7 @@ public sealed class DiskSpaceGuardTests : TestBase
             actual: tools.Calls[2]
         );
         Assert.StartsWith(
-            expectedStartString: "curl ",
+            expectedStartString: "post ",
             actualString: tools.Calls[3],
             comparisonType: StringComparison.Ordinal
         );

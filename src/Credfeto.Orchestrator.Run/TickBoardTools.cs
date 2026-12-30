@@ -143,44 +143,7 @@ public sealed class TickBoardTools : ITickBoardTools
 
     public int PostWebhook(string url, string payload)
     {
-        byte[]? curl = FindOnPath("curl");
-
-        return curl is null
-            ? NOT_FOUND
-            : ChildProcess.Run(
-                path: curl,
-                arguments: Words([
-                    "curl",
-                    "--silent",
-                    "--fail",
-                    "--max-time",
-                    "5",
-                    "-H",
-                    "Content-Type: application/json",
-                    "-d",
-                    payload,
-                    url,
-                ]),
-                environment: ProcessEnvironment.ReadOwn(),
-                discardOutput: true,
-                blockedSignals: 0
-            );
-    }
-
-    private static byte[]? FindOnPath(string name)
-    {
-        string search = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        string[] directories = search.Length == 0 ? [] : search.Split(':');
-        string? found = directories
-            .Select(directory => Path.Combine(path1: directory.Length == 0 ? "." : directory, path2: name))
-            .FirstOrDefault(IsExecutable);
-
-        return found is null ? null : Bytes(found);
-    }
-
-    private static bool IsExecutable(string candidate)
-    {
-        return File.Exists(candidate) && File.GetUnixFileMode(candidate).HasFlag(UnixFileMode.UserExecute);
+        return WebhookSender.Post(payload: Bytes(payload), url: Bytes(url));
     }
 
     private static List<ReadOnlyMemory<byte>> Words(IReadOnlyList<string> words)

@@ -16,6 +16,10 @@ public interface IPullRequestRestTools : ICommandLookup
     // Whether the child oneshot has this process's file mode creation mask and cgroup
     bool SameSettings(int child);
 
+    // The payload posted to the URL in this process as lib/discord's _discord_post curl posted it (WebhookSender):
+    // curl's exit status
+    int PostWebhook(ReadOnlySpan<byte> payload, ReadOnlySpan<byte> url);
+
     // The command with the standard files io describes (ChildProcess.Shell)
     ChildOutput Shell(
         ReadOnlySpan<byte> path,
