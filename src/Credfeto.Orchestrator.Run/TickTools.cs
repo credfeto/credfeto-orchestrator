@@ -10,9 +10,11 @@ using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Run;
 
-// ITickTools for the run (slice 128 of 128 of #252): the tool, gh and git run as children, webhooks posted in this process (WebhookSender) with this process's
-// environment (ChildProcess), the log lines through IBashLog, the files through System.IO. The container run's output
-// (stdout and stderr together, as bash's 2>&1 into the log) is collected and appended to the log once it ends
+// ITickTools for the run (slice 128 of 128 of #252): the tool (in this process when it is this process's own
+// executable, slice 133 of 142), gh and git run as children, webhooks posted in this process (WebhookSender) with this
+// process's environment (ChildProcess), the log lines through IBashLog, the files through System.IO. The container
+// run's output (stdout and stderr together, as bash's 2>&1 into the log) is collected and appended to the log once it
+// ends
 [SupportedOSPlatform("linux")]
 public sealed class TickTools : ITickTools
 {
@@ -26,14 +28,20 @@ public sealed class TickTools : ITickTools
     private const string MCP_URL_VARIABLE = "ORCHESTRATOR_CFWF_MCP_URL";
 
     private readonly IBashLog _log;
+    private readonly ISelfTool? _self;
     private readonly TickSettings _settings;
     private readonly TimeProvider _time;
 
     public TickTools(TickSettings settings, IBashLog log, TimeProvider time)
+        : this(settings: settings, log: log, time: time, self: null) { }
+
+    // self runs the tool's own commands in this process when the tool is this process's executable (slice 133 of 142)
+    public TickTools(TickSettings settings, IBashLog log, TimeProvider time, ISelfTool? self)
     {
         this._settings = settings;
         this._log = log;
         this._time = time;
+        this._self = self;
     }
 
     public long Now()
@@ -63,16 +71,20 @@ public sealed class TickTools : ITickTools
 
     public async ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
-        await Task.Delay(delay: TimeSpan.FromSeconds(seconds), cancellationToken: cancellationToken);
+        await Task.Delay(
+            delay: TimeSpan.FromSeconds(seconds),
+            timeProvider: this._time,
+            cancellationToken: cancellationToken
+        );
     }
 
-    public ValueTask<TickToolOutput> ToolAsync(TickToolCall call, CancellationToken cancellationToken)
+    public async ValueTask<TickToolOutput> ToolAsync(TickToolCall call, CancellationToken cancellationToken)
     {
         string? tool = this.Tool();
 
         if (tool is null)
         {
-            return ValueTask.FromResult(new TickToolOutput(Status: NOT_FOUND, Output: string.Empty));
+            return new(Status: NOT_FOUND, Output: string.Empty);
         }
 
         IReadOnlyList<ReadOnlyMemory<byte>> arguments = Words([tool, .. call.Arguments]);
@@ -83,6 +95,14 @@ public sealed class TickTools : ITickTools
                 value: Encoding.UTF8.GetBytes(this._settings.OrchestratorCfwfMcpEndpoint)
             )
             : ProcessEnvironment.ReadOwn();
+
+        if (this.InProcess(tool: tool, arguments: call.Arguments) is { } self)
+        {
+            ChildOutput own = await OwnAsync(self: self, call: call, environment: environment, cancellationToken);
+
+            return Answer(own);
+        }
+
         byte[] path = Encoding.UTF8.GetBytes(tool);
         ChildOutput output = (call.Input, call.Quiet) switch
         {
@@ -114,7 +134,7 @@ public sealed class TickTools : ITickTools
             ),
         };
 
-        return ValueTask.FromResult(Answer(output));
+        return Answer(output);
     }
 
     public async ValueTask<int> ToolToFileAsync(
@@ -131,12 +151,11 @@ public sealed class TickTools : ITickTools
             return NOT_FOUND;
         }
 
-        ChildOutput output = ChildProcess.Shell(
-            path: Encoding.UTF8.GetBytes(tool),
-            arguments: Words([tool, .. arguments]),
-            environment: ProcessEnvironment.ReadOwn(),
-            blockedSignals: 0,
-            io: ShellIo.Piped(bytes: input, output: ShellOutput.Capture, errors: ShellErrors.Output)
+        ChildOutput output = await this.ToFileOutputAsync(
+            tool: tool,
+            arguments: arguments,
+            input: input,
+            cancellationToken: cancellationToken
         );
 
         try
@@ -341,6 +360,74 @@ public sealed class TickTools : ITickTools
         {
             return false;
         }
+    }
+
+    // A tool call to a log: in this process, or as a child, its stderr with its stdout (2>&1) either way
+    private ValueTask<ChildOutput> ToFileOutputAsync(
+        string tool,
+        IReadOnlyList<string> arguments,
+        ReadOnlyMemory<byte> input,
+        CancellationToken cancellationToken
+    )
+    {
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
+
+        if (this.InProcess(tool: tool, arguments: arguments) is { } self)
+        {
+            return SelfToolRun.RunAsync(
+                self: self,
+                arguments: arguments,
+                environment: environment,
+                input: input,
+                errors: SelfToolErrors.Output,
+                ownError: Console.Error,
+                cancellationToken: cancellationToken
+            );
+        }
+
+        byte[] path = Encoding.UTF8.GetBytes(tool);
+        IReadOnlyList<ReadOnlyMemory<byte>> words = Words([tool, .. arguments]);
+        ShellIo io = ShellIo.Piped(bytes: input, output: ShellOutput.Capture, errors: ShellErrors.Output);
+
+        ChildOutput output = ChildProcess.Shell(
+            path: path,
+            arguments: words,
+            environment: environment,
+            blockedSignals: 0,
+            io: io
+        );
+
+        return ValueTask.FromResult(output);
+    }
+
+    // A tool call run in this process: stdin the call's input (else empty, as /dev/null), stderr discarded when quiet
+    private static ValueTask<ChildOutput> OwnAsync(
+        ISelfTool self,
+        TickToolCall call,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        CancellationToken cancellationToken
+    )
+    {
+        string text = call.Input ?? string.Empty;
+        byte[] input = Encoding.UTF8.GetBytes(text);
+        SelfToolErrors errors = call.Quiet ? SelfToolErrors.Discarded : SelfToolErrors.Own;
+
+        return SelfToolRun.RunAsync(
+            self: self,
+            arguments: call.Arguments,
+            environment: environment,
+            input: input,
+            errors: errors,
+            ownError: Console.Error,
+            cancellationToken: cancellationToken
+        );
+    }
+
+    // The tool's own commands for a command run in this process: only when the tool is this process's executable and
+    // the command starts no process of its own
+    private ISelfTool? InProcess(string tool, IReadOnlyList<string> arguments)
+    {
+        return this._self is { } self && self.Runs(arguments) && SelfToolRun.IsOwnExecutable(tool) ? self : null;
     }
 
     // ORCHESTRATOR_CMD as bash found it: a path when it holds a "/", else the first match in PATH; this process when
