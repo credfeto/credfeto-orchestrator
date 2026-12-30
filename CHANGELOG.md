@@ -167,6 +167,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The tool posts Discord webhooks in-process over HttpClient: no curl children
 - The tick runs the tool's own commands in its own process, not as children of itself (#252)
 - cfwf-mcp-headers no longer falls back to gh auth token; it fails when no token is set (#2364)
+- The tool's git, podman and agent commands run in-process too; only git and podman start (#252)
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): the bash tick, pinned exec and the .NET test-bed switch are deleted
