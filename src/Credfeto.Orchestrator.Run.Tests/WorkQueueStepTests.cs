@@ -194,7 +194,7 @@ public sealed class WorkQueueStepTests : TestBase
             actual: tools.Calls[..5]
         );
         Assert.Contains(collection: tools.Calls, filter: static call =>
-            call.StartsWith(value: "curl ", comparisonType: StringComparison.Ordinal)
+            call.StartsWith(value: "post ", comparisonType: StringComparison.Ordinal)
         );
         Assert.Equal(
             expected: "record /state /state/.priorities_unreachable__global.state 1766000000\n",

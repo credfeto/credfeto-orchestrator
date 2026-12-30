@@ -21,8 +21,7 @@ public sealed class StaleCheckoutTests : TestBase
 
     private const string STATE_FILE = "/state/.self_update_stale_acme.state";
 
-    private const string CURL_ARGS =
-        "curl --silent --fail --max-time 5 -H Content-Type: application/json -d {\"payload\":1} ";
+    private const string CURL_ARGS = "post {\"payload\":1} ";
 
     private const string PAYLOAD =
         "discord payload self-update-stale --title Self-Update Stale [acme] --head-sha abc --behind 3";
@@ -126,10 +125,7 @@ public sealed class StaleCheckoutTests : TestBase
 
         Assert.False(condition: carryOn, userMessage: "the run stops");
         Assert.Equal(expected: ["info oneshot version: abc", STALE], actual: log.Lines);
-        Assert.Equal(
-            expected: ["behind /o", PAYLOAD, CURL_ARGS + "https://a >null", RECORD],
-            actual: tools.UpToLock[^4..]
-        );
+        Assert.Equal(expected: ["behind /o", PAYLOAD, CURL_ARGS + "https://a", RECORD], actual: tools.UpToLock[^4..]);
     }
 
     [Fact]
@@ -144,7 +140,7 @@ public sealed class StaleCheckoutTests : TestBase
             expected:
             [
                 "discord payload self-update-stale --title Self-Update Stale --head-sha abc --behind 3",
-                CURL_ARGS + "https://a >null",
+                CURL_ARGS + "https://a",
                 "record /state /state/.self_update_stale__global.state 1766000000\n",
             ],
             actual: tools.UpToLock[^3..]
@@ -248,11 +244,7 @@ public sealed class StaleCheckoutTests : TestBase
 
         _ = await this.RunAsync(tools);
 
-        Assert.Equal(
-            expected: "curl --silent --fail --max-time 5 -H Content-Type: application/json -d {\"p\":1} "
-                + "https://a >null",
-            actual: tools.UpToLock[^2]
-        );
+        Assert.Equal(expected: "post {\"p\":1} " + "https://a", actual: tools.UpToLock[^2]);
     }
 
     [Theory]
@@ -273,7 +265,7 @@ public sealed class StaleCheckoutTests : TestBase
 
         foreach (int code in codes)
         {
-            tools.CurlStatuses.Enqueue(code);
+            tools.WebhookStatuses.Enqueue(code);
         }
 
         (_, FakeBashLog log) = await this.RunAsync(tools);
@@ -293,7 +285,12 @@ public sealed class StaleCheckoutTests : TestBase
         }
 
         Assert.Equal(expected: expected, actual: log.Lines);
-        Assert.Equal(expected: codes.Length, actual: tools.CurlExports.Count);
+        Assert.Equal(
+            expected: codes.Length,
+            actual: tools.Calls.Count(static call =>
+                call.StartsWith(value: "post ", comparisonType: StringComparison.Ordinal)
+            )
+        );
         Assert.Equal(expected: recorded, actual: tools.Calls.Contains(value: RECORD, comparer: StringComparer.Ordinal));
     }
 
@@ -309,7 +306,7 @@ public sealed class StaleCheckoutTests : TestBase
     }
 
     [Fact]
-    public async Task TheLastWebhookSetWinsAndCurlGetsTheExportsAsync()
+    public async Task TheLastWebhookSetWinsAsync()
     {
         FakeStartUpTools tools = Tools(
             webhook: null,
@@ -319,18 +316,7 @@ public sealed class StaleCheckoutTests : TestBase
 
         _ = await this.RunAsync(tools);
 
-        Assert.Contains(
-            expected: CURL_ARGS + "https://new >null",
-            collection: tools.Calls,
-            comparer: StringComparer.Ordinal
-        );
-        Assert.Equal(
-            expected: "GH_HOST=h=1|GH_TOKEN=t",
-            actual: string.Join(
-                separator: '|',
-                values: tools.CurlExports[0].Select(static e => e.Name + "=" + Encoding.UTF8.GetString(e.Value.Span))
-            )
-        );
+        Assert.Contains(expected: CURL_ARGS + "https://new", collection: tools.Calls, comparer: StringComparer.Ordinal);
     }
 
     [Fact]

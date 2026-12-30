@@ -46,7 +46,15 @@ public interface IStartUpTools
         CancellationToken cancellationToken
     );
 
-    // The exit status bash gave the command (ChildCommand): curl as lib/discord's _discord_post ran it, gpg for the
+    // The payload posted to the URL in this process as lib/discord's _discord_post curl posted it (WebhookSender):
+    // curl's exit status
+    ValueTask<int> PostWebhookAsync(
+        ReadOnlyMemory<byte> payload,
+        ReadOnlyMemory<byte> url,
+        CancellationToken cancellationToken
+    );
+
+    // The exit status bash gave the command (ChildCommand): gpg for the
     // signing key check and ssh-add for preload_ssh_keys, found in PATH as bash finds a command, run with the
     // environment bash gave it after load_env_config (ChildEnvironment) and the signal mask bash's children had
     // (ChildProcess)

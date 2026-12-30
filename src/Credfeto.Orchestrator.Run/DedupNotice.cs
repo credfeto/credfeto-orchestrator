@@ -74,8 +74,6 @@ public sealed class DedupNotice
             && await this._poster.PostAsync(
                 payload: payload.Output,
                 urlList: request.Settings.WebhookUrl,
-                values: request.Values,
-                settings: request.Settings,
                 cancellationToken: cancellationToken
             )
         )

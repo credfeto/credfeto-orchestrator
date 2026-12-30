@@ -66,6 +66,11 @@ public sealed class PullRequestRestTools : IPullRequestRestTools
         return this._checks.SameSettings(child);
     }
 
+    public int PostWebhook(ReadOnlySpan<byte> payload, ReadOnlySpan<byte> url)
+    {
+        return WebhookSender.Post(payload: payload, url: url);
+    }
+
     public ChildOutput Shell(
         ReadOnlySpan<byte> path,
         IReadOnlyList<ReadOnlyMemory<byte>> arguments,
