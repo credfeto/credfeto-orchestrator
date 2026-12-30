@@ -82,26 +82,6 @@ public sealed class PullRequestRestTools : IPullRequestRestTools
         );
     }
 
-    public int Pipeline(
-        ReadOnlyMemory<byte>? left,
-        IReadOnlyList<ReadOnlyMemory<byte>> leftArguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> leftEnvironment,
-        ReadOnlySpan<byte> right,
-        IReadOnlyList<ReadOnlyMemory<byte>> rightArguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> rightEnvironment
-    )
-    {
-        return ChildProcess.Pipeline(
-            left: left?.ToArray(),
-            leftArguments: leftArguments,
-            leftEnvironment: leftEnvironment,
-            right: right,
-            rightArguments: rightArguments,
-            rightEnvironment: rightEnvironment,
-            blockedSignals: this._blockedSignals
-        );
-    }
-
     public int OpenHereString(ReadOnlySpan<byte> content, IReadOnlyList<ReadOnlyMemory<byte>> environment)
     {
         byte[] directory = HereString.TemporaryDirectory(environment);

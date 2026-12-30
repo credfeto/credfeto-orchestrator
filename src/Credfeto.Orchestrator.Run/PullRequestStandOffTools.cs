@@ -70,22 +70,6 @@ public sealed class PullRequestStandOffTools : IPullRequestStandOffTools
         );
     }
 
-    public ChildOutput ReadFromInputQuietly(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment,
-        ReadOnlyMemory<byte> input
-    )
-    {
-        return ChildProcess.ReadFromInputQuietly(
-            path: path,
-            arguments: arguments,
-            environment: environment,
-            blockedSignals: this._blockedSignals,
-            input: input
-        );
-    }
-
     public void Warn(ReadOnlySpan<byte> message)
     {
         this._checks.Warn(message);

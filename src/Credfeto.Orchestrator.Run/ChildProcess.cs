@@ -260,62 +260,6 @@ internal static class ChildProcess
         return pid < 0 ? -pid : Wait(pid);
     }
 
-    // "left 2>/dev/null | right" (slice 120 of ~127: lib/github-status's item_confirmed_not_blocked_live, gh into
-    // grep -q): left's stdin this process's, its stdout the pipe's write end and its stderr /dev/null; right's stdin the
-    // pipe's read end, its stdout and stderr this process's. A left that is null is a command bash did not find (its
-    // not-found message goes to the /dev/null): right then reads the end at once. Both are waited for; the status is
-    // the one bash gave right, the pipeline's (no pipefail)
-    public static int Pipeline(
-        byte[]? left,
-        IReadOnlyList<ReadOnlyMemory<byte>> leftArguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> leftEnvironment,
-        ReadOnlySpan<byte> right,
-        IReadOnlyList<ReadOnlyMemory<byte>> rightArguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> rightEnvironment,
-        ulong blockedSignals
-    )
-    {
-        int[] pipe = new int[2];
-
-        if (NativeMethods.Pipe(descriptors: pipe, flags: CLOSE_ON_EXEC) != 0)
-        {
-            return CannotRun;
-        }
-
-        int writer;
-        int reader;
-
-        try
-        {
-            writer = left is null
-                ? -NotFound
-                : Spawn(
-                    path: left,
-                    arguments: leftArguments,
-                    environment: leftEnvironment,
-                    redirect: actions =>
-                        NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: pipe[1], target: OUTPUT) == 0
-                        && DiscardErrors(actions),
-                    blockedSignals: blockedSignals
-                );
-            reader = Spawn(
-                path: right,
-                arguments: rightArguments,
-                environment: rightEnvironment,
-                redirect: actions =>
-                    NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: pipe[0], target: INPUT) == 0,
-                blockedSignals: blockedSignals
-            );
-        }
-        finally
-        {
-            _ = NativeMethods.Close(pipe[0]);
-            _ = NativeMethods.Close(pipe[1]);
-        }
-
-        return WaitBoth(writer: writer, reader: reader);
-    }
-
     // "$(printf '%s' input | command 2>/dev/null)" (slice 121 of ~128: lib/github-status's pr_json_env_block_image_sha,
     // the pull request JSON into the tool's predicate): stdin a pipe the input is written to from another thread while
     // the command runs (a command that ends before reading it all leaves the rest unwritten, as bash's printf got
@@ -662,17 +606,6 @@ internal static class ChildProcess
                 NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: input, target: INPUT) == 0
                 && Captured(actions: actions, writeEnd: writeEnd)
         );
-    }
-
-    // Both sides of a pipeline waited for (a side that did not start is its negated status): the right side's status
-    private static int WaitBoth(int writer, int reader)
-    {
-        if (writer > 0)
-        {
-            _ = Wait(writer);
-        }
-
-        return reader < 0 ? -reader : Wait(reader);
     }
 
     // Writes the bytes, stopping at the first failure (a reader that has gone: SIGPIPE is ignored in this process), then

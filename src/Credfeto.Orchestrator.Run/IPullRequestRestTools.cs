@@ -24,16 +24,6 @@ public interface IPullRequestRestTools : ICommandLookup
         ShellIo io
     );
 
-    // "left 2>/dev/null | right" (ChildProcess.Pipeline): right's status; a null left is a command bash did not find
-    int Pipeline(
-        ReadOnlyMemory<byte>? left,
-        IReadOnlyList<ReadOnlyMemory<byte>> leftArguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> leftEnvironment,
-        ReadOnlySpan<byte> right,
-        IReadOnlyList<ReadOnlyMemory<byte>> rightArguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> rightEnvironment
-    );
-
     // A here-string holding content as bash makes it ("<<< text": the text and a newline, a pipe or a deleted file in
     // TMPDIR), open for reading: its descriptor, or -1 when it could not be made
     int OpenHereString(ReadOnlySpan<byte> content, IReadOnlyList<ReadOnlyMemory<byte>> environment);

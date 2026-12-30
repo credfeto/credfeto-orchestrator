@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -40,5 +41,48 @@ public static class JqDeepThread
         thread.Start();
 
         return completion.Task;
+    }
+
+    // The same work for a caller that is not async: the thread joined, and the JqException the work threw thrown again
+    // here (the work is a jq run, whose only failure is jq's)
+    public static T RunToEnd<T>(Func<T> work)
+    {
+        DeepWork<T> deep = new(work);
+        Thread thread = new(start: deep.Run, maxStackSize: STACK_SIZE) { IsBackground = true, Name = "jq" };
+        thread.Start();
+        thread.Join();
+
+        return deep.Result();
+    }
+
+    private sealed class DeepWork<T>
+    {
+        private readonly Func<T> _work;
+        private ExceptionDispatchInfo? _failure;
+        private T? _result;
+
+        public DeepWork(Func<T> work)
+        {
+            this._work = work;
+        }
+
+        public void Run()
+        {
+            try
+            {
+                this._result = this._work();
+            }
+            catch (JqException exception)
+            {
+                this._failure = ExceptionDispatchInfo.Capture(exception);
+            }
+        }
+
+        public T Result()
+        {
+            this._failure?.Throw();
+
+            return this._result!;
+        }
     }
 }

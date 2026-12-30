@@ -11,8 +11,8 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// The Blocked step's commands run as real processes (slice 120 of ~127): "command < /dev/null", the "$(...)" read and
-// the "left 2>/dev/null | right" pipeline, and the checks of a real child's standard files, umask and cgroup
+// The Blocked step's commands run as real processes (slice 120 of ~127): "command < /dev/null", the "$(...)" reads
+// (the live labels' one since slice 131, which replaced the "left 2>/dev/null | right" pipeline), and the checks of a real child's standard files, umask and cgroup
 [SupportedOSPlatform("linux")]
 public sealed class PullRequestBlockedToolsTests : TestBase
 {
@@ -60,91 +60,20 @@ public sealed class PullRequestBlockedToolsTests : TestBase
         Assert.Equal(expected: "/dev/null\n", actual: Encoding.UTF8.GetString(output.Output.Span));
     }
 
-    // grep -q's status is the pipeline's, whatever the left side's
-    [Theory]
-    [InlineData("false\n", 0)]
-    [InlineData("false", 0)]
-    [InlineData("true\n", 1)]
-    [InlineData("falsey\n", 1)]
-    [InlineData("", 1)]
-    public static void ThePipelinesStatusIsGrepsWhateverTheLeftSidesIs(string printed, int expected)
+    // The live labels read: "$(command 2>/dev/null)", stdout captured, stderr /dev/null and stdin this process's
+    [Fact]
+    public static void AQuietReadCapturesStdoutWithStderrDevNull()
     {
-        int status = new PullRequestBlockedTools(0).Pipeline(
-            left: Shell,
-            leftArguments: Arguments("printf '%s' \"$1\"; exit 5", printed),
-            leftEnvironment: Environment,
-            right: Shell,
-            rightArguments: Arguments("exec grep -q '^false$'"),
-            rightEnvironment: Environment
+        ChildOutput output = new PullRequestBlockedTools(0).ReadQuietly(
+            path: Shell,
+            arguments: Arguments("readlink /proc/self/fd/2; readlink /proc/self/fd/0; echo gone >&2; exit 5"),
+            environment: Environment
         );
 
-        Assert.Equal(expected: expected, actual: status);
-    }
-
-    // A left side bash did not find: the right side reads the end at once
-    [Fact]
-    public static void WithoutALeftSideTheRightSideReadsTheEnd()
-    {
-        int status = new PullRequestBlockedTools(0).Pipeline(
-            left: null,
-            leftArguments: [],
-            leftEnvironment: Environment,
-            right: Shell,
-            rightArguments: Arguments("if read -r line; then exit 9; fi; exit 3"),
-            rightEnvironment: Environment
-        );
-
-        Assert.Equal(expected: 3, actual: status);
-    }
-
-    [Fact]
-    public async Task TheLeftSidesStderrIsDevNullAndTheRightSidesStdinThePipeAsync()
-    {
-        string directory = NewDirectory();
-
-        try
-        {
-            string left = Path.Combine(directory, "left");
-            string right = Path.Combine(directory, "right");
-
-            _ = new PullRequestBlockedTools(0).Pipeline(
-                left: Shell,
-                leftArguments: Arguments("readlink /proc/$$/fd/2 > \"$1\"; readlink /proc/$$/fd/0 >> \"$1\"", left),
-                leftEnvironment: Environment,
-                right: Shell,
-                rightArguments: Arguments("readlink /proc/$$/fd/0 > \"$1\"; cat > /dev/null", right),
-                rightEnvironment: Environment
-            );
-
-            string[] leftSays = await File.ReadAllLinesAsync(path: left, cancellationToken: this.CancellationToken());
-            Assert.Equal(expected: "/dev/null", actual: leftSays[0]);
-            Assert.Equal(expected: new FileInfo("/proc/self/fd/0").LinkTarget, actual: leftSays[1]);
-            Assert.StartsWith(
-                expectedStartString: "pipe:",
-                actualString: await File.ReadAllTextAsync(path: right, cancellationToken: this.CancellationToken()),
-                comparisonType: StringComparison.Ordinal
-            );
-        }
-        finally
-        {
-            System.IO.Directory.Delete(path: directory, recursive: true);
-        }
-    }
-
-    // grep -q ends at the first match while the left side still writes: neither is left waiting
-    [Fact]
-    public static void ALeftSideWritingMoreThanTheRightSideReadsEnds()
-    {
-        int status = new PullRequestBlockedTools(0).Pipeline(
-            left: Shell,
-            leftArguments: Arguments("exec yes false"),
-            leftEnvironment: Environment,
-            right: Shell,
-            rightArguments: Arguments("exec grep -q '^false$'"),
-            rightEnvironment: Environment
-        );
-
-        Assert.Equal(expected: 0, actual: status);
+        Assert.Equal(expected: 5, actual: output.Status);
+        string[] lines = Encoding.UTF8.GetString(output.Output.Span).Split('\n');
+        Assert.Equal(expected: "/dev/null", actual: lines[0]);
+        Assert.Equal(expected: new FileInfo("/proc/self/fd/0").LinkTarget, actual: lines[1]);
     }
 
     [Fact]

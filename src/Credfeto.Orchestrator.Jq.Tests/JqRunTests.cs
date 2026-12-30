@@ -60,6 +60,27 @@ public sealed class JqRunTests : TestBase
         Assert.Equal(expected: "failed", actual: thrown.Message);
     }
 
+    // The same for a caller that is not async: the thread joined
+    [Fact]
+    public static void PrintsTenThousandLevelsOnADeepStackToTheEnd()
+    {
+        string text = new string(c: '[', count: 10000) + new string(c: ']', count: 10000);
+
+        string printed = JqDeepThread.RunToEnd(() => JqFormatter.ToJson(JqStreamReader.Read(text).Values[0]));
+
+        Assert.Equal(expected: text, actual: printed);
+    }
+
+    [Fact]
+    public static void ThrowsWhatTheWorkThrewAgain()
+    {
+        JqException thrown = Assert.Throws<JqException>(() =>
+            JqDeepThread.RunToEnd<string>(static () => throw new JqException("failed"))
+        );
+
+        Assert.Equal(expected: "failed", actual: thrown.Message);
+    }
+
     private static void FieldA(JqValue input, ICollection<string> output)
     {
         output.Add(JqRun.Raw(JqOps.Field(value: input, name: "a")));

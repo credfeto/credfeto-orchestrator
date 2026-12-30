@@ -176,8 +176,8 @@ public sealed class PullRequestBlockedSide
             ? null
             : new(
                 Command: command,
-                Ctype: Locale(environment: request.Environment, category: "LC_CTYPE"),
-                Collate: Locale(environment: request.Environment, category: "LC_COLLATE"),
+                Ctype: ExportedLocale.Of(environment: request.Environment, category: "LC_CTYPE"),
+                Collate: ExportedLocale.Of(environment: request.Environment, category: "LC_COLLATE"),
                 MaxEnvUnblocks: caps[0],
                 MaxTotal: caps[1],
                 MaxIdle: caps[2]
@@ -691,40 +691,6 @@ public sealed class PullRequestBlockedSide
         }
 
         return true;
-    }
-
-    // "${LC_ALL:-${<category>:-${LANG:-}}}" of the environment bash's commands get
-    private static byte[] Locale(IReadOnlyList<ReadOnlyMemory<byte>> environment, string category)
-    {
-        string[] names = ["LC_ALL", category, "LANG"];
-
-        foreach (string name in names)
-        {
-            byte[] value = Value(environment: environment, name: name);
-
-            if (value.Length > 0)
-            {
-                return value;
-            }
-        }
-
-        return [];
-    }
-
-    // The value of the environment's entry for name, empty when it has none
-    private static byte[] Value(IReadOnlyList<ReadOnlyMemory<byte>> environment, string name)
-    {
-        byte[] prefix = Encoding.ASCII.GetBytes(name + "=");
-
-        foreach (ReadOnlyMemory<byte> entry in environment)
-        {
-            if (entry.Span.StartsWith(prefix))
-            {
-                return entry.Span[prefix.Length..].ToArray();
-            }
-        }
-
-        return [];
     }
 
     // Whether an environment entry is a variable one of the side's functions declares local or sets

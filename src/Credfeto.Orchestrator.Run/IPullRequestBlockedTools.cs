@@ -28,14 +28,11 @@ public interface IPullRequestBlockedTools : ICommandLookup
         IReadOnlyList<ReadOnlyMemory<byte>> environment
     );
 
-    // "left 2>/dev/null | right": right's status; left null for a command bash did not find
-    int Pipeline(
-        ReadOnlyMemory<byte>? left,
-        IReadOnlyList<ReadOnlyMemory<byte>> leftArguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> leftEnvironment,
-        ReadOnlySpan<byte> right,
-        IReadOnlyList<ReadOnlyMemory<byte>> rightArguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> rightEnvironment
+    // "$(command 2>/dev/null)": stdin this process's
+    ChildOutput ReadQuietly(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment
     );
 
     // lib/core's warn of the message, on this process's stderr, coloured when it is a terminal ([ -t 2 ])

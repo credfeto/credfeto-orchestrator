@@ -13,11 +13,11 @@ namespace Credfeto.Orchestrator.Run.Tests;
 // captured; stderr i, n, o the same as stdout; then "&" when asynchronous), the arguments space-separated; a write as
 // "write <path> <content>"; "info <message>" and "warn <message>". Answers holds the outputs by the start of the call's
 // text (the longest matching start wins; each queue gives its outputs in turn, the last again and again); any other
-// command exits 0 printing nothing. A step done in this process is recorded as the command it replaces: "date +%s"
-// (answering Clock), "sleep <seconds>", "mktemp --suffix=.json" (a new name, /tmp/f1, /tmp/f2 and so on), "rm -f
-// <paths>", "mkdir -p <directory>" and "cat <path>" (its answer, else the file's content). Inputs keeps what each piped
-// or here-string call got on its stdin, Environments what each command got, Files the files the run's tests and reads
-// see
+// command exits 0 printing nothing (a live labels read prints Labels). A step done in this process is recorded as the
+// command it replaces: "date +%s" (answering Clock), "sleep <seconds>", "mktemp --suffix=.json" (a new name, /tmp/f1,
+// /tmp/f2 and so on), "rm -f <paths>", "mkdir -p <directory>" and "cat <path>" (its answer, else the file's content).
+// Inputs keeps what each piped or here-string call got on its stdin, Environments what each command got, Files the
+// files the run's tests and reads see
 internal sealed class FakePullRequestRestTools : IPullRequestRestTools
 {
     public const string TOOL = "/opt/tool";
@@ -49,7 +49,8 @@ internal sealed class FakePullRequestRestTools : IPullRequestRestTools
 
     public bool HereStrings { get; set; } = true;
 
-    public int PipelineStatus { get; set; }
+    // What an unanswered live labels read (gh's --json labels --jq) prints: the label there by default
+    public string Labels { get; set; } = "true\n";
 
     // What HandBack was given last, and the descriptor it answers (-1: it could not make the file)
     public byte[]? HandedBack { get; private set; }
@@ -182,32 +183,6 @@ internal sealed class FakePullRequestRestTools : IPullRequestRestTools
         return ValueTask.FromResult(this.Files.TryGetValue(key: name, value: out byte[]? content) ? Kept(content) : []);
     }
 
-    public int Pipeline(
-        ReadOnlyMemory<byte>? left,
-        IReadOnlyList<ReadOnlyMemory<byte>> leftArguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> leftEnvironment,
-        ReadOnlySpan<byte> right,
-        IReadOnlyList<ReadOnlyMemory<byte>> rightArguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> rightEnvironment
-    )
-    {
-        string leftPath = left is { } found ? Encoding.UTF8.GetString(found.Span) : "(not found)";
-        this.Calls.Add(
-            "pipe "
-                + leftPath
-                + " "
-                + Join(leftArguments)
-                + " | "
-                + Encoding.UTF8.GetString(right)
-                + " "
-                + Join(rightArguments)
-        );
-        this.Environments.Add(leftEnvironment);
-        this.Environments.Add(rightEnvironment);
-
-        return this.PipelineStatus;
-    }
-
     public int OpenHereString(ReadOnlySpan<byte> content, IReadOnlyList<ReadOnlyMemory<byte>> environment)
     {
         if (!this.HereStrings)
@@ -305,7 +280,9 @@ internal sealed class FakePullRequestRestTools : IPullRequestRestTools
 
         if (start is null)
         {
-            return Output(status: 0, text: string.Empty);
+            bool labels = call.Contains(value: " --json labels --jq ", comparisonType: StringComparison.Ordinal);
+
+            return Output(status: 0, text: labels ? this.Labels : string.Empty);
         }
 
         Queue<ChildOutput> outputs = this.Answers[start];
@@ -361,7 +338,7 @@ internal sealed class FakePullRequestRestTools : IPullRequestRestTools
     {
         Dictionary<string, string> found = new(StringComparer.Ordinal) { [TOOL] = TOOL };
 
-        foreach (string name in (string[])["awk", "curl", "git", "grep", "jq", "sed", "sha256sum"])
+        foreach (string name in (string[])["curl", "git"])
         {
             found[name] = "/bin/" + name;
         }

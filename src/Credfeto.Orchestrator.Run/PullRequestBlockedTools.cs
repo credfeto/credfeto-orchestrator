@@ -135,22 +135,16 @@ public sealed class PullRequestBlockedTools : IPullRequestBlockedTools
         );
     }
 
-    public int Pipeline(
-        ReadOnlyMemory<byte>? left,
-        IReadOnlyList<ReadOnlyMemory<byte>> leftArguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> leftEnvironment,
-        ReadOnlySpan<byte> right,
-        IReadOnlyList<ReadOnlyMemory<byte>> rightArguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> rightEnvironment
+    public ChildOutput ReadQuietly(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment
     )
     {
-        return ChildProcess.Pipeline(
-            left: left?.ToArray(),
-            leftArguments: leftArguments,
-            leftEnvironment: leftEnvironment,
-            right: right,
-            rightArguments: rightArguments,
-            rightEnvironment: rightEnvironment,
+        return ChildProcess.Capture(
+            path: path,
+            arguments: arguments,
+            environment: environment,
             blockedSignals: this._blockedSignals
         );
     }

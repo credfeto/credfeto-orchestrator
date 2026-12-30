@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Credfeto.Orchestrator.Jq;
 
 namespace Credfeto.Orchestrator.Run;
 
@@ -14,7 +15,8 @@ namespace Credfeto.Orchestrator.Run;
 // temporary ORCHESTRATOR_CFWF_MCP_URL assignment of _discovery_with_orchestrator_cmd, --apps only for a TRUSTED_APPS
 // that is not empty) and, when it fails or prints nothing, require_trusted_logins' warning; then trusted_users_from:
 // get_trusted_apps' jq -R -s on _trusted_app_lines' lines (the built-in Apps, then TRUSTED_APPS as _split_login_list
-// splits and trims it), whose answer is the --argjson apps of jq -c on the trusted logins (stderr /dev/null); then the
+// splits and trims it), whose answer is the --argjson apps of jq -c on the trusted logins (stderr /dev/null; both jq
+// programs run in this process since slice 131 of 141, RunJqPrograms); then the
 // tool's discovery pr-standoff with the JSON piped on its stdin, --trusted-users when jq -c exited 0, and
 // pr_standoff_verdict's two warnings. Each command runs with the child's environment, in its working directory, with
 // the signal mask and dispositions bash's children got, its output going where bash's went, and the warnings are
@@ -23,10 +25,10 @@ namespace Credfeto.Orchestrator.Run;
 // assigned, none or authorship-unknown (what pr_standoff_verdict leaves in _PR_STANDOFF), or refused
 // (the logins empty) when the run cannot run it exactly as bash would: nothing that changes anything has run then (the
 // reads may have, which change nothing), and bash runs both functions itself. It refuses for a PATH or HOME that is not
-// UTF-8, the tool or jq not found as bash finds them, a TRUSTED_APPS holding a byte that is not ASCII (bash's pattern
+// UTF-8, the tool not found as bash finds it, a TRUSTED_APPS holding a byte that is not ASCII (bash's pattern
 // trims read it as its locale reads it), another working directory, standard files, umask or cgroup, an environment
 // holding a variable one of the functions declares local or sets, or an exported function bash would run in place of
-// jq, the tool (named without a "/") or a builtin, and a NUL in what any command printed (bash drops it with a warning
+// the tool (named without a "/") or a builtin, and a NUL in what any command printed (bash drops it with a warning
 // naming lib/github's path and line) or a command that could not be started, such as one whose arguments are over the
 // kernel's limit (bash prints its own error, naming them too).
 public sealed class PullRequestStandOff
@@ -46,19 +48,10 @@ public sealed class PullRequestStandOff
 
     private const string CANNOT_TELL = " - cannot tell who is developing the pull request";
 
-    // get_trusted_apps' and trusted_users_from's jq programs, as lib/github's single quotes hold them
-    private const string APPS_PROGRAM = "split(\"\\n\") | map(select(length > 0 and . != $creator)) | unique";
-
-    private const string USERS_PROGRAM =
-        "\n        if type == \"array\" then\n"
-        + "            ($apps | map(ascii_downcase)) as $a\n"
-        + "            | map(select(type != \"string\" or ((ascii_downcase) as $l | $a | index($l) == null)))\n"
-        + "        else . end";
-
     private const string MCP_URL_VARIABLE = "ORCHESTRATOR_CFWF_MCP_URL";
 
-    // The commands the check runs by name, besides bash's builtins and the tool
-    private static readonly string[] Commands = ["jq"];
+    // The commands the check runs by name, besides bash's builtins and the tool: none since slice 131 of 141
+    private static readonly string[] Commands = [];
 
     // _BUILTIN_TRUSTED_APPS, as _trusted_app_lines prints them first
     private static readonly byte[] BuiltInApps =
@@ -174,7 +167,7 @@ public sealed class PullRequestStandOff
             && this._tools.SameSettings(child);
     }
 
-    // The plan with the tool and jq bash finds, or null when it finds either not
+    // The plan with the tool bash finds, or null when it finds it not
     private Plan? Found(PullRequestStandOffRequest request, IReadOnlyList<string> directories)
     {
         byte[]? command = ShellCommands.Find(
@@ -182,9 +175,7 @@ public sealed class PullRequestStandOff
             command: request.Command.Span,
             directories: directories
         );
-        byte[]? jq = this._tools.Find(directories: directories, name: "jq");
-
-        return command is null || jq is null ? null : new(Command: command, Jq: jq);
+        return command is null ? null : new(Command: command);
     }
 
     private byte[] Run(
@@ -208,13 +199,7 @@ public sealed class PullRequestStandOff
             return Answer(verdict: NoTrustedLogins, logins: []);
         }
 
-        (byte[]? users, bool refuseUsers) = this.TrustedUsers(request: request, plan: plan, logins: logins);
-
-        if (refuseUsers)
-        {
-            return RefusedAnswer;
-        }
-
+        byte[]? users = TrustedUsers(request: request, logins: logins);
         string? verdict = this.Verdict(request: request, plan: plan, json: json, users: users);
 
         if (StringComparer.Ordinal.Equals(x: verdict, y: None))
@@ -292,53 +277,15 @@ public sealed class PullRequestStandOff
         return (output.Status == 0 && logins.Length > 0 ? logins : null, false);
     }
 
-    // trusted_users_from: the trusted users as $(...) keeps them, or null when jq -c did not exit 0; refuse for a NUL
-    // or a jq that could not be started
-    private (byte[]? Users, bool Refuse) TrustedUsers(PullRequestStandOffRequest request, Plan plan, byte[] logins)
+    // trusted_users_from: the trusted users as $(...) keeps them, or null when jq -c did not exit 0. The apps jq -R -s
+    // printed go straight to the second program as the value its --argjson reads back, and neither prints a NUL (jq
+    // escapes one)
+    private static byte[]? TrustedUsers(PullRequestStandOffRequest request, byte[] logins)
     {
-        IReadOnlyList<ReadOnlyMemory<byte>> environment = Environment(request: request, path: plan.Jq);
-        ChildOutput apps = this._tools.ReadFromInput(
-            path: plan.Jq,
-            arguments:
-            [
-                "jq"u8.ToArray(),
-                "-R"u8.ToArray(),
-                "-s"u8.ToArray(),
-                "--arg"u8.ToArray(),
-                "creator"u8.ToArray(),
-                request.Creator,
-                Encoding.ASCII.GetBytes(APPS_PROGRAM),
-            ],
-            environment: environment,
-            input: AppLines(request.Apps.Span)
-        );
+        JqValue apps = RunJqPrograms.Apps(lines: AppLines(request.Apps.Span), creator: request.Creator.Span);
+        byte[]? users = RunJqPrograms.Users(logins: logins, apps: apps);
 
-        if (Unusable(apps))
-        {
-            return (null, true);
-        }
-
-        ChildOutput users = this._tools.ReadFromInputQuietly(
-            path: plan.Jq,
-            arguments:
-            [
-                "jq"u8.ToArray(),
-                "-c"u8.ToArray(),
-                "--argjson"u8.ToArray(),
-                "apps"u8.ToArray(),
-                CommandSubstitution.Text(apps.Output.Span),
-                Encoding.ASCII.GetBytes(USERS_PROGRAM),
-            ],
-            environment: environment,
-            input: logins
-        );
-
-        if (Unusable(users))
-        {
-            return (null, true);
-        }
-
-        return (users.Status == 0 ? CommandSubstitution.Text(users.Output.Span) : null, false);
+        return users is null ? null : CommandSubstitution.Text(users);
     }
 
     // The tool's pr-standoff and pr_standoff_verdict's reading of it: the verdict, after a warning for
@@ -475,5 +422,5 @@ public sealed class PullRequestStandOff
     }
 
     [DebuggerDisplay("Command={Command}")]
-    private sealed record Plan(byte[] Command, byte[] Jq);
+    private sealed record Plan(byte[] Command);
 }
