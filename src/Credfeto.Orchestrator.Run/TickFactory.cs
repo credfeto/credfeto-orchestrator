@@ -16,7 +16,7 @@ public static class TickFactory
         return Create(self: null);
     }
 
-    // self runs the tool's own commands in this process for the tick's steps that ran the tool (slice 133 of 142)
+    // self runs the tool's own commands in this process for the tick's steps that ran the tool (slice 133 of 140)
     public static TickRunner Create(ISelfTool? self)
     {
         Stream output = Console.OpenStandardOutput();

@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// The tool's own commands run in this process (slice 133 of 142 of #252): the stdin, stdout, stderr, environment and
+// The tool's own commands run in this process (slice 133 of 140 of #252): the stdin, stdout, stderr, environment and
 // status a command run in this process gets are those it would have had as a child
 [SupportedOSPlatform("linux")]
 public sealed class SelfToolRunTests : TestBase
@@ -109,6 +109,56 @@ public sealed class SelfToolRunTests : TestBase
     }
 
     [Fact]
+    public async Task MergedErrorBytesGoWithStdoutInTheOrderWrittenAsync()
+    {
+        await using StringWriter own = new();
+
+        ChildOutput output = await this.RunAsync(
+            self: ByteInterleaving(),
+            errors: SelfToolErrors.Output,
+            ownError: own
+        );
+
+        Assert.Equal(expected: "abcd", actual: Encoding.UTF8.GetString(output.Output.Span));
+        Assert.Equal(expected: string.Empty, actual: own.ToString());
+    }
+
+    [Fact]
+    public async Task DiscardedErrorBytesGoNowhereAsync()
+    {
+        await using StringWriter own = new();
+
+        ChildOutput output = await this.RunAsync(
+            self: ByteInterleaving(),
+            errors: SelfToolErrors.Discarded,
+            ownError: own
+        );
+
+        Assert.Equal(expected: "ad", actual: Encoding.UTF8.GetString(output.Output.Span));
+        Assert.Equal(expected: string.Empty, actual: own.ToString());
+    }
+
+    [Fact]
+    public async Task TheCommandGetsTheEnvironmentBlockAsync()
+    {
+        IReadOnlyList<ReadOnlyMemory<byte>>? seen = null;
+        FakeSelfTool self = new(
+            (_, io) =>
+            {
+                seen = io.Environment;
+
+                return ValueTask.FromResult(0);
+            }
+        );
+
+        await this.RunAsync(self: self, errors: SelfToolErrors.Discarded, ownError: TextWriter.Null);
+
+        Assert.NotNull(seen);
+        ReadOnlyMemory<byte> entry = Assert.Single(seen);
+        Assert.Equal(expected: "NAME=value", actual: Encoding.UTF8.GetString(entry.Span));
+    }
+
+    [Fact]
     public async Task AnUnhandledExceptionIsReportedWithTheAbortStatusAsync()
     {
         await using StringWriter own = new();
@@ -175,6 +225,26 @@ public sealed class SelfToolRunTests : TestBase
                     cancellationToken: TestContext.Current.CancellationToken
                 );
                 await io.Output.WriteAsync("c"u8.ToArray(), TestContext.Current.CancellationToken);
+
+                return 0;
+            }
+        );
+    }
+
+    // Writes "a" to stdout, "b" as error text, "c" as error bytes (a program the command starts), then "d" to stdout
+    private static FakeSelfTool ByteInterleaving()
+    {
+        return new(
+            async (_, io) =>
+            {
+                await io.Output.WriteAsync("a"u8.ToArray(), TestContext.Current.CancellationToken);
+                await io.Error.WriteAsync(
+                    buffer: "b".AsMemory(),
+                    cancellationToken: TestContext.Current.CancellationToken
+                );
+                await io.Error.FlushAsync(TestContext.Current.CancellationToken);
+                await io.Errors.WriteAsync("c"u8.ToArray(), TestContext.Current.CancellationToken);
+                await io.Output.WriteAsync("d"u8.ToArray(), TestContext.Current.CancellationToken);
 
                 return 0;
             }

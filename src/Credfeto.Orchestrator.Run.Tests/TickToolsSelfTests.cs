@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// The tick runs the tool's own commands in its own process (slice 133 of 142 of #252) only when the tool is this
+// The tick runs the tool's own commands in its own process (slice 133 of 140 of #252) only when the tool is this
 // process's executable and the command can be; otherwise it runs the tool as a child, as before
 [SupportedOSPlatform("linux")]
 public sealed class TickToolsSelfTests : TestBase

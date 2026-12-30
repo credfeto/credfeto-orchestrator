@@ -69,6 +69,27 @@ public sealed class TimeoutProcessRunnerTests : TestBase, IClassFixture<PodmanRu
         );
     }
 
+    // A command run in the tick's own process: timeout reads the end of its input at once, as the command's child read
+    // /dev/null, and never this process's own stdin
+    [Fact]
+    public async Task ACommandsTimeoutReadsTheEndOfItsInputAsync()
+    {
+        await using MemoryStream output = new();
+        await using MemoryStream errors = new();
+        TimeoutProcessRunner runner = new(
+            executable: "timeout",
+            environment: new Dictionary<string, string?>(StringComparer.Ordinal),
+            output: output,
+            errors: errors,
+            endedInput: true
+        );
+
+        int status = await runner.RunAsync(arguments: ["30", "cat"], cancellationToken: this.CancellationToken());
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.Equal(expected: 0, actual: output.Length);
+    }
+
     private static readonly IReadOnlyList<string> Arguments = ["--kill-after=10s", "60", "podman", "run"];
 
     // Runs timeout as the runner would, sends it SIGTERM with kill(1) once the stand-in runs, and returns its status
