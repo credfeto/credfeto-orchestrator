@@ -183,6 +183,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Raw-git host debugging recipes and the unused repo_path prompt value (#2111)
 - The cfwf command line; agents use the cfwf MCP board and plan-status tools (#2361)
 - cache-gh-lookups hook, the gh command-blocklist entry and the entrypoint gh lookup (#2363)
+- create-project and lib/project-status: the workflow MCP creates boards on first use (#2327)
 ### Deployment Changes
 
 <!--
