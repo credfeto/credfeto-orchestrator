@@ -215,16 +215,20 @@ public sealed partial class SessionTools : ISessionTools
             io: ShellIo.Of(input: ShellInput.Null, output: ShellOutput.Capture, errors: ShellErrors.Null)
         );
 
-        return Run(
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.WithTemporaryAssignment(
+            environment: ProcessEnvironment.ReadOwn(),
+            name: "GNUPGHOME",
+            value: Bytes(gnupgHome)
+        );
+        ShellIo io = ShellIo.Piped(bytes: exported.Output, output: ShellOutput.Inherit, errors: ShellErrors.Null);
+        SessionOutput imported = Run(
             path: gpg,
             arguments: ["gpg", "--batch", "--no-tty", "--import", "--quiet"],
-            environment: ChildEnvironment.WithTemporaryAssignment(
-                environment: ProcessEnvironment.ReadOwn(),
-                name: "GNUPGHOME",
-                value: Bytes(gnupgHome)
-            ),
-            io: ShellIo.Piped(bytes: exported.Output, output: ShellOutput.Inherit, errors: ShellErrors.Null)
-        ).Status;
+            environment: environment,
+            io: io
+        );
+
+        return imported.Status;
     }
 
     public DateTimeOffset Now()
