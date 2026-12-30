@@ -22,6 +22,7 @@ public sealed class TimeoutProcessRunner : IPodmanSessionRunner
     private readonly Stream? _errors;
     private readonly string _executable;
     private readonly Stream? _output;
+    private readonly bool _endedStandardInput;
     private readonly bool _replaceStandardInput;
 
     public TimeoutProcessRunner()
@@ -31,6 +32,7 @@ public sealed class TimeoutProcessRunner : IPodmanSessionRunner
         this._output = null;
         this._errors = null;
         this._replaceStandardInput = true;
+        this._endedStandardInput = false;
     }
 
     // The tests' constructor: environment entries are set, or removed when null, on top of this process's environment,
@@ -48,6 +50,22 @@ public sealed class TimeoutProcessRunner : IPodmanSessionRunner
         this._output = output;
         this._errors = errors;
         this._replaceStandardInput = false;
+        this._endedStandardInput = false;
+    }
+
+    // A command the tick runs in its own process (slice 133 of 140 of #252): this process's stdin is left alone, and
+    // timeout's stdin is a pipe already at its end (read as /dev/null reads: nothing, then end of file), with the
+    // command's environment and its stdout and stderr copied to the command's
+    public TimeoutProcessRunner(
+        string executable,
+        IReadOnlyDictionary<string, string?> environment,
+        Stream output,
+        Stream errors,
+        bool endedInput
+    )
+        : this(executable: executable, environment: environment, output: output, errors: errors)
+    {
+        this._endedStandardInput = endedInput;
     }
 
     public async ValueTask<int> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
@@ -61,7 +79,13 @@ public sealed class TimeoutProcessRunner : IPodmanSessionRunner
 
         using Process process = new();
         process.StartInfo = this.StartInfo(arguments);
+        process.StartInfo.RedirectStandardInput = this._endedStandardInput;
         Start(process);
+
+        if (this._endedStandardInput)
+        {
+            process.StandardInput.Close();
+        }
 
         await Task.WhenAll(
             CopyAsync(source: process, errors: false, destination: this._output),

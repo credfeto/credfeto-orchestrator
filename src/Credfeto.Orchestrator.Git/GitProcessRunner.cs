@@ -20,6 +20,7 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
     private readonly Stream? _errors;
     private readonly string _executable;
     private readonly Stream? _output;
+    private readonly ReadOnlyMemory<byte>? _standardInput;
     private readonly string? _workingDirectory;
 
     public GitProcessRunner()
@@ -45,6 +46,7 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
         this._environment = environment;
         this._output = null;
         this._errors = null;
+        this._standardInput = null;
     }
 
     // The write tests' constructor: what a write's git prints on stdout and stderr is copied to output and errors
@@ -65,6 +67,21 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
     {
         this._output = output;
         this._errors = errors;
+    }
+
+    // A command the tick runs in its own process (slice 133 of 140 of #252): git starts as that command's own child
+    // would have, with the command's environment (entries set, or removed when null, on top of this process's), the
+    // command's stdin bytes as its stdin, and its stdout and stderr copied to the command's
+    public GitProcessRunner(
+        string executable,
+        IReadOnlyDictionary<string, string?> environment,
+        Stream output,
+        Stream errors,
+        ReadOnlyMemory<byte> standardInput
+    )
+        : this(executable: executable, workingDirectory: null, environment: environment, output: output, errors: errors)
+    {
+        this._standardInput = standardInput;
     }
 
     public ValueTask<GitResult> RunAsync(
@@ -155,6 +172,7 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        ReadOnlyMemory<byte>? stdin = input ?? this._standardInput;
         Stream? errorSink = discardErrors ? Stream.Null : this._errors;
         using MemoryStream captured = new();
         Stream? outputSink = capture ? captured : OutputSink(discardOutput: discardOutput, output: this._output);
@@ -166,15 +184,15 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
             redirectOutput: outputSink is not null,
             redirectErrors: errorSink is not null
         );
-        process.StartInfo.RedirectStandardInput = input is not null;
+        process.StartInfo.RedirectStandardInput = stdin is not null;
         Start(process);
 
         try
         {
             await Task.WhenAll(
-                input is null
+                stdin is null
                     ? Task.CompletedTask
-                    : WriteInputAsync(process: process, input: input.Value, cancellationToken: cancellationToken),
+                    : WriteInputAsync(process: process, input: stdin.Value, cancellationToken: cancellationToken),
                 errorSink is null
                     ? Task.CompletedTask
                     : process.StandardError.BaseStream.CopyToAsync(
@@ -207,11 +225,21 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
     )
     {
         Stream stdin = process.StandardInput.BaseStream;
-        await stdin.WriteAsync(buffer: input, cancellationToken: cancellationToken);
-        await stdin.FlushAsync(cancellationToken);
 
-        // Closes the writer and the pipe under it, so git reads the end of its input
-        process.StandardInput.Close();
+        try
+        {
+            await stdin.WriteAsync(buffer: input, cancellationToken: cancellationToken);
+            await stdin.FlushAsync(cancellationToken);
+        }
+        catch (IOException)
+        {
+            // git exited without reading all of its input, as a git that reads none of a command's stdin does
+        }
+        finally
+        {
+            // Closes the writer and the pipe under it, so git reads the end of its input
+            process.StandardInput.Close();
+        }
     }
 
     private static Stream? OutputSink(bool discardOutput, Stream? output)
