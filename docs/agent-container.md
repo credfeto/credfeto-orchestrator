@@ -18,9 +18,9 @@ uses, backed by `PreToolUse` hooks that enforce the same boundaries independentl
 Code's own permission system. Raw `gh` is not on that list: it is denied outright (`Bash(gh)` and
 `Bash(gh *)` in `permissions.deny`, and `gh` on the hooks' `command-blocklist`), and a refused call
 says `gh is not permitted - raw gh is not available to agents; use the cfwf MCP tools (mcp__cfwf__*)`.
-Every GitHub operation goes through the `cfwf` MCP server (#1805). The `cfwf` CLI is retired for
-agents too, apart from its two commands with no MCP tool yet, `cfwf workflow-status` and
-`cfwf issue plan-status` (#2174); a background Bash command is waited for with `cfwf-task-wait`.
+Every GitHub operation goes through the `cfwf` MCP server (#1805). The `cfwf` CLI is gone and
+denied to agents (#2174, #2361), the Workflow board and plan status included; a background Bash
+command is waited for with `cfwf-task-wait`.
 Something has to make unattended operation safe. The container is that something:
 
 - It runs as an ordinary, unprivileged user (`developer`), not root.

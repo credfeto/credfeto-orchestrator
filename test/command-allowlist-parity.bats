@@ -110,11 +110,11 @@ NARROW_ALLOW_ONLY_NAMES=(set)
     [ "${failed}" -eq 0 ]
 }
 
-# Raw gh is denied to the agent's Bash tool (#1805), and so is the cfwf CLI apart from the two
-# commands with no MCP tool yet (#2174, #2176): every GitHub operation goes through the cfwf MCP
-# tools. The permission rules allow only those two, never Bash(cfwf *), and the command-allowlist
-# hook refuses the rest, so cfwf stays a writer there.
-@test "raw gh is denied to the agent by both layers, and the cfwf CLI only for its two commands (#1805, #2174, #2176)" {
+# Raw gh is denied to the agent's Bash tool (#1805), and so is the cfwf CLI, which is no longer
+# installed (#2174, #2361): every GitHub operation goes through the cfwf MCP tools. The permission
+# rules deny Bash(cfwf) and Bash(cfwf *) and allow no cfwf command, and the command-allowlist hook
+# refuses every subcommand naming its MCP tool, so cfwf stays a writer there.
+@test "raw gh and the cfwf CLI are denied to the agent by both layers (#1805, #2174, #2361)" {
     [ -s "${SETTINGS}" ] || { echo "SETTINGS not found or empty: ${SETTINGS}" >&2; return 1; }
 
     local deny_entries allow_entries gh_allow
@@ -124,13 +124,9 @@ NARROW_ALLOW_ONLY_NAMES=(set)
     printf '%s\n' "${deny_entries}" | grep -qxF 'Bash(gh *)'
     gh_allow=$(printf '%s\n' "${allow_entries}" | grep -E '^Bash\(([^ )]*/)?gh([ )*]|$)' || true)
     [ -z "${gh_allow}" ] || { echo "permissions.allow still allows raw gh:" >&2; echo "${gh_allow}" >&2; return 1; }
-    run grep -qxF 'Bash(cfwf *)' <<< "${allow_entries}"
-    [ "${status}" -ne 0 ]
-    local entry
-    for entry in 'Bash(cfwf workflow-status *)' 'Bash(cfwf issue plan-status *)'; do
-        printf '%s\n' "${allow_entries}" | grep -qxF "${entry}"
-    done
-    [ "$(printf '%s\n' "${allow_entries}" | grep -c '^Bash(cfwf ')" -eq 2 ]
+    printf '%s\n' "${deny_entries}" | grep -qxF 'Bash(cfwf)'
+    printf '%s\n' "${deny_entries}" | grep -qxF 'Bash(cfwf *)'
+    [ "$(printf '%s\n' "${allow_entries}" | grep -c -e '^Bash(cfwf )' -e '^Bash(cfwf)$')" -eq 0 ]
     printf '%s\n' "${allow_entries}" | grep -qxF 'mcp__cfwf__*'
 
     run grep -E '^[[:space:]]*gh[[:space:]]' "${ALLOWLIST}"
@@ -353,7 +349,7 @@ EXPECTED_NON_BASH_TOOLS=(
 
 # cfwf-task-wait replaced cfwf task wait (#2176). It is a command of its own: allowed by both
 # layers, classified read-only (it only reads the output file it waits on), and never matched by a
-# cfwf permission rule, whose patterns all need the word cfwf followed by a space.
+# cfwf permission rule, whose patterns all need the word cfwf alone or followed by a space.
 @test "cfwf-task-wait is allowed by both layers, read-only, and no cfwf deny rule matches it (#2176)" {
     local entry pattern call='cfwf-task-wait --output /tmp/claude-1000/tasks/b1.output --timeout 570'
     jq -r '.permissions.allow[]' "${SETTINGS}" | grep -qxF 'Bash(cfwf-task-wait *)'

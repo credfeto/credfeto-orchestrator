@@ -1,2 +1,2 @@
 <!-- markdownlint-disable-file -->
- with `{{board_set_command}}`
+ with {{board_set_command}}

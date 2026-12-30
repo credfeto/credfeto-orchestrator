@@ -1359,18 +1359,16 @@ check_npm() {
   return 0
 }
 
-# cfwf CLI: agents use the cfwf MCP server's mcp__cfwf__* tools instead (#2174), and the CLI keeps
-# only the two commands the unattended flows cannot run without until the MCP tool named beside
-# each lands (#2176): `workflow-status` (the MCP setter is denied to agents because it can move an
-# item past the human gate; credfeto/credfeto-workflow-mcp#210) and `issue plan-status` (the
-# plan-approval verdict; #211). Every other subcommand is refused, naming the MCP tool to call; the
-# ones with no MCP tool yet name the issue that adds one, the human-only ones say so, and `task
-# wait` names cfwf-task-wait, the script of its own that replaced it. A non-literal group or
-# subcommand fails closed. cfwf-task-wait is another command name, so it never reaches this.
+# cfwf CLI: gone from the image (#2361), and agents use the cfwf MCP server's mcp__cfwf__* tools
+# instead (#2174). Every subcommand is refused, naming the MCP tool to call; the ones with no MCP
+# tool yet name the issue that adds one, the human-only ones say so, and `task wait` names
+# cfwf-task-wait, the script of its own that replaced it. A non-literal group or subcommand fails
+# closed. cfwf-task-wait is another command name, so it never reaches this.
 cfwf_mcp_hint() {
   local command="$1"
   case "$command" in
-    "issue plan-status" | workflow-status) printf 'allowed' ;;
+    "issue plan-status") printf 'mcp__cfwf__issue_plan_status (or mcp__cfwf__issue_plan_approval for the approval verdict)' ;;
+    workflow-status) printf 'mcp__cfwf__workflow_status_set (or mcp__cfwf__workflow_status_check to read the status)' ;;
     "task wait") printf 'script:cfwf-task-wait' ;;
     "pr post-merge-runs") printf 'pending:credfeto/credfeto-workflow-mcp#208' ;;
     "comment view" | "comment edit") printf 'pending:credfeto/credfeto-workflow-mcp#209' ;;
@@ -1395,7 +1393,6 @@ check_cfwf() {
   esac
   hint=$(cfwf_mcp_hint "$command")
   case "$hint" in
-    allowed) return 0 ;;
     pending:*) block "the cfwf CLI is retired for agents (#2174) and 'cfwf ${command}' has no MCP tool yet (${hint#pending:} adds it) - stop and report that you needed it" ;;
     human) block "'cfwf ${command}' is for humans only, and the cfwf CLI is retired for agents (#2174)" ;;
     script:*) block_retry "the cfwf CLI is retired for agents (#2174) - use ${hint#script:} --output <file> --timeout <seconds> instead of 'cfwf ${command}'" ;;

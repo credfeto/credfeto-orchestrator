@@ -364,7 +364,6 @@ Standalone scripts maintained in this repo (`containers/base/development-full/sc
 
 - `pre-commit-check`: runs the active `pre-commit` hook chain with `--all-files` against the current checkout. See [pre-commit-check](../../../docs/development/scripts/pre-commit-check.md).
 - `querydb`: runs `sqlcmd` with the connection settings from `.database` files. See [querydb](../../../docs/development/scripts/querydb.md).
-- `cfwf` (Credfeto WorkFlow): what is left of the workflow command line. Agents do every GitHub operation through the cfwf MCP server's `mcp__cfwf__*` tools, since raw `gh` is denied to them (#1805); `cfwf` keeps only the two commands that server has no tool for yet, `cfwf workflow-status --set|--check` (moving an item on the Workflow board and reading its status back) and `cfwf issue plan-status` (reading an issue's plan and, with `--approval`, whether a human has signed it off), plus `help`, and runs `gh` itself. Every other command is gone, and a follow-up removes the script once the MCP server has tools for those two. See [cfwf](../../../docs/development/scripts/cfwf.md).
 - `cfwf-task-wait`: waits for a background Bash command to finish (`cfwf-task-wait --output <file> [--timeout <seconds>]`), so an agent never polls; it refuses a background sub-agent's output file, whose result arrives on its own. See [cfwf-task-wait](../../../docs/development/scripts/cfwf-task-wait.md).
 
 Every name is registered on `claude-hooks/command-allowlist` and `claude-managed-settings.json`'s `permissions.allow` (`command-allowlist-parity.bats` keeps those two in step), and `pre-commit-check` is one of the commands `enforce-background-for-long-running-commands` requires `run_in_background: true` for (its `pre-commit` run has the same unbounded duration as invoking `pre-commit` directly); see `claude-hooks.instructions.md`.
@@ -443,7 +442,6 @@ Paths locked down by this image. NuGet.Config and the .NET tool paths are locked
 | `/opt/composite-action-lint` | root:root | (installed by upstream) | Composite action linter binary from upstream image |
 | `/usr/local/bin/pre-commit-check` | root:root | 0755 | Repo-local wrapper script (from `scripts/pre-commit-check`); read/execute only |
 | `/usr/local/bin/querydb` | root:root | 0755 | Repo-local wrapper script (from `scripts/querydb`); read/execute only |
-| `/usr/local/bin/cfwf` | root:root | 0755 | Repo-local workflow helper (from `scripts/cfwf`); read/execute only |
 | `/usr/local/bin/cfwf-task-wait` | root:root | 0755 | Repo-local background-command wait (from `scripts/cfwf-task-wait`); read/execute only |
 
 ### Limits of the root-owned `~/.claude`
@@ -486,7 +484,7 @@ Executed as root. Fails the build immediately if anything is missing or broken.
 
 **sqlite3 self-check** - `sqlite3 :memory: "SELECT 1;"` must return `1`.
 
-**Repo-local `scripts/` scripts** - `pre-commit-check`, `querydb`, `cfwf` and `cfwf-task-wait` support no `--version` probe, so `/usr/local/bin/pre-commit-check`, `/usr/local/bin/querydb`, `/usr/local/bin/cfwf` and `/usr/local/bin/cfwf-task-wait` are instead checked for presence and the executable bit only.
+**Repo-local `scripts/` scripts** - `pre-commit-check`, `querydb` and `cfwf-task-wait` support no `--version` probe, so `/usr/local/bin/pre-commit-check`, `/usr/local/bin/querydb` and `/usr/local/bin/cfwf-task-wait` are instead checked for presence and the executable bit only.
 
 **HTTPS clone** - a sacrificial public repository (`github.com/dnyw4l3n13/scratch`) is cloned over HTTPS with `GIT_CONFIG_SYSTEM=/dev/null` to verify outbound TLS connectivity. The clone is removed immediately after.
 

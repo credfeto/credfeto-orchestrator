@@ -64,9 +64,9 @@ setup() {
 @test "the shell file list covers the test files, the helpers and the extensionless scripts (#1982)" {
     run shell_files
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"test/cfwf-help.bats"* ]]
-    [[ "${output}" == *"test/cfwf_helper.bash"* ]]
-    [[ "${output}" == *"containers/base/development-full/scripts/cfwf"* ]]
+    [[ "${output}" == *"test/cfwf-task-wait.bats"* ]]
+    [[ "${output}" == *"test/test_helper.bash"* ]]
+    [[ "${output}" == *"containers/base/development-full/scripts/cfwf-task-wait"* ]]
     [[ "${output}" == *$'\n'"oneshot"$'\n'* ]]
 }
 
@@ -86,5 +86,5 @@ setup() {
     SHELL_FILE_LIMIT=10
     run oversized_shell_files
     [ "${status}" -eq 0 ]
-    [[ "${output}" == *"test/cfwf-help.bats: "*" bytes (limit 10)"* ]]
+    [[ "${output}" == *"test/cfwf-task-wait.bats: "*" bytes (limit 10)"* ]]
 }

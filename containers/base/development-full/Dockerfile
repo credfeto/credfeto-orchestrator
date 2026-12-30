@@ -345,12 +345,11 @@ ENV SHELLCHECK_MEMORY_LIMIT_BYTES=6442450944
 # composite-action-lint all land under /usr/local/bin/ too). root:root 0755
 # per the Lock-Down Requirements. None of these scripts supports a --version
 # probe, so the Stage 1 sanity check below verifies presence + executable bit
-# instead. Every name is on this image's command-allowlist; agents may run only
-# the two cfwf commands claude-managed-settings.json lists (#2174, #2176), and
-# cfwf-task-wait, which waits for a background Bash command to finish.
+# instead. Every name is on this image's command-allowlist. cfwf-task-wait waits
+# for a background Bash command to finish; the cfwf command line itself is gone
+# (agents use the cfwf MCP tools) and is denied to agents (#2361).
 COPY --chown=root:root --chmod=0755 scripts/pre-commit-check /usr/local/bin/pre-commit-check
 COPY --chown=root:root --chmod=0755 scripts/querydb /usr/local/bin/querydb
-COPY --chown=root:root --chmod=0755 scripts/cfwf /usr/local/bin/cfwf
 COPY --chown=root:root --chmod=0755 scripts/cfwf-task-wait /usr/local/bin/cfwf-task-wait
 
 # ---- Token broker -------------------------------------------------------------
@@ -410,7 +409,6 @@ RUN { \
       echo "claude agents linked: $(cat /opt/.claude-agent-count || echo 'unknown')"; \
       echo "pre-commit-check: present-only, no --version support"; \
       echo "querydb: present-only, no --version support"; \
-      echo "cfwf: present-only, no --version support"; \
       echo "cfwf-task-wait: present-only, no --version support"; \
       echo "token-broker: present-only, no --version support"; \
     } > /opt/installed-versions.txt \
@@ -471,7 +469,7 @@ RUN set -e; \
         echo "FATAL sanity: required binary 'ssh-add' is missing" >&2; exit 1; \
     fi; \
     echo "== repo-local bin/ scripts (no --version support, so presence + executable-bit only) =="; \
-    for script in pre-commit-check querydb cfwf cfwf-task-wait; do \
+    for script in pre-commit-check querydb cfwf-task-wait; do \
         [ -x "/usr/local/bin/$script" ] \
             || { echo "FATAL sanity: /usr/local/bin/$script is missing or not executable" >&2; exit 1; }; \
     done; \
@@ -586,8 +584,8 @@ RUN set -e; \
         || { echo "FATAL sanity: managed-settings.json does not allow the kb MCP tools (mcp__kb__*)" >&2; exit 1; }; \
     jq -e '.permissions.allow | index("mcp__codegraph__*")' /etc/claude-code/managed-settings.json >/dev/null \
         || { echo "FATAL sanity: managed-settings.json does not allow the codegraph MCP tools (mcp__codegraph__*)" >&2; exit 1; }; \
-    jq -e '(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.allow | index("Bash(cfwf *)") | not) and (.permissions.allow | index("Bash(cfwf-task-wait *)")) and ([.permissions.allow[] | select(test("^Bash\\(([^ )]*/)?gh([ )*]|$)"))] | length == 0)' /etc/claude-code/managed-settings.json >/dev/null \
-        || { echo "FATAL sanity: managed-settings.json must deny raw gh (Bash(gh) and Bash(gh *)), allow no gh entry, allow cfwf-task-wait and not Bash(cfwf *) (#1805, #2174, #2176)" >&2; exit 1; }; \
+    jq -e '(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.deny | index("Bash(cfwf)") and index("Bash(cfwf *)")) and ([.permissions.allow[] | select(startswith("Bash(cfwf ") or . == "Bash(cfwf)")] | length == 0) and (.permissions.allow | index("Bash(cfwf-task-wait *)")) and ([.permissions.allow[] | select(test("^Bash\\(([^ )]*/)?gh([ )*]|$)"))] | length == 0)' /etc/claude-code/managed-settings.json >/dev/null \
+        || { echo "FATAL sanity: managed-settings.json must deny raw gh (Bash(gh) and Bash(gh *)), allow no gh entry, deny the cfwf command line (Bash(cfwf) and Bash(cfwf *)) with no cfwf allow, and allow cfwf-task-wait (#1805, #2174, #2361)" >&2; exit 1; }; \
     for raw in gh git; do \
         cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF "${raw}" \
             || { echo "FATAL sanity: the hooks must block raw ${raw}: it belongs on command-blocklist (#1805, #2111)" >&2; exit 1; }; \
