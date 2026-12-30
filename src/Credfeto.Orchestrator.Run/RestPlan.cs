@@ -3,15 +3,6 @@ using System.Diagnostics;
 namespace Credfeto.Orchestrator.Run;
 
 // The commands the rest of the pull-request path runs, found as bash finds them (slice 124 of ~128 of #252,
-// PullRequestRest): the tool, jq, grep, awk, the hash command hash_sha256
-// picks (sha256sum, or shasum when command -v finds no sha256sum; HashName its name) and curl
+// PullRequestRest): the tool, jq, grep and curl (the waiting notice's hash is computed in this process since slice 130)
 [DebuggerDisplay("Command={Command}")]
-internal sealed record RestPlan(
-    byte[] Command,
-    byte[] Jq,
-    byte[] Grep,
-    byte[] Awk,
-    byte[] Hash,
-    string HashName,
-    byte[] Curl
-);
+internal sealed record RestPlan(byte[] Command, byte[] Jq, byte[] Grep, byte[] Curl);

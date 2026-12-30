@@ -3,28 +3,17 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Run;
 
-// Session's files (slice 127 of 128 of #252): temporary files and directories made by mktemp as lib/podman made them
-// (TMPDIR set to the directory given, mode 0600 or 0700), what is at a path judged by test as bash judged it, the
-// per-item directory's idleness by find as transcript_item_idle judged it, and plain reads and writes
+// Session's files (slice 127 of 128 of #252, in this process since slice 130 of 141): temporary files and directories
+// made as mktemp made them (TMPDIR set to the directory given, mode 0600 or 0700), what is at a path judged as test
+// judged it, the files under a directory and the per-item directory's idleness as transcript_item_idle's find judged
+// them, and plain reads and writes
 public sealed partial class SessionTools
 {
-    // transcript_item_idle: exit 0 idle, 1 not, 2 when find cannot read the directory
-    private const string IDLE_SCRIPT =
-        "d=$1; m=$2; c=$3; "
-        + "f=$(find \"$d\" -type f -print -quit 2>/dev/null) || exit 2; "
-        + "if [ \"$c\" = 1 ] || [ -z \"$f\" ]; then "
-        + "r=$(find \"$d\" -maxdepth 0 ! -mmin \"+$m\" -print 2>/dev/null) || exit 2; [ -z \"$r\" ] || exit 1; fi; "
-        + "[ -n \"$f\" ] || exit 0; "
-        + "r=$(find \"$d\" -type f ! -mmin \"+$m\" -print -quit 2>/dev/null) || exit 2; [ -z \"$r\" ]";
-
-    // What test says is at the path: -L first (then -e), unless links are followed
-    private const string KIND_SCRIPT =
-        "p=$1; if [ \"$2\" = 0 ] && [ -L \"$p\" ]; then if [ -e \"$p\" ]; then echo link; else echo dangling; fi; "
-        + "elif [ -S \"$p\" ]; then echo socket; elif [ -d \"$p\" ]; then echo directory; "
-        + "elif [ -f \"$p\" ]; then echo file; elif [ -e \"$p\" ]; then echo other; else echo missing; fi";
+    private const long NANOSECONDS_PER_TICK = 100;
 
     public string? TemporaryFile(string directory, string suffix)
     {
@@ -115,24 +104,23 @@ public sealed partial class SessionTools
         };
     }
 
+    // test -L (when links are not followed), then -S, -d, -f and -e, each through statx(2)
     public SessionPathKind Kind(string path, bool follow)
     {
-        SessionOutput output = Run(
-            path: Shell,
-            arguments: ["sh", "-c", KIND_SCRIPT, "sh", path, follow ? "1" : "0"],
-            environment: ProcessEnvironment.ReadOwn(),
-            io: ShellIo.Of(input: ShellInput.Null, output: ShellOutput.Capture, errors: ShellErrors.Null)
-        );
+        byte[] name = Encoding.UTF8.GetBytes(path);
 
-        return output.Trimmed switch
+        if (!follow && Status(path: name, follow: false) is { IsSymbolicLink: true })
         {
-            "link" => SessionPathKind.Link,
-            "dangling" => SessionPathKind.DanglingLink,
-            "socket" => SessionPathKind.Socket,
-            "directory" => SessionPathKind.Directory,
-            "file" => SessionPathKind.File,
-            "other" => SessionPathKind.Other,
-            _ => SessionPathKind.Missing,
+            return Status(path: name, follow: true) is null ? SessionPathKind.DanglingLink : SessionPathKind.Link;
+        }
+
+        return Status(path: name, follow: true) switch
+        {
+            null => SessionPathKind.Missing,
+            { IsSocket: true } => SessionPathKind.Socket,
+            { IsDirectory: true } => SessionPathKind.Directory,
+            { IsRegularFile: true } => SessionPathKind.File,
+            _ => SessionPathKind.Other,
         };
     }
 
@@ -158,52 +146,122 @@ public sealed partial class SessionTools
         }
     }
 
+    // find <directory> -name .git -prune -o -type f -print0: the regular files under the directory (links not followed,
+    // anything named .git left out, a directory that cannot be read skipped), relative to it, in ordinal order
     public IReadOnlyList<string> Files(string directory)
     {
-        SessionOutput found = this.Program(
-            name: "find",
-            arguments: [directory, "-name", ".git", "-prune", "-o", "-type", "f", "-print0"],
-            input: null
-        );
-        string prefix = directory + "/";
+        byte[] start = Encoding.UTF8.GetBytes(directory);
+        FileWalk walk = new(Recent: null);
 
-        return
-        [
-            .. found
-                .Text.Split('\0', StringSplitOptions.RemoveEmptyEntries)
-                .Select(path =>
-                    path.StartsWith(value: prefix, comparisonType: StringComparison.Ordinal)
-                        ? path[prefix.Length..]
-                        : path
-                )
-                .Order(StringComparer.Ordinal),
-        ];
+        if (Status(path: start, follow: false) is { IsDirectory: true })
+        {
+            Walk(directory: start, prefix: string.Empty, walk: walk);
+        }
+
+        return [.. walk.Files.Order(StringComparer.Ordinal)];
     }
 
+    // transcript_item_idle: true when idle, false when not, null when the directory could not be read. Not idle when a
+    // regular file under it (links not followed) was modified within the minutes, or the directory itself was (counted
+    // when directoryTimeCounts, or when it holds no file); find's ! -mmin +<minutes> is "no more than that many minutes
+    // ago" to the nanosecond
     public bool? Idle(string directory, int minutes, bool directoryTimeCounts)
     {
-        SessionOutput output = Run(
-            path: Shell,
-            arguments:
-            [
-                "sh",
-                "-c",
-                IDLE_SCRIPT,
-                "sh",
-                directory,
-                minutes.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                directoryTimeCounts ? "1" : "0",
-            ],
-            environment: ProcessEnvironment.ReadOwn(),
-            io: ShellIo.Of(input: ShellInput.Null, output: ShellOutput.Null, errors: ShellErrors.Null)
-        );
+        byte[] start = Encoding.UTF8.GetBytes(directory);
+        DateTimeOffset now = this._time.GetUtcNow();
+        TimeSpan window = TimeSpan.FromMinutes(minutes);
+        ShellFileStatus? own = Status(path: start, follow: false);
 
-        return output.Status switch
+        if (own is not { } itself)
         {
-            0 => true,
-            1 => false,
-            _ => null,
-        };
+            return null;
+        }
+
+        FileWalk walk = new(Recent: status => IsRecent(status: status, now: now, window: window));
+
+        if (itself.IsDirectory)
+        {
+            Walk(directory: start, prefix: string.Empty, walk: walk);
+        }
+        else if (itself.IsRegularFile)
+        {
+            walk.Found(name: directory, status: itself);
+        }
+
+        bool directoryRecent =
+            (directoryTimeCounts || walk.Files.Count == 0) && IsRecent(status: itself, now: now, window: window);
+
+        if (directoryRecent || walk.AnyRecent)
+        {
+            return false;
+        }
+
+        return walk.Failed ? null : true;
+    }
+
+    private static bool IsRecent(ShellFileStatus status, DateTimeOffset now, TimeSpan window)
+    {
+        DateTimeOffset modified = DateTimeOffset
+            .FromUnixTimeSeconds(status.ModifySeconds)
+            .AddTicks(status.ModifyNanoseconds / NANOSECONDS_PER_TICK);
+
+        return now - modified <= window;
+    }
+
+    // Every regular file under the directory, depth first, stopping once a recent one is found
+    private static void Walk(byte[] directory, string prefix, FileWalk walk)
+    {
+        IReadOnlyList<byte[]>? names = UnixFiles.DirectoryNames(directory);
+
+        if (names is null)
+        {
+            walk.Failed = true;
+
+            return;
+        }
+
+        foreach (byte[] name in names)
+        {
+            if (walk.AnyRecent)
+            {
+                return;
+            }
+
+            if (IsSkipped(name))
+            {
+                continue;
+            }
+
+            byte[] child = [.. directory, (byte)'/', .. name];
+            string relative = prefix + Encoding.UTF8.GetString(name);
+
+            switch (Status(path: child, follow: false))
+            {
+                case null:
+                    walk.Failed = true;
+
+                    break;
+                case { IsDirectory: true }:
+                    Walk(directory: child, prefix: relative + "/", walk: walk);
+
+                    break;
+                case { IsRegularFile: true } file:
+                    walk.Found(name: relative, status: file);
+
+                    break;
+            }
+        }
+    }
+
+    // ".", ".." and anything named .git
+    private static bool IsSkipped(ReadOnlySpan<byte> name)
+    {
+        return name.SequenceEqual("."u8) || name.SequenceEqual(".."u8) || name.SequenceEqual(".git"u8);
+    }
+
+    private static ShellFileStatus? Status(byte[] path, bool follow)
+    {
+        return UnixFiles.StatusAt(directory: UnixFiles.WorkingDirectory, path: path, follow: follow, error: out _);
     }
 
     // TMPDIR=<directory> mktemp [-d] --suffix=<suffix> (the caller's TMPDIR for none), made in this process: the path,

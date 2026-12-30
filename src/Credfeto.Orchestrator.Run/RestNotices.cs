@@ -66,15 +66,7 @@ internal static class RestNotices
     // The waiting notice's dedup: the hash of what it shows, sent and recorded unless the state file holds that hash
     private static void SendUnlessSent(RestRun run, byte[] payload, byte[] content)
     {
-        byte[]? hash = RestDiscordHash.Of(run: run, content: content);
-
-        if (hash is null)
-        {
-            run.Warn("Discord: failed to hash waiting notification for dedup"u8);
-
-            return;
-        }
-
+        byte[] hash = RestDiscordHash.Of(content);
         byte[] stateFile = RestDiscord.StateFile(run: run, key: "work_item_waiting");
 
         if (
