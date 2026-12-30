@@ -6,20 +6,15 @@ using System.Text;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // Answers PullRequestStandOff's commands from its properties and records each call, and each warning, in turn as
-// "<how> <path> <arguments>" (how: read for "< /dev/null", input for a pipe with stderr through, quiet for a pipe with
-// stderr on /dev/null) or "warn <message>", the arguments space-separated; Inputs keeps what the piped calls got on
+// "<how> <path> <arguments>" (how: read for "< /dev/null", input for a pipe with stderr through) or "warn <message>", the arguments space-separated; Inputs keeps what the piped calls got on
 // their stdin, Environments what each command got
 internal sealed class FakePullRequestStandOffTools : IPullRequestStandOffTools
 {
     // The commands Find finds, by name
-    public Dictionary<string, string> Found { get; } = new(StringComparer.Ordinal) { ["jq"] = "/bin/jq" };
+    public Dictionary<string, string> Found { get; } = [with(StringComparer.Ordinal)];
 
-    // The trusted-logins read's answer, get_trusted_apps' jq's, trusted_users_from's jq -c's and pr-standoff's
+    // The trusted-logins read's answer and pr-standoff's
     public ChildOutput Logins { get; set; } = Output(status: 0, text: "[\"a\",\"b\"]\n");
-
-    public ChildOutput Apps { get; set; } = Output(status: 0, text: "[\"copilot-pull-request-reviewer\"]\n");
-
-    public ChildOutput Users { get; set; } = Output(status: 0, text: "[\"a\"]\n");
 
     public ChildOutput StandOff { get; set; } = Output(status: 0, text: "none\n");
 
@@ -78,7 +73,7 @@ internal sealed class FakePullRequestStandOffTools : IPullRequestStandOffTools
         return this.Logins;
     }
 
-    // jq (get_trusted_apps) or the tool (pr-standoff), by the first argument
+    // The tool's pr-standoff
     public ChildOutput ReadFromInput(
         ReadOnlySpan<byte> path,
         IReadOnlyList<ReadOnlyMemory<byte>> arguments,
@@ -89,20 +84,7 @@ internal sealed class FakePullRequestStandOffTools : IPullRequestStandOffTools
         this.Record(how: "input", path: path, arguments: arguments, environment: environment);
         this.Inputs.Add(Encoding.UTF8.GetString(input.Span));
 
-        return arguments[0].Span.SequenceEqual("jq"u8) ? this.Apps : this.StandOff;
-    }
-
-    public ChildOutput ReadFromInputQuietly(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment,
-        ReadOnlyMemory<byte> input
-    )
-    {
-        this.Record(how: "quiet", path: path, arguments: arguments, environment: environment);
-        this.Inputs.Add(Encoding.UTF8.GetString(input.Span));
-
-        return this.Users;
+        return this.StandOff;
     }
 
     public void Warn(ReadOnlySpan<byte> message)

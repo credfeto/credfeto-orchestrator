@@ -28,14 +28,6 @@ public interface IPullRequestStandOffTools : ICommandLookup
         ReadOnlyMemory<byte> input
     );
 
-    // "$(printf '%s' input | command 2>/dev/null)": stdin a pipe the input is written to, stdout read, stderr /dev/null
-    ChildOutput ReadFromInputQuietly(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment,
-        ReadOnlyMemory<byte> input
-    );
-
     // lib/core's warn of the message, on this process's stderr, coloured when it is a terminal ([ -t 2 ])
     void Warn(ReadOnlySpan<byte> message);
 }

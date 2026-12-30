@@ -6,12 +6,11 @@ using System.Text;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // Answers PullRequestBlocked's commands from tables and records each call, and each warning, in turn as
-// "<how> <path> <arguments>" (how: read, run, pipeline, the pipeline's two sides joined by " | " and a missing left
-// side shown as "-") or "warn <message>", the arguments space-separated; Environments keeps what each command got
+// "<how> <path> <arguments>" (how: read, run or quiet, the live labels read) or "warn <message>", the arguments space-separated; Environments keeps what each command got
 internal sealed class FakePullRequestBlockedTools : IPullRequestBlockedTools
 {
     // The commands Find finds, by name
-    public Dictionary<string, string> Found { get; } = new(StringComparer.Ordinal) { ["grep"] = "/bin/grep" };
+    public Dictionary<string, string> Found { get; } = [with(StringComparer.Ordinal)];
 
     // state marker's status
     public int Marker { get; set; } = 1;
@@ -19,7 +18,8 @@ internal sealed class FakePullRequestBlockedTools : IPullRequestBlockedTools
     // The status of each state write, by "<command> <kind>" (save-invocations alone), 0 when not given
     public Dictionary<string, int> Writes { get; } = [with(StringComparer.Ordinal)];
 
-    public int PipelineStatus { get; set; } = 1;
+    // What the live labels read prints
+    public string Labels { get; set; } = "true\n";
 
     public bool SameDirectory { get; set; } = true;
 
@@ -86,25 +86,16 @@ internal sealed class FakePullRequestBlockedTools : IPullRequestBlockedTools
         return this.Writes.TryGetValue(key: key, value: out int status) ? status : 0;
     }
 
-    public int Pipeline(
-        ReadOnlyMemory<byte>? left,
-        IReadOnlyList<ReadOnlyMemory<byte>> leftArguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> leftEnvironment,
-        ReadOnlySpan<byte> right,
-        IReadOnlyList<ReadOnlyMemory<byte>> rightArguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> rightEnvironment
+    public ChildOutput ReadQuietly(
+        ReadOnlySpan<byte> path,
+        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
+        IReadOnlyList<ReadOnlyMemory<byte>> environment
     )
     {
-        this.Calls.Add(
-            "pipeline "
-                + (left is { } found ? Command(path: found.Span, arguments: leftArguments) : "-")
-                + " | "
-                + Command(path: right, arguments: rightArguments)
-        );
-        this.Environments.Add(leftEnvironment);
-        this.Environments.Add(rightEnvironment);
+        this.Calls.Add("quiet " + Command(path: path, arguments: arguments));
+        this.Environments.Add(environment);
 
-        return this.PipelineStatus;
+        return new(Status: 0, Started: true, Output: Encoding.UTF8.GetBytes(this.Labels));
     }
 
     public void Warn(ReadOnlySpan<byte> message)

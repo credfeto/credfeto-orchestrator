@@ -9,24 +9,10 @@ namespace Credfeto.Orchestrator.Run;
 // $(enrich_substatus_with_round_progress <number> <substatus> <branch> <comments>) for RestNotices' waiting notice
 // (slice 124 of ~128 of #252): a round-tracked sub-status gets "(round <count> of <cap>)", the count from
 // count_pr_comments_matching (jq over the comments, or over gh's read of them when the caller had none), and AI
-// Coverage the summary coverage_summary_for_branch reads from the branch's COVERAGE.md
+// Coverage the summary coverage_summary_for_branch reads from the branch's COVERAGE.md. jq, grep and sed run in this
+// process since slice 131 of 141 (RunJqPrograms, RunGrepMatches)
 internal static class RestNoticesRounds
 {
-    private const string COUNT_PROGRAM = "[.comments[]? | select(.body // \"\" | contains($m))] | length";
-
-    private const string COVERAGE_PATTERN = @"\*\*Overall \([^)]+\)\*\* \| \*\*[0-9]+(\.[0-9]+)?%\*\*";
-
-    private const string COVERAGE_EXPRESSION = @"s/\*\*Overall \(([^)]+)\)\*\* \| \*\*([0-9.]+%)\*\*/\1 \2/";
-
-    private static readonly IReadOnlyList<ReadOnlyMemory<byte>> CountArguments =
-    [
-        RestRun.Ascii("jq"),
-        RestRun.Ascii("--arg"),
-        RestRun.Ascii("m"),
-    ];
-
-    private static readonly byte[] CountProgram = RestRun.Ascii(COUNT_PROGRAM);
-
     public static async ValueTask<byte[]> EnrichAsync(
         RestRun run,
         byte[] substatus,
@@ -79,7 +65,8 @@ internal static class RestNoticesRounds
         };
     }
 
-    // count_pr_comments_matching <number> <marker> <comments>: jq's count, "0" for anything that is not digits
+    // count_pr_comments_matching <number> <marker> <comments>: jq's count, "0" for anything that is not digits (jq's
+    // status is not looked at: a failure keeps what it printed before it)
     private static async ValueTask<byte[]> CountAsync(
         RestRun run,
         string marker,
@@ -92,13 +79,8 @@ internal static class RestNoticesRounds
                 ? [.. "{\"comments\":"u8, .. comments, (byte)'}']
                 : await FetchCommentsAsync(run: run, cancellationToken: cancellationToken);
         byte[] markerText = Encoding.UTF8.GetBytes(marker);
-        ShellIo piped = ShellIo.Piped(bytes: source, output: ShellOutput.Capture, errors: ShellErrors.Null);
-        ChildOutput output = run.Run(
-            path: run.Plan.Jq,
-            arguments: [.. CountArguments, markerText, CountProgram],
-            io: piped
-        );
-        byte[] count = CommandSubstitution.Text(output.Output.Span);
+        byte[] printed = RunJqPrograms.Count(source: source, marker: markerText);
+        byte[] count = CommandSubstitution.Text(printed);
 
         bool digits =
             count.Length > 0
@@ -157,7 +139,6 @@ internal static class RestNoticesRounds
 
         IReadOnlyList<string>? directories = ShellCommands.Directories(path: run.Request.Path, home: run.Request.Home);
         byte[]? gitPath = directories is null ? null : run.Tools.Find(directories: directories, name: "git");
-        byte[]? sedPath = directories is null ? null : run.Tools.Find(directories: directories, name: "sed");
 
         if (gitPath is null)
         {
@@ -177,61 +158,35 @@ internal static class RestNoticesRounds
             io: ShellIo.ReadQuietly
         );
 
-        return shown.Status == 0
-            ? Summary(run: run, content: CommandSubstitution.Text(shown.Output.Span), sed: sedPath)
-            : [];
+        return shown.Status == 0 ? Summary(run: run, content: CommandSubstitution.Text(shown.Output.Span)) : [];
     }
 
-    // The process substitution printf | grep -oE | sed -E, its lines read by while IFS= read -r line
-    private static byte[] Summary(RestRun run, byte[] content, byte[]? sed)
+    // The process substitution printf | grep -oE | sed -E, its lines read by while IFS= read -r line and joined by
+    // ", " (RunGrepMatches.Coverage: every line sed prints ends with a newline and holds a label), in the locale bash
+    // gave grep and sed: a locale the tool does not know is taken as C, as glibc takes one that is not installed (it
+    // can differ only for a label that is not UTF-8 in such a locale that is installed and UTF-8)
+    private static byte[] Summary(RestRun run, byte[] content)
     {
-        if (sed is null)
-        {
-            // bash prints its not-found message: refused before the first write, nothing after it
-            return run.Wrote ? [] : throw new RestRefusedException("sed is not found");
-        }
+        bool utf8 = ExportedLocale.IsUtf8(run.Request.Environment) ?? false;
 
-        ChildOutput matched = run.Run(
-            path: run.Plan.Grep,
-            arguments: [RestRun.Ascii("grep"), RestRun.Ascii("-oE"), RestRun.Ascii(COVERAGE_PATTERN)],
-            io: ShellIo.Piped(bytes: content, output: ShellOutput.Capture, errors: ShellErrors.Inherit) with
-            {
-                Asynchronous = true,
-            }
-        );
-        ChildOutput edited = run.Run(
-            path: sed,
-            arguments: [RestRun.Ascii("sed"), RestRun.Ascii("-E"), RestRun.Ascii(COVERAGE_EXPRESSION)],
-            io: ShellIo.Piped(bytes: matched.Output, output: ShellOutput.Capture, errors: ShellErrors.Inherit) with
-            {
-                Asynchronous = true,
-            }
-        );
+        IReadOnlyList<byte[]> summaries = RunGrepMatches.Coverage(content: content, utf8: utf8);
 
-        return Joined(RestRun.DropNul(edited.Output.Span));
+        return Joined(summaries);
     }
 
-    // The non-empty lines ended by a newline (read fails on a last line without one), joined by ", "
-    private static byte[] Joined(byte[] text)
+    private static byte[] Joined(IReadOnlyList<byte[]> summaries)
     {
         List<byte> joined = [];
-        int start = 0;
-        int newline;
 
-        while ((newline = Array.IndexOf(array: text, value: (byte)'\n', startIndex: start)) >= 0)
+        foreach (byte[] summary in summaries)
         {
-            if (newline > start)
+            if (joined.Count > 0)
             {
-                if (joined.Count > 0)
-                {
-                    joined.Add((byte)',');
-                    joined.Add((byte)' ');
-                }
-
-                joined.AddRange(text[start..newline]);
+                joined.Add((byte)',');
+                joined.Add((byte)' ');
             }
 
-            start = newline + 1;
+            joined.AddRange(summary);
         }
 
         return [.. joined];

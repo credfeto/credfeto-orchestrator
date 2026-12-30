@@ -218,7 +218,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
     public async Task ALabelThatCannotBeConfirmedIsWarnedAboutAsync()
     {
         FakePullRequestRestTools tools = Worked().Answer(start: GATE, RestCases.Output(status: 0, text: "timed-out\n"));
-        tools.PipelineStatus = 1;
+        tools.Labels = "false\n";
         PullRequestRestRequest request = RestCases.Request() with { BlockedWebhooks = "hook-b"u8.ToArray() };
 
         _ = await RestCases.TakeAsync(

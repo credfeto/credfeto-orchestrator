@@ -36,20 +36,6 @@ public sealed class PullRequestStandOffToolsTests : TestBase
         );
     }
 
-    [Fact]
-    public static void AQuietReadFromInputHasStderrDevNull()
-    {
-        ChildOutput output = new PullRequestStandOffTools(0).ReadFromInputQuietly(
-            path: Shell,
-            arguments: Arguments(FDS + "cat"),
-            environment: Environment,
-            input: "x\n"u8.ToArray()
-        );
-
-        Assert.Equal(expected: 0, actual: output.Status);
-        Assert.Equal(expected: "pipe:\n/dev/null\nx\n", actual: Encoding.UTF8.GetString(output.Output.Span));
-    }
-
     // A command that ends without reading its input: the writer stops, nothing is left waiting
     [Fact]
     public static void AReadFromInputThatReadsNothingEnds()

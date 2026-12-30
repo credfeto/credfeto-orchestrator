@@ -9,8 +9,8 @@ using Xunit;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // The stand-off check of main's direct pull-request path (slice 123 of ~132): require_trusted_logins' trusted-logins
-// read and its warning, then pr_standoff_verdict: trusted_users_from's two jq children and the tool's pr-standoff, with
-// its warnings, answered with the verdict and the trusted logins
+// read and its warning, then pr_standoff_verdict: trusted_users_from's two jq programs (in this process since slice 131)
+// and the tool's pr-standoff, with its warnings, answered with the verdict and the trusted logins
 public sealed class PullRequestStandOffTests : TestBase
 {
     private const string TOOL = "/opt/tool /opt/tool ";
@@ -21,24 +21,9 @@ public sealed class PullRequestStandOffTests : TestBase
         + "discovery trusted-logins --repo acme/r1 --owner acme --whitelist w1, w2 --creator prpixie --attempts 3 "
         + "--delay-secs 2";
 
-    private const string APPS_PROGRAM = "split(\"\\n\") | map(select(length > 0 and . != $creator)) | unique";
-
-    private const string USERS_PROGRAM =
-        "\n        if type == \"array\" then\n"
-        + "            ($apps | map(ascii_downcase)) as $a\n"
-        + "            | map(select(type != \"string\" or ((ascii_downcase) as $l | $a | index($l) == null)))\n"
-        + "        else . end";
-
-    private const string APPS_JQ = "input /bin/jq jq -R -s --arg creator prpixie " + APPS_PROGRAM;
-
-    private const string USERS_JQ =
-        "quiet /bin/jq jq -c --argjson apps [\"copilot-pull-request-reviewer\"] " + USERS_PROGRAM;
-
     private const string STANDOFF = "input " + TOOL + "discovery pr-standoff --me bot --creator prpixie";
 
-    private const string WITH_USERS = STANDOFF + " --trusted-users [\"a\"]";
-
-    private const string BUILT_IN_APPS = "copilot-pull-request-reviewer\ngithub-advanced-security[bot]\n";
+    private const string WITH_USERS = STANDOFF + " --trusted-users [\"a\",\"b\"]";
 
     private const string LOGINS = "[\"a\",\"b\"]";
 
@@ -46,9 +31,9 @@ public sealed class PullRequestStandOffTests : TestBase
 
     private const string CANNOT_TELL = " - cannot tell who is developing the pull request";
 
-    private static readonly string[] Reads = [LOGINS_READ, APPS_JQ, USERS_JQ, WITH_USERS];
+    private static readonly string[] Reads = [LOGINS_READ, WITH_USERS];
 
-    // Every read as bash runs it: the logins, the Apps into jq, the logins into jq -c, the JSON into pr-standoff
+    // Every read as bash runs it: the logins, then (the Apps and the logins through jq) the JSON into pr-standoff
     [Fact]
     public static void APullRequestNooneStandsOffIsWorked()
     {
@@ -56,7 +41,7 @@ public sealed class PullRequestStandOffTests : TestBase
 
         Assert.Equal(expected: @"standoff\0none\0" + LOGINS + @"\0", actual: Take(tools));
         Assert.Equal(expected: [.. Reads], actual: tools.Calls);
-        Assert.Equal(expected: [BUILT_IN_APPS, LOGINS, JSON], actual: tools.Inputs);
+        Assert.Equal(expected: [JSON], actual: tools.Inputs);
     }
 
     [Theory]
@@ -148,56 +133,59 @@ public sealed class PullRequestStandOffTests : TestBase
         FakePullRequestStandOffTools tools = new() { Logins = FakePullRequestStandOffTools.Output(0, "[\"x\"]\n\n") };
 
         Assert.Equal(expected: @"standoff\0none\0[""x""]\0", actual: Take(tools));
-        Assert.Equal(expected: "[\"x\"]", actual: tools.Inputs[1]);
+        Assert.Equal(expected: STANDOFF + " --trusted-users [\"x\"]", actual: tools.Calls[1]);
     }
 
-    // jq -c not exiting 0 leaves --trusted-users out; exiting 0 with nothing gives it empty
+    // trusted_users_from's jq -c over the logins (probed with jq 1.8.2): an array loses the strings that are an App's
+    // login in ASCII lower case, a text that is not an array is printed as it is, each text compact on a line; text that
+    // is not JSON leaves --trusted-users out, and none at all gives it empty
     [Theory]
-    [InlineData(5, "[\"a\"]", "")]
-    [InlineData(2, "", "")]
-    [InlineData(0, "", " --trusted-users ")]
-    [InlineData(0, "\"s\"\n\n", " --trusted-users \"s\"")]
-    public static void TheTrustedUsersAreGivenWhenJqAnswered(int status, string printed, string given)
+    [InlineData("[\"a\",\"b\"]", " --trusted-users [\"a\",\"b\"]")]
+    [InlineData(
+        "[\"a\", \"Copilot-Pull-Request-Reviewer\", \"github-advanced-security[bot]\", 1, null, [\"x\"]]",
+        " --trusted-users [\"a\",1,null,[\"x\"]]"
+    )]
+    [InlineData("[\"\u00c9t\u00e9\", \"COPILOT-PULL-REQUEST-REVIEWER\"]", " --trusted-users [\"\u00c9t\u00e9\"]")]
+    [InlineData("\"s\"", " --trusted-users \"s\"")]
+    [InlineData("{\"x\": 1} [ \"y\" ] 5", " --trusted-users {\"x\":1}\n[\"y\"]\n5")]
+    [InlineData("  ", " --trusted-users ")]
+    [InlineData("[\"a\"] nope", "")]
+    [InlineData("[\"a\"", "")]
+    public static void TheTrustedUsersAreTheLoginsWithoutTheApps(string logins, string given)
     {
-        FakePullRequestStandOffTools tools = new() { Users = FakePullRequestStandOffTools.Output(status, printed) };
-
-        Assert.Equal(expected: @"standoff\0none\0" + LOGINS + @"\0", actual: Take(tools));
-        Assert.Equal(expected: [LOGINS_READ, APPS_JQ, USERS_JQ, STANDOFF + given], actual: tools.Calls);
-    }
-
-    // get_trusted_apps' status is not read: its output, newlines dropped, is the --argjson whatever it is
-    [Fact]
-    public static void TheAppsAnswerIsGivenAsItIs()
-    {
-        FakePullRequestStandOffTools tools = new() { Apps = FakePullRequestStandOffTools.Output(5, "not json\n") };
+        FakePullRequestStandOffTools tools = new() { Logins = FakePullRequestStandOffTools.Output(0, logins + "\n") };
 
         _ = Take(tools);
-        Assert.Equal(expected: "quiet /bin/jq jq -c --argjson apps not json " + USERS_PROGRAM, actual: tools.Calls[2]);
+        Assert.Equal(expected: [LOGINS_READ, STANDOFF + given], actual: tools.Calls);
     }
 
-    // _split_login_list: split at each comma, spaces (only) trimmed, empty ones left out; --apps only when not empty
+    // get_trusted_apps' jq -R -s over _trusted_app_lines: _split_login_list splits TRUSTED_APPS at each comma, trims
+    // spaces (only) and leaves empty ones out (--apps only when not empty); the lines are the Apps less the creator
     [Theory]
-    [InlineData("x", "x\n")]
-    [InlineData(" x , ,y,, z ", "x\ny\nz\n")]
-    [InlineData(",", "")]
-    [InlineData("  ", "")]
-    [InlineData("a\tb ,c", "a\tb\nc\n")]
-    [InlineData("\tx\t , \ty", "\tx\t\n\ty\n")]
-    [InlineData("a,", "a\n")]
-    public static void TheAppsAreSplitAsBashSplitsThem(string apps, string lines)
+    [InlineData("x", "[\"x\",\"y\"]", "[\"y\"]")]
+    [InlineData(" x , ,y,, z ", "[\"x\",\"Y\",\"z\",\" x \",\"w\"]", "[\" x \",\"w\"]")]
+    [InlineData(",", "[\"x\",\"\"]", "[\"x\",\"\"]")]
+    [InlineData("  ", "[\"x\"]", "[\"x\"]")]
+    [InlineData("a\tb ,c", "[\"a\\tb\",\"c\",\"a\"]", "[\"a\"]")]
+    [InlineData("\tx\t , \ty", "[\"\\tx\\t\",\"\\ty\",\"x\"]", "[\"x\"]")]
+    [InlineData("a,", "[\"a\",\"b\"]", "[\"b\"]")]
+    [InlineData("Bot-X", "[\"bot-x\",\"BOT-X\",\"c\"]", "[\"c\"]")]
+    [InlineData("prpixie,q", "[\"prpixie\",\"q\"]", "[\"prpixie\"]")]
+    public static void TheAppsAreSplitAsBashSplitsThem(string apps, string logins, string users)
     {
-        FakePullRequestStandOffTools tools = new();
+        FakePullRequestStandOffTools tools = new() { Logins = FakePullRequestStandOffTools.Output(0, logins) };
 
         _ = Take(tools: tools, request: Request() with { Apps = Encoding.UTF8.GetBytes(apps) });
-        Assert.Equal(expected: BUILT_IN_APPS + lines, actual: tools.Inputs[0]);
         Assert.EndsWith(
             expectedEndString: " --creator prpixie --apps " + apps + " --attempts 3 --delay-secs 2",
             actualString: tools.Calls[0],
             comparisonType: StringComparison.Ordinal
         );
+        Assert.Equal(expected: STANDOFF + " --trusted-users " + users, actual: tools.Calls[1]);
     }
 
-    // ${PR_CREATOR_LOGIN:-prpixie} only for pr-standoff; the trusted-logins read and jq get it as it is
+    // ${PR_CREATOR_LOGIN:-prpixie} only for pr-standoff; the trusted-logins read and jq get it as it is (an empty
+    // creator leaves every App in)
     [Fact]
     public static void AnEmptyCreatorIsTheDefaultOnlyForTheStandOff()
     {
@@ -209,14 +197,9 @@ public sealed class PullRequestStandOffTests : TestBase
             actualString: tools.Calls[0],
             comparisonType: StringComparison.Ordinal
         );
-        Assert.StartsWith(
-            expectedStartString: "input /bin/jq jq -R -s --arg creator  split",
-            actualString: tools.Calls[1],
-            comparisonType: StringComparison.Ordinal
-        );
         Assert.Contains(
             expectedSubstring: " --creator prpixie",
-            actualString: tools.Calls[3],
+            actualString: tools.Calls[1],
             comparisonType: StringComparison.Ordinal
         );
     }
@@ -224,9 +207,7 @@ public sealed class PullRequestStandOffTests : TestBase
     // What bash's $(...) would warn about, naming lib/github's path and line: only reads have run, so bash takes it
     [Theory]
     [InlineData("logins", 1)]
-    [InlineData("apps", 2)]
-    [InlineData("users", 3)]
-    [InlineData("standoff", 4)]
+    [InlineData("standoff", 2)]
     public static void ANulInWhatACommandPrintedIsRefused(string which, int calls)
     {
         ChildOutput nul = FakePullRequestStandOffTools.Output(0, "[\"a\"]\0\n");
@@ -235,14 +216,6 @@ public sealed class PullRequestStandOffTests : TestBase
         if (Is(which, "logins"))
         {
             tools.Logins = nul;
-        }
-        else if (Is(which, "apps"))
-        {
-            tools.Apps = nul;
-        }
-        else if (Is(which, "users"))
-        {
-            tools.Users = nul;
         }
         else
         {
@@ -257,9 +230,7 @@ public sealed class PullRequestStandOffTests : TestBase
     // lib/github's path and line, so the run refuses and bash runs the check itself
     [Theory]
     [InlineData("logins", 1)]
-    [InlineData("apps", 2)]
-    [InlineData("users", 3)]
-    [InlineData("standoff", 4)]
+    [InlineData("standoff", 2)]
     public static void ACommandThatCouldNotBeStartedIsRefused(string which, int calls)
     {
         ChildOutput unstarted = new(Status: 126, Started: false, Output: ReadOnlyMemory<byte>.Empty);
@@ -268,14 +239,6 @@ public sealed class PullRequestStandOffTests : TestBase
         if (Is(which, "logins"))
         {
             tools.Logins = unstarted;
-        }
-        else if (Is(which, "apps"))
-        {
-            tools.Apps = unstarted;
-        }
-        else if (Is(which, "users"))
-        {
-            tools.Users = unstarted;
         }
         else
         {
@@ -299,7 +262,6 @@ public sealed class PullRequestStandOffTests : TestBase
     [InlineData("count_error=1")]
     [InlineData("_PR_STANDOFF=none")]
     [InlineData("_TRUSTED_LOGINS_JSON=[]")]
-    [InlineData("BASH_FUNC_jq%%=() {  :\n}")]
     [InlineData("BASH_FUNC_printf%%=() {  :\n}")]
     [InlineData("BASH_FUNC_local%%=() {  :\n}")]
     public static void AnEnvironmentHoldingTheChecksNamesIsRefused(string entry)
@@ -316,6 +278,7 @@ public sealed class PullRequestStandOffTests : TestBase
 
     [Theory]
     [InlineData("BASH_FUNC_jq=x")]
+    [InlineData("BASH_FUNC_jq%%=() {  :\n}")]
     [InlineData("BASH_FUNC_gh%%=() {  :\n}")]
     [InlineData("BASH_FUNC_%%=x")]
     [InlineData("PR_JSON=x")]
@@ -354,7 +317,6 @@ public sealed class PullRequestStandOffTests : TestBase
     }
 
     [Theory]
-    [InlineData("no jq")]
     [InlineData("no tool")]
     [InlineData("another directory")]
     [InlineData("other files")]
@@ -372,11 +334,6 @@ public sealed class PullRequestStandOffTests : TestBase
             Settings = !Is(situation, "other settings"),
             Runnable = !Is(situation, "no tool"),
         };
-
-        if (Is(situation, "no jq"))
-        {
-            tools.Found.Clear();
-        }
 
         PullRequestStandOffRequest request = situation switch
         {
@@ -403,9 +360,7 @@ public sealed class PullRequestStandOffTests : TestBase
             expected: ["ORCHESTRATOR_CFWF_MCP_URL=https://mcp.example/mcp", "LANG=C.UTF-8", "B=2", "_=/opt/tool"],
             actual: Texts(tools.Environments[0])
         );
-        Assert.Equal(expected: ["LANG=C.UTF-8", "B=2", "_=/bin/jq"], actual: Texts(tools.Environments[1]));
-        Assert.Equal(expected: ["LANG=C.UTF-8", "B=2", "_=/bin/jq"], actual: Texts(tools.Environments[2]));
-        Assert.Equal(expected: ["LANG=C.UTF-8", "B=2", "_=/opt/tool"], actual: Texts(tools.Environments[3]));
+        Assert.Equal(expected: ["LANG=C.UTF-8", "B=2", "_=/opt/tool"], actual: Texts(tools.Environments[1]));
     }
 
     private static string Take(FakePullRequestStandOffTools tools)

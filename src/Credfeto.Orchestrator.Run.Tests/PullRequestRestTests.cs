@@ -66,7 +66,6 @@ public sealed class PullRequestRestTests : TestBase
         "rm -f /tmp/f4 /tmp/f5 /tmp/f6",
         "bnn " + TOOL + "predicate pr-has-pending-ci-checks",
         "nni " + TOOL + "checks has-running-check-runs --repo acme/r1 --sha abc123",
-        "bcn /bin/jq jq -c .headCheckRunsRunning = true",
         "date +%s",
         GATE + " --state-file /s/PullRequest_5.pending_ci --head-sha abc123 --now 1700000000 --timeout-minutes 60",
         "rm -f /s/PullRequest_5.pending_ci",
@@ -745,12 +744,7 @@ public sealed class PullRequestRestTests : TestBase
     // The answers of a pull request that goes on to the Work block, the time 1700000000
     private static FakePullRequestRestTools Worked()
     {
-        FakePullRequestRestTools tools = RestCases.Baseline(RestCases.Tools());
-
-        return tools.Answer(
-            start: "bcn /bin/jq jq -c .headCheckRunsRunning = true",
-            RestCases.Output(status: 0, text: Annotated() + "\n")
-        );
+        return RestCases.Baseline(RestCases.Tools());
     }
 
     // As Worked, the fingerprint the one saved, and the counters the tool reads

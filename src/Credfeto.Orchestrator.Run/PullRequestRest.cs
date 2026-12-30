@@ -33,7 +33,7 @@ namespace Credfeto.Orchestrator.Run;
 public sealed class PullRequestRest
 {
     // The commands the path runs besides ORCHESTRATOR_CMD and the hash, in RestPlan's order
-    private static readonly IReadOnlyList<string> PlanCommands = ["jq", "grep", "curl"];
+    private static readonly IReadOnlyList<string> PlanCommands = ["curl"];
 
     public const string ReviewCommentsFailed = "review-comments-failed";
 
@@ -235,7 +235,7 @@ public sealed class PullRequestRest
 
     private static RestPlan Plan(byte[] command, List<byte[]> found)
     {
-        return new(Command: command, Jq: found[0], Grep: found[1], Curl: found[2]);
+        return new(Command: command, Curl: found[0]);
     }
 
     // main's lines from the comment reads to the Work block: the verdict

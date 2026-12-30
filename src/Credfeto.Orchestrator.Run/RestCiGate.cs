@@ -159,7 +159,7 @@ internal static class RestCiGate
 
         return running switch
         {
-            0 => MarkRunning(run: run, json: json),
+            0 => MarkRunning(json),
             1 => json,
             _ => WarnedLookup(run: run, json: json),
         };
@@ -182,17 +182,13 @@ internal static class RestCiGate
         return status is 0 or 1 ? status : 2;
     }
 
-    // printf '%s' "${pr_json}" | jq -c '.headCheckRunsRunning = true' 2> /dev/null || printf '%s' "${pr_json}"
-    private static byte[] MarkRunning(RestRun run, byte[] json)
+    // printf '%s' "${pr_json}" | jq -c '.headCheckRunsRunning = true' 2> /dev/null || printf '%s' "${pr_json}", the jq
+    // in this process since slice 131 of 141 (RunJqPrograms)
+    private static byte[] MarkRunning(byte[] json)
     {
-        byte[] jq = RestRun.Ascii("jq");
-        byte[] compact = RestRun.Ascii("-c");
-        byte[] filter = RestRun.Ascii(".headCheckRunsRunning = true");
-        ShellIo piped = ShellIo.Piped(bytes: json, output: ShellOutput.Capture, errors: ShellErrors.Null);
-        ChildOutput output = run.Run(path: run.Plan.Jq, arguments: [jq, compact, filter], io: piped);
-        byte[] printed = output.Output.ToArray();
+        (byte[] printed, bool succeeded) = RunJqPrograms.MarkRunning(json);
 
-        return output.Status == 0 ? printed : [.. printed, .. json];
+        return succeeded ? printed : [.. printed, .. json];
     }
 
     // The lookup's warning, then the JSON as it was

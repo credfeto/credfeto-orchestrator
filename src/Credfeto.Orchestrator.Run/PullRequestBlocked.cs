@@ -12,7 +12,7 @@ namespace Credfeto.Orchestrator.Run;
 // bash ran it: reset_pr_invocation_counts_if_capped (lib/state), then on a pull request seen un-blocked the re-arm,
 // clear_blocked_marker and reset_env_unblock_attempts. That is the tool's state marker for the runaway-blocked marker
 // (inside $(...), its stdin /dev/null); with the marker present, gh's live labels read piped into grep -q for false
-// (item_confirmed_not_blocked_live, lib/github-status), then state clear of the marker and state save-invocations of
+// (item_confirmed_not_blocked_live, lib/github-status; the grep in this process since slice 131 of 141), then state clear of the marker and state save-invocations of
 // "0 0"; then state clear of the blocked, env-unblocks and env-unblock-cap-notified markers. Each command runs with the
 // child's environment, in its working directory, with the signal mask and dispositions bash's children got, its
 // output going where bash's went, and the warnings lib/state printed are printed here, in bash's order. The answer is
@@ -20,7 +20,7 @@ namespace Credfeto.Orchestrator.Run;
 // still-blocked (the live labels did not confirm it un-blocked), unknown (the marker could not be read, or removed),
 // died (save-invocations failed: bash dies, and nothing after it ran), unblocked (the step and the re-arm done), or
 // refused (nothing run) when the run cannot run it exactly as bash would: a PATH or HOME that is not UTF-8, a command
-// bash would not find (the tool, grep), another working directory,
+// bash would not find (the tool), another working directory,
 // standard files, umask or cgroup, or an environment holding a variable one of the step's bash functions declares
 // local, which bash's commands would get with the function's value. state marker's options all came with it, so none
 // can be left out for an older tool (orchestrator_cmd_listed_options): the commands are always run in full.
@@ -161,9 +161,7 @@ public sealed class PullRequestBlocked
             command: request.Command.Span,
             directories: directories
         );
-        byte[]? grep = this._tools.Find(directories: directories, name: "grep");
-
-        return command is null || grep is null ? null : new(Command: command, Grep: grep);
+        return command is null ? null : new(Command: command);
     }
 
     private string Run(PullRequestBlockedRequest request, Plan plan)
@@ -203,7 +201,8 @@ public sealed class PullRequestBlocked
             : StillBlocked;
     }
 
-    // item_confirmed_not_blocked_live: the live labels (the tool's github-api since #2348) into grep -q '^false$'
+    // item_confirmed_not_blocked_live: the live labels (the tool's github-api since #2348) into grep -q '^false$' (its
+    // output matched here: nothing for a read that could not be started, as grep read nothing)
     private bool ConfirmedUnblocked(PullRequestBlockedRequest request, Plan plan)
     {
         IReadOnlyList<ReadOnlyMemory<byte>> labels =
@@ -225,26 +224,13 @@ public sealed class PullRequestBlocked
             exported: request.Environment,
             commandPath: plan.Command
         );
-        IReadOnlyList<ReadOnlyMemory<byte>> grepArguments =
-        [
-            "grep"u8.ToArray(),
-            "-q"u8.ToArray(),
-            "^false$"u8.ToArray(),
-        ];
-        IReadOnlyList<ReadOnlyMemory<byte>> grepEnvironment = ShellCommands.Environment(
-            exported: request.Environment,
-            commandPath: plan.Grep
-        );
-        int status = this._tools.Pipeline(
-            left: plan.Command,
-            leftArguments: labels,
-            leftEnvironment: gitHubEnvironment,
-            right: plan.Grep,
-            rightArguments: grepArguments,
-            rightEnvironment: grepEnvironment
+        ChildOutput output = this._tools.ReadQuietly(
+            path: plan.Command,
+            arguments: labels,
+            environment: gitHubEnvironment
         );
 
-        return status == 0;
+        return RunGrepMatches.HasLine(text: output.Output.Span, word: "false"u8);
     }
 
     // The marker cleared, then the counters reset: unknown when the marker is kept, died when the counters are not
@@ -371,5 +357,5 @@ public sealed class PullRequestBlocked
     }
 
     [DebuggerDisplay("Command={Command}")]
-    private sealed record Plan(byte[] Command, byte[] Grep);
+    private sealed record Plan(byte[] Command);
 }

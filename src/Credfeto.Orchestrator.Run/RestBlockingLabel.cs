@@ -66,10 +66,10 @@ internal static class RestBlockingLabel
     }
 
     // _live_item_blocked_label_status ... | grep -q '^true$': the tool's github-api read (gh's before #2348), its stderr
-    // /dev/null, the status grep's
+    // /dev/null, its output matched in this process since slice 131 of 141 (RunGrepMatches.HasLine; nothing for a read
+    // that could not be started, since the label edit before it wrote)
     private static bool IsBlockedLive(RestRun run)
     {
-        RestPlan plan = run.Plan;
         IReadOnlyList<ReadOnlyMemory<byte>> view = PullRequest(
             run: run,
             verb: "view",
@@ -81,22 +81,9 @@ internal static class RestBlockingLabel
                 RestRun.Ascii("[.labels[].name] | index(\"Blocked\") != null"),
             ]
         );
-        IReadOnlyList<ReadOnlyMemory<byte>> grep =
-        [
-            RestRun.Ascii("grep"),
-            RestRun.Ascii("-q"),
-            RestRun.Ascii("^true$"),
-        ];
-        int status = run.Tools.Pipeline(
-            left: plan.Command,
-            leftArguments: run.GitHubArguments(view),
-            leftEnvironment: run.GitHubEnvironment(),
-            right: plan.Grep,
-            rightArguments: grep,
-            rightEnvironment: run.Environment(plan.Grep)
-        );
+        ChildOutput output = run.GitHub(arguments: view, io: ShellIo.ReadQuietly);
 
-        return status == 0;
+        return RunGrepMatches.HasLine(text: output.Output.Span, word: "true"u8);
     }
 
     // label create Blocked --repo <item_repo> --color d73a4a --description "Needs human attention"

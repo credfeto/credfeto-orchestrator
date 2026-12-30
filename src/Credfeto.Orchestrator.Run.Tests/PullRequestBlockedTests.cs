@@ -19,8 +19,7 @@ public sealed class PullRequestBlockedTests : TestBase
     private const string MARKER = "read " + STATE + "marker" + ITEM + " --kind runaway-blocked";
 
     private const string LABELS =
-        "pipeline /opt/tool /opt/tool github-api pr view 5 --repo acme/r1 --json labels --jq [.labels[].name] | index(\"Blocked\") != null"
-        + " | /bin/grep grep -q ^false$";
+        "quiet /opt/tool /opt/tool github-api pr view 5 --repo acme/r1 --json labels --jq [.labels[].name] | index(\"Blocked\") != null";
 
     private const string CLEAR_MARKER = "run " + STATE + "clear" + ITEM + " --kind runaway-blocked";
 
@@ -55,24 +54,40 @@ public sealed class PullRequestBlockedTests : TestBase
     [Fact]
     public static void AMarkedPullRequestConfirmedUnblockedIsResetThenRearmed()
     {
-        FakePullRequestBlockedTools tools = new() { Marker = 0, PipelineStatus = 0 };
+        FakePullRequestBlockedTools tools = new() { Marker = 0, Labels = "false\n" };
 
         Assert.Equal(expected: @"blocked\0unblocked\0", actual: Take(tools: tools, request: Request()));
         Assert.Equal(expected: [MARKER, LABELS, CLEAR_MARKER, SAVE, .. Rearm], actual: tools.Calls);
     }
 
-    // grep's status is the pipeline's: anything but a line "false" is still Blocked, nothing more run
+    // grep -q '^false$' over what the read printed: anything without a line "false" is still Blocked, nothing more run
     [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(126)]
-    [InlineData(141)]
-    public static void ALiveCheckThatDoesNotConfirmItIsStillBlocked(int status)
+    [InlineData("true\n")]
+    [InlineData("")]
+    [InlineData("false\r\n")]
+    [InlineData(" false\n")]
+    [InlineData("fals\ne\n")]
+    [InlineData("falsefalse\n")]
+    public static void ALiveCheckThatDoesNotConfirmItIsStillBlocked(string labels)
     {
-        FakePullRequestBlockedTools tools = new() { Marker = 0, PipelineStatus = status };
+        FakePullRequestBlockedTools tools = new() { Marker = 0, Labels = labels };
 
         Assert.Equal(expected: @"blocked\0still-blocked\0", actual: Take(tools: tools, request: Request()));
         Assert.Equal(expected: [MARKER, LABELS], actual: tools.Calls);
+    }
+
+    // A line that is "false" confirms it, wherever it is: the last one needs no newline, and a NUL ends a line as a
+    // newline does (GNU grep on input with a NUL)
+    [Theory]
+    [InlineData("false")]
+    [InlineData("true\nfalse\n")]
+    [InlineData("x\0false\0y")]
+    [InlineData("\u00e9\nfalse\n")]
+    public static void AnyLineThatIsFalseConfirmsIt(string labels)
+    {
+        FakePullRequestBlockedTools tools = new() { Marker = 0, Labels = labels };
+
+        Assert.Equal(expected: @"blocked\0unblocked\0", actual: Take(tools: tools, request: Request()));
     }
 
     [Theory]
@@ -106,7 +121,7 @@ public sealed class PullRequestBlockedTests : TestBase
     [InlineData(143)]
     public static void AMarkerNotRemovedIsUnknownWithNothingReset(int status)
     {
-        FakePullRequestBlockedTools tools = new() { Marker = 0, PipelineStatus = 0 };
+        FakePullRequestBlockedTools tools = new() { Marker = 0, Labels = "false\n" };
         tools.Writes["clear runaway-blocked"] = status;
 
         Assert.Equal(expected: @"blocked\0unknown\0", actual: Take(tools: tools, request: Request()));
@@ -128,7 +143,7 @@ public sealed class PullRequestBlockedTests : TestBase
     [Fact]
     public static void WithoutARepositoryTheWarningNamesNone()
     {
-        FakePullRequestBlockedTools tools = new() { Marker = 0, PipelineStatus = 0 };
+        FakePullRequestBlockedTools tools = new() { Marker = 0, Labels = "false\n" };
         tools.Writes["clear runaway-blocked"] = 1;
 
         _ = Take(tools: tools, request: Request() with { Repository = Array.Empty<byte>() });
@@ -147,7 +162,7 @@ public sealed class PullRequestBlockedTests : TestBase
     [InlineData(130)]
     public static void CountersNotWrittenDie(int status)
     {
-        FakePullRequestBlockedTools tools = new() { Marker = 0, PipelineStatus = 0 };
+        FakePullRequestBlockedTools tools = new() { Marker = 0, Labels = "false\n" };
         tools.Writes["save-invocations"] = status;
 
         Assert.Equal(expected: @"blocked\0died\0", actual: Take(tools: tools, request: Request()));
@@ -195,14 +210,13 @@ public sealed class PullRequestBlockedTests : TestBase
     [Fact]
     public static void EachCommandGetsTheChildsEnvironmentWithItsPath()
     {
-        FakePullRequestBlockedTools tools = new() { Marker = 0, PipelineStatus = 0 };
+        FakePullRequestBlockedTools tools = new() { Marker = 0, Labels = "false\n" };
 
         _ = Take(tools: tools, request: Request());
 
         Assert.Equal(expected: ["A=1", "_=/opt/tool", "B=2"], actual: Texts(tools.Environments[0]));
         Assert.Equal(expected: ["A=1", "_=/opt/tool", "B=2"], actual: Texts(tools.Environments[1]));
-        Assert.Equal(expected: ["A=1", "_=/bin/grep", "B=2"], actual: Texts(tools.Environments[2]));
-        Assert.All(collection: tools.Environments.Skip(3), action: static e =>
+        Assert.All(collection: tools.Environments.Skip(2), action: static e =>
             Assert.Equal(expected: ["A=1", "_=/opt/tool", "B=2"], actual: Texts(e))
         );
     }
@@ -235,9 +249,6 @@ public sealed class PullRequestBlockedTests : TestBase
             actual: Take(tools: tools, request: Request() with { Command = "nowhere"u8.ToArray() })
         );
 
-        tools = new();
-        tools.Found.Remove("grep");
-        Assert.Equal(expected: @"blocked\0refused\0", actual: Take(tools: tools, request: Request()));
         Assert.Empty(tools.Calls);
     }
 
