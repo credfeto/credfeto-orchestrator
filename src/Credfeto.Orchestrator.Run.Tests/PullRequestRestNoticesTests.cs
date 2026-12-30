@@ -25,13 +25,15 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
     private const string CURL = "ino /bin/curl curl --silent --fail --max-time 5 -H Content-Type: application/json -d ";
 
-    // A waiting notice posts its payload to each webhook and records what it posted, keyed by the item
+    private const string WAITING_STATE = "/st/.work_item_waiting_acme_r1_5.state";
+
+    // A waiting notice posts its payload to each webhook and records what it posted (the SHA-256 of what it shows, as
+    // lowercase hex, computed in the tool), keyed by the item
     [Fact]
     public async Task AWaitingNoticeIsPostedAndRecordedAsync()
     {
         FakePullRequestRestTools tools = Pending()
-            .Answer(start: PAYLOAD + "work-item", RestCases.Output(status: 0, text: "{\"p\":1}\n"))
-            .Answer(start: "bci /bin/awk awk", RestCases.Output(status: 0, text: "h1\n"));
+            .Answer(start: PAYLOAD + "work-item", RestCases.Output(status: 0, text: "{\"p\":1}\n"));
         PullRequestRestRequest request = RestCases.Request() with { WorkItemWebhooks = "hook-a hook-b"u8.ToArray() };
 
         Assert.Equal(
@@ -43,26 +45,35 @@ public sealed class PullRequestRestNoticesTests : TestBase
                 cancellationToken: this.CancellationToken()
             )
         );
+        string recorded = System.Text.Encoding.ASCII.GetString(tools.Files[WAITING_STATE]);
         RestCases.AssertOrdered(
             calls: tools.Calls,
             PAYLOAD + "work-item --color 9807270 --title  --url https://github.com/acme/r1/pull/5",
-            "bci /bin/sha256sum sha256sum",
-            "bci /bin/awk awk { print $1 }",
             CURL + "{\"p\":1} hook-a",
             CURL + "{\"p\":1} hook-b",
-            "write /st/.work_item_waiting_acme_r1_5.state h1\n"
+            "write " + WAITING_STATE + " " + recorded
         );
+        Assert.Matches(expectedRegexPattern: "^[0-9a-f]{64}\n$", actualString: recorded);
+        Assert.DoesNotContain(tools.Calls, static call => call.Contains("sha256sum", StringComparison.Ordinal));
+        Assert.DoesNotContain(tools.Calls, static call => call.Contains("awk", StringComparison.Ordinal));
     }
 
     // The same notice again: nothing posted
     [Fact]
     public async Task AWaitingNoticeAlreadyPostedIsNotPostedAgainAsync()
     {
-        FakePullRequestRestTools tools = Pending()
-            .Answer(start: PAYLOAD + "work-item", RestCases.Output(status: 0, text: "{\"p\":1}\n"))
-            .Answer(start: "bci /bin/awk awk", RestCases.Output(status: 0, text: "h1\n"));
-        tools.Files["/st/.work_item_waiting_acme_r1_5.state"] = "h1\n"u8.ToArray();
+        FakePullRequestRestTools first = Pending()
+            .Answer(start: PAYLOAD + "work-item", RestCases.Output(status: 0, text: "{\"p\":1}\n"));
         PullRequestRestRequest request = RestCases.Request() with { WorkItemWebhooks = "hook-a"u8.ToArray() };
+        _ = await RestCases.TakeAsync(
+            tools: first,
+            request: request,
+            read: RestCases.Read(),
+            cancellationToken: this.CancellationToken()
+        );
+        FakePullRequestRestTools tools = Pending()
+            .Answer(start: PAYLOAD + "work-item", RestCases.Output(status: 0, text: "{\"p\":1}\n"));
+        tools.Files[WAITING_STATE] = first.Files[WAITING_STATE];
 
         _ = await RestCases.TakeAsync(
             tools: tools,
@@ -71,6 +82,26 @@ public sealed class PullRequestRestNoticesTests : TestBase
             cancellationToken: this.CancellationToken()
         );
         Assert.DoesNotContain(tools.Calls, static call =>
+            call.StartsWith(value: CURL, comparisonType: StringComparison.Ordinal)
+        );
+    }
+
+    // A different notice than the one recorded: posted again
+    [Fact]
+    public async Task AWaitingNoticeDifferentFromTheRecordedOneIsPostedAsync()
+    {
+        FakePullRequestRestTools tools = Pending()
+            .Answer(start: PAYLOAD + "work-item", RestCases.Output(status: 0, text: "{\"p\":1}\n"));
+        tools.Files[WAITING_STATE] = "0000000000000000000000000000000000000000000000000000000000000000\n"u8.ToArray();
+        PullRequestRestRequest request = RestCases.Request() with { WorkItemWebhooks = "hook-a"u8.ToArray() };
+
+        _ = await RestCases.TakeAsync(
+            tools: tools,
+            request: request,
+            read: RestCases.Read(),
+            cancellationToken: this.CancellationToken()
+        );
+        Assert.Contains(tools.Calls, static call =>
             call.StartsWith(value: CURL, comparisonType: StringComparison.Ordinal)
         );
     }

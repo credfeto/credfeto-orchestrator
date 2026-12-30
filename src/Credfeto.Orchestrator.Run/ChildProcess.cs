@@ -577,17 +577,19 @@ internal static class ChildProcess
                 target: OUTPUT
             ) == 0,
             ShellOutput.Null => DiscardOutput(actions),
+            ShellOutput.File => OpenFor(actions: actions, descriptor: OUTPUT, path: io.OutputFile),
             _ => true,
         };
 
-        return input && output && ShellErrorRedirection(actions: actions, errors: io.Errors);
+        return input && output && ShellErrorRedirection(actions: actions, io: io);
     }
 
-    private static bool ShellErrorRedirection(IntPtr actions, ShellErrors errors)
+    private static bool ShellErrorRedirection(IntPtr actions, ShellIo io)
     {
-        return errors switch
+        return io.Errors switch
         {
             ShellErrors.Null => DiscardErrors(actions),
+            ShellErrors.File => OpenFor(actions: actions, descriptor: ERROR, path: io.ErrorsFile),
             ShellErrors.Output => NativeMethods.SpawnActionsDuplicate(
                 actions: actions,
                 descriptor: OUTPUT,
@@ -595,6 +597,18 @@ internal static class ChildProcess
             ) == 0,
             _ => true,
         };
+    }
+
+    // "> file" or "2> file": the descriptor opened on the NUL-terminated path, created or truncated
+    private static bool OpenFor(IntPtr actions, int descriptor, ReadOnlyMemory<byte> path)
+    {
+        return NativeMethods.SpawnActionsOpen(
+                actions: actions,
+                descriptor: descriptor,
+                path: path.ToArray(),
+                flags: WRITE_CREATE_TRUNCATE,
+                mode: SHELL_MODE
+            ) == 0;
     }
 
     // "> /dev/null": stdout opened on it
