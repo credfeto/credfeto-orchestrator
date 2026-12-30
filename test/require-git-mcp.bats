@@ -683,7 +683,7 @@ EOF"
         "cat .gitignore" \
         "cat .git/HEAD" \
         "ls .github/workflows" \
-        "cfwf workflow-status --repo credfeto/credfeto-orchestrator" \
+        "cfwf-task-wait --output /tmp/git.output --timeout 5" \
         "pre-commit run --all-files" \
         "pre-commit-check" \
         "echo 'mcp__git__status'" \
