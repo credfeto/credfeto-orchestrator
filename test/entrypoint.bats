@@ -86,18 +86,11 @@ STUBEOF
         'printf '\''%s|%s\n'\'' "$(pwd)" "$*" >> "${TEST_TMP}/codegraph_calls"' \
         'exit 0'
 
-    # gh stub: a fake login for `gh api user --jq '.login'` (seed_orchestrator_cache's own
-    # call) so the default case is a successfully-populated cache; tests of the
-    # cache-miss/failure paths override this stub themselves after calling this function.
-    cat > "${STUB_BIN}/gh" << 'STUBEOF'
-#!/usr/bin/env bash
-if [ "$1" = "api" ] && [ "$2" = "user" ]; then
-    printf 'testuser\n'
-    exit 0
-fi
-exit 0
-STUBEOF
-    chmod +x "${STUB_BIN}/gh"
+    # gh stub: the entrypoint makes no gh call (#2363), so this records any call and fails.
+    # shellcheck disable=SC2016  # the stub body expands at stub run time
+    make_stub_multiline gh \
+        'printf '\''%s\n'\'' "$*" >> "${TEST_TMP}/gh_calls"' \
+        'exit 1'
 }
 
 # --- CLAUDE_CODE_OAUTH_TOKEN validation ----------------------------------------
@@ -600,91 +593,16 @@ STUBEOF
     [ "${status}" -eq 0 ]
 }
 
-# --- orchestrator cache (#1380) ------------------------------------------------
+# --- no GitHub lookup at start-up (#2363) -------------------------------------
 
-@test "entrypoint creates ~/.cache/orchestrator/local and .../global" {
+@test "entrypoint makes no gh call and writes no GitHub login cache" {
     setup_entrypoint_stubs
     run env CLAUDE_CODE_OAUTH_TOKEN=token GIT_USER_NAME="Alice" \
         GIT_USER_EMAIL="alice@example.com" GIT_SIGNING_KEY="ABCD1234" \
         bash "${ENTRYPOINT}"
     [ "${status}" -eq 0 ]
-    [ -d "${HOME}/.cache/orchestrator/local" ]
-    [ -d "${HOME}/.cache/orchestrator/global" ]
-}
-
-@test "entrypoint populates global/user.json via gh api user when it does not exist" {
-    setup_entrypoint_stubs
-    run env CLAUDE_CODE_OAUTH_TOKEN=token GIT_USER_NAME="Alice" \
-        GIT_USER_EMAIL="alice@example.com" GIT_SIGNING_KEY="ABCD1234" \
-        bash "${ENTRYPOINT}"
-    [ "${status}" -eq 0 ]
-    [ -f "${HOME}/.cache/orchestrator/global/user.json" ]
-    grep -qx 'testuser' "${HOME}/.cache/orchestrator/global/user.json"
-}
-
-@test "entrypoint respects XDG_CACHE_HOME when set" {
-    setup_entrypoint_stubs
-    local xdg_cache="${TEST_TMP}/custom-cache"
-    run env CLAUDE_CODE_OAUTH_TOKEN=token GIT_USER_NAME="Alice" \
-        GIT_USER_EMAIL="alice@example.com" GIT_SIGNING_KEY="ABCD1234" \
-        XDG_CACHE_HOME="${xdg_cache}" \
-        bash "${ENTRYPOINT}"
-    [ "${status}" -eq 0 ]
-    [ -f "${xdg_cache}/orchestrator/global/user.json" ]
-    [ ! -e "${HOME}/.cache/orchestrator" ]
-}
-
-@test "entrypoint leaves an already-populated global/user.json untouched" {
-    setup_entrypoint_stubs
-    mkdir -p "${HOME}/.cache/orchestrator/global"
-    printf 'existinguser\n' > "${HOME}/.cache/orchestrator/global/user.json"
-    # Replaces the shared gh stub's `gh api user` success case with one that dies loudly,
-    # proving the already-populated cache short-circuits without calling gh again.
-    cat > "${STUB_BIN}/gh" << 'STUBEOF'
-#!/usr/bin/env bash
-if [ "$1" = "api" ] && [ "$2" = "user" ]; then
-    echo "gh api user should not have been called" >&2
-    exit 1
-fi
-exit 0
-STUBEOF
-    chmod +x "${STUB_BIN}/gh"
-    run env CLAUDE_CODE_OAUTH_TOKEN=token GIT_USER_NAME="Alice" \
-        GIT_USER_EMAIL="alice@example.com" GIT_SIGNING_KEY="ABCD1234" \
-        bash "${ENTRYPOINT}"
-    [ "${status}" -eq 0 ]
-    grep -qx 'existinguser' "${HOME}/.cache/orchestrator/global/user.json"
-}
-
-@test "entrypoint retries a previously-empty global/user.json" {
-    setup_entrypoint_stubs
-    mkdir -p "${HOME}/.cache/orchestrator/global"
-    : > "${HOME}/.cache/orchestrator/global/user.json"
-    run env CLAUDE_CODE_OAUTH_TOKEN=token GIT_USER_NAME="Alice" \
-        GIT_USER_EMAIL="alice@example.com" GIT_SIGNING_KEY="ABCD1234" \
-        bash "${ENTRYPOINT}"
-    [ "${status}" -eq 0 ]
-    grep -qx 'testuser' "${HOME}/.cache/orchestrator/global/user.json"
-}
-
-@test "entrypoint does not die and still invokes claude when gh api user fails" {
-    setup_entrypoint_stubs
-    # Minimal override (just the api user branch) - same shape as the
-    # "already-populated global/user.json" test above.
-    cat > "${STUB_BIN}/gh" << 'STUBEOF'
-#!/usr/bin/env bash
-if [ "$1" = "api" ] && [ "$2" = "user" ]; then
-    exit 1
-fi
-exit 0
-STUBEOF
-    chmod +x "${STUB_BIN}/gh"
-    run env CLAUDE_CODE_OAUTH_TOKEN=token GIT_USER_NAME="Alice" \
-        GIT_USER_EMAIL="alice@example.com" GIT_SIGNING_KEY="ABCD1234" \
-        bash "${ENTRYPOINT}"
-    [ "${status}" -eq 0 ]
-    [[ "${output}" == *'Failed to cache GitHub user identity'* ]]
-    [ ! -s "${HOME}/.cache/orchestrator/global/user.json" ]
+    [ ! -e "${TEST_TMP}/gh_calls" ]
+    [ ! -e "${HOME}/.cache/orchestrator/global/user.json" ]
 }
 
 # --- .claude.json bootstrapping ------------------------------------------------

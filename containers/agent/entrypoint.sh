@@ -325,41 +325,6 @@ verify_dotnet_sdk_compatible() {
     die "Install the SDK requested by ${global_json}, or update it to match one of the installed SDKs listed above."
 }
 
-# Seeds a small persistent cache under ~/.cache/orchestrator/ for values that are constant
-# for a given container/repo, currently just the container's own resolved GitHub login,
-# used by the cache-gh-lookups PreToolUse hook (containers/base/development-full/claude-hooks/
-# cache-gh-lookups, #1380) to answer the agent's own `gh api user --jq '.login'` Bash calls
-# from a cached file instead of falling through to permission denial (see that hook's own
-# header comment for why this doesn't reopen #1344, which rejected a blanket live-API allow
-# for the same command). Only "global" is backed by a persistent --volume mount (the tool's session);
-# "local" is created here purely for future use and stays container-ephemeral.
-# Deliberately non-fatal on a gh failure (warns and continues): this is optional cache infra,
-# not something worth aborting the whole session over, matching the tool's resolve_gh_me port
-# precedent (#1086) for the same underlying command.
-seed_orchestrator_cache() {
-    local cache_root="${XDG_CACHE_HOME:-${HOME}/.cache}/orchestrator"
-    mkdir -p "${cache_root}/local" "${cache_root}/global" \
-        || { warn "Failed to create ${cache_root}/{local,global}, continuing without an orchestrator cache"; return 0; }
-
-    local user_cache="${cache_root}/global/user.json"
-    # -s (non-empty) rather than -f: a previous partial/failed write left an empty file
-    # behind, and this must retry rather than treat that as "already cached".
-    [ -s "${user_cache}" ] && return 0
-    # Written to a temp file then renamed into place: `mv` within the same directory is
-    # atomic, so a concurrent reader (this function's own `-s` check, or the cache-gh-lookups
-    # hook's `cat`) never observes a partially-written file. This does not fully rule out two
-    # concurrent writers both starting a fresh `gh api user` call before either finishes (the
-    # last rename simply wins) - only the same best-effort guarantee the rest of this codebase
-    # gives non-mutex-protected shared state elsewhere (e.g. the tool's Discord webhook posts).
-    local user_cache_tmp="${user_cache}.tmp.$$"
-    if gh api user --jq '.login' > "${user_cache_tmp}" 2>/dev/null; then
-        mv "${user_cache_tmp}" "${user_cache}"
-    else
-        rm -f "${user_cache_tmp}"
-        warn "Failed to cache GitHub user identity (gh api user failed), continuing without a cache"
-    fi
-}
-
 # Builds the CodeGraph index that the managed codegraph MCP server reads, only when the checkout
 # has none. An existing index is left alone: the MCP server reconciles it with the working tree
 # when Claude connects, before it answers the first query, and its watcher keeps it current while
@@ -502,7 +467,6 @@ git config --global user.email     "${GIT_USER_EMAIL}"
 if ! is_precheck; then
     git config --global user.signingkey "${GIT_SIGNING_KEY}"
     git config --global commit.gpgsign  true
-    seed_orchestrator_cache
 fi
 
 # Claude Code requires ~/.claude.json to exist; without it every invocation prints

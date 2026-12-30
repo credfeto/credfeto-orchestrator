@@ -123,8 +123,8 @@ RUN mkdir -p /workspace/repo /workspace/rules \
 # directory needed to establish a --volume mount point before the container's entrypoint ever
 # runs, and that auto-created parent is not guaranteed to be developer-owned. Without this,
 # the tool's --volume mount onto .../orchestrator/global could silently leave the sibling
-# .../orchestrator/local (created at runtime by entrypoint.sh's own `mkdir -p`, running as the
-# unprivileged developer user) unwritable, since it shares the same auto-vivified
+# .../orchestrator/local unwritable by the unprivileged developer user, since it shares the
+# same auto-vivified
 # .../.cache/orchestrator parent.
 RUN mkdir -p /home/developer/.cache/orchestrator/local /home/developer/.cache/orchestrator/global \
     && chown -R developer:developer /home/developer/.cache \

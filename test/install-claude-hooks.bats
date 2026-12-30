@@ -1139,10 +1139,10 @@ run_dockerfile_mcp_checks() {
     grep -qE 'for cmd in git gh ' "${dockerfile}"
 }
 
-@test "the Dockerfile sanity block fails the build unless raw gh and git are on command-blocklist and off command-allowlist (#1805, #2111)" {
+@test "the Dockerfile sanity block fails the build unless raw git is on command-blocklist and gh and git are off command-allowlist (#1805, #2111, #2363)" {
     local dockerfile="${SOURCE_DIR}/Dockerfile"
+    grep -qF 'cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF git' "${dockerfile}"
     grep -qF 'for raw in gh git; do' "${dockerfile}"
-    grep -qF "cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF \"\${raw}\"" "${dockerfile}"
     grep -qF "! grep -qE \"^[[:space:]]*\${raw}[[:space:]]\" /etc/claude-code/hooks/command-allowlist" "${dockerfile}"
 }
 
@@ -1361,12 +1361,11 @@ reset_install() {
 /etc/claude-code/hooks/enforce-allowed-dirs" ]
 }
 
-@test "the Bash chain includes block-git-worktree, block-dotnet-tool-install and cache-gh-lookups" {
+@test "the Bash chain includes block-git-worktree and block-dotnet-tool-install" {
     run jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[] | .command' "${SOURCE_MANAGED_SETTINGS}"
     [ "${status}" -eq 0 ]
     [[ "${output}" == *'/etc/claude-code/hooks/block-git-worktree'* ]]
     [[ "${output}" == *'/etc/claude-code/hooks/block-dotnet-tool-install'* ]]
-    [[ "${output}" == *'/etc/claude-code/hooks/cache-gh-lookups'* ]]
 }
 
 @test "block-git-worktree is registered against the native EnterWorktree tool" {

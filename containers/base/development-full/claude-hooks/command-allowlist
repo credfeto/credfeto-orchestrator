@@ -31,9 +31,8 @@ ssh                                   read-only
 # not available to agents, every git operation goes through the git MCP tools
 # (mcp__git__*), see #2111; require-git-mcp, which runs first in the Bash hook
 # chain, names the mcp__git__* tool for each git subcommand)
-# (gh deliberately excluded and blocklisted in command-blocklist - raw gh is
-# not available to agents, every GitHub operation goes through the cfwf MCP
-# tools, see #1805; cfwf, listed below, is no longer installed and stays here
+# (gh deliberately excluded - raw gh is not available to agents, every GitHub
+# operation goes through the cfwf MCP tools, see #1805 and #2363; cfwf, listed below, is no longer installed and stays here
 # only so enforce-allowed-dirs refuses each of its subcommands naming the MCP
 # tool to call instead, see #2361)
 # (gpg deliberately excluded - only used for commit signing, which git

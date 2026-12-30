@@ -284,7 +284,6 @@ COPY --chown=root:root --chmod=0755 claude-hooks/block-github-mcp-write-tools /e
 COPY --chown=root:root --chmod=0755 claude-hooks/enforce-ssh-host-and-key /etc/claude-code/hooks/enforce-ssh-host-and-key
 COPY --chown=root:root --chmod=0755 claude-hooks/enforce-curl-host /etc/claude-code/hooks/enforce-curl-host
 COPY --chown=root:root --chmod=0755 claude-hooks/enforce-background-for-long-running-commands /etc/claude-code/hooks/enforce-background-for-long-running-commands
-COPY --chown=root:root --chmod=0755 claude-hooks/cache-gh-lookups /etc/claude-code/hooks/cache-gh-lookups
 COPY --chown=root:root --chmod=0755 claude-hooks/block-secret-file-reads /etc/claude-code/hooks/block-secret-file-reads
 COPY --chown=root:root --chmod=0444 claude-hooks/command-allowlist /etc/claude-code/hooks/command-allowlist
 COPY --chown=root:root --chmod=0444 claude-hooks/command-blocklist /etc/claude-code/hooks/command-blocklist
@@ -512,7 +511,7 @@ RUN set -e; \
         || { echo "FATAL sanity: managed-settings.json runs a hook from outside /etc/claude-code/hooks (listed above)" >&2; exit 1; }; \
     for h in reject-obfuscated-commands enforce-allowed-dirs block-config-skills enforce-git-identity enforce-git-policy \
              block-git-worktree require-git-mcp block-dotnet-tool-install block-github-mcp-write-tools enforce-ssh-host-and-key enforce-curl-host \
-             enforce-background-for-long-running-commands cache-gh-lookups block-secret-file-reads; do \
+             enforce-background-for-long-running-commands block-secret-file-reads; do \
         [ "$(stat -c '%U:%G %a' /etc/claude-code/hooks/$h)" = "root:root 755" ] \
             || { echo "FATAL sanity: $h hook missing or wrong owner/perms (want root:root 755)" >&2; exit 1; }; \
     done; \
@@ -586,9 +585,9 @@ RUN set -e; \
         || { echo "FATAL sanity: managed-settings.json does not allow the codegraph MCP tools (mcp__codegraph__*)" >&2; exit 1; }; \
     jq -e '(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.deny | index("Bash(cfwf)") and index("Bash(cfwf *)")) and ([.permissions.allow[] | select(startswith("Bash(cfwf ") or . == "Bash(cfwf)")] | length == 0) and (.permissions.allow | index("Bash(cfwf-task-wait *)")) and ([.permissions.allow[] | select(test("^Bash\\(([^ )]*/)?gh([ )*]|$)"))] | length == 0)' /etc/claude-code/managed-settings.json >/dev/null \
         || { echo "FATAL sanity: managed-settings.json must deny raw gh (Bash(gh) and Bash(gh *)), allow no gh entry, deny the cfwf command line (Bash(cfwf) and Bash(cfwf *)) with no cfwf allow, and allow cfwf-task-wait (#1805, #2174, #2361)" >&2; exit 1; }; \
+    cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF git \
+        || { echo "FATAL sanity: the hooks must block raw git: it belongs on command-blocklist (#2111)" >&2; exit 1; }; \
     for raw in gh git; do \
-        cut -f1 /etc/claude-code/hooks/command-blocklist | grep -qxF "${raw}" \
-            || { echo "FATAL sanity: the hooks must block raw ${raw}: it belongs on command-blocklist (#1805, #2111)" >&2; exit 1; }; \
         ! grep -qE "^[[:space:]]*${raw}[[:space:]]" /etc/claude-code/hooks/command-allowlist \
             || { echo "FATAL sanity: the hooks must block raw ${raw}: it must not be on command-allowlist (#1805, #2111)" >&2; exit 1; }; \
     done; \

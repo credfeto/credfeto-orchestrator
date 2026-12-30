@@ -72,10 +72,10 @@ agent definitions but cannot add, remove, or retarget entries directly. See
 
 `containers/base/development-full/claude-user-settings.json`, `claude-policy-limits.json`,
 `claude-managed-settings.json`, and
-`claude-hooks/{reject-obfuscated-commands,enforce-allowed-dirs,block-config-skills,enforce-git-identity,enforce-git-policy,block-git-worktree,require-git-mcp,block-dotnet-tool-install,block-github-mcp-write-tools,enforce-ssh-host-and-key,enforce-curl-host,enforce-background-for-long-running-commands,cache-gh-lookups,block-secret-file-reads,command-allowlist,command-blocklist,env-var-blocklist,allowed-dirs,secret-files}` are version-controlled,
+`claude-hooks/{reject-obfuscated-commands,enforce-allowed-dirs,block-config-skills,enforce-git-identity,enforce-git-policy,block-git-worktree,require-git-mcp,block-dotnet-tool-install,block-github-mcp-write-tools,enforce-ssh-host-and-key,enforce-curl-host,enforce-background-for-long-running-commands,block-secret-file-reads,command-allowlist,command-blocklist,env-var-blocklist,allowed-dirs,secret-files}` are version-controlled,
 copied into the image at `/home/developer/.claude/{settings.json,policy-limits.json}` (the preferences
 half only) and
-`/etc/claude-code/{managed-settings.json,hooks/{reject-obfuscated-commands,enforce-allowed-dirs,block-config-skills,enforce-git-identity,enforce-git-policy,block-git-worktree,require-git-mcp,block-dotnet-tool-install,block-github-mcp-write-tools,enforce-ssh-host-and-key,enforce-curl-host,enforce-background-for-long-running-commands,cache-gh-lookups,block-secret-file-reads,command-allowlist,command-blocklist,env-var-blocklist,allowed-dirs,secret-files}}` as root:root
+`/etc/claude-code/{managed-settings.json,hooks/{reject-obfuscated-commands,enforce-allowed-dirs,block-config-skills,enforce-git-identity,enforce-git-policy,block-git-worktree,require-git-mcp,block-dotnet-tool-install,block-github-mcp-write-tools,enforce-ssh-host-and-key,enforce-curl-host,enforce-background-for-long-running-commands,block-secret-file-reads,command-allowlist,command-blocklist,env-var-blocklist,allowed-dirs,secret-files}}` as root:root
 0444 (files) / 0755 (hook scripts and directories), read-only for `developer`. Claude Code reads
 `/etc/claude-code/managed-settings.json` ahead of every user and project settings file, and its
 `allowManagedPermissionRulesOnly`/`allowManagedHooksOnly`/`allowManagedMcpServersOnly` locks stop a repo's
@@ -152,10 +152,7 @@ runs next, using the same shfmt-parsed AST to block `git commit`, a directly-inv
 call sets `run_in_background: true` (a call that omits the field entirely is treated the same as `false`);
 these commands have no bounded, predictable duration, and a foreground run that outlives the tool's own timeout is killed mid-run,
 skipping the target process's own cleanup; it also fails closed if shfmt is missing or the command does
-not parse. `cache-gh-lookups` runs last and, unlike every hook above, never blocks: it rewrites an exact,
-whole-command `gh api user --jq '.login'` call into a read of a small persistent cache file instead
-(populating it first if it isn't there yet); anything else (a parse failure, missing shfmt, or a
-non-matching command) just passes through to the normal permission check.
+not parse.
 Every hook command in `managed-settings.json`'s `PreToolUse` block is an absolute
 `/etc/claude-code/hooks/<name>` path (`/etc/claude-code/hooks/reject-obfuscated-commands`,
 `/etc/claude-code/hooks/enforce-allowed-dirs`, `/etc/claude-code/hooks/block-secret-file-reads`,
@@ -165,8 +162,7 @@ Every hook command in `managed-settings.json`'s `PreToolUse` block is an absolut
 `/etc/claude-code/hooks/block-dotnet-tool-install`,
 `/etc/claude-code/hooks/block-github-mcp-write-tools`, `/etc/claude-code/hooks/enforce-ssh-host-and-key`,
 `/etc/claude-code/hooks/enforce-curl-host`,
-`/etc/claude-code/hooks/enforce-background-for-long-running-commands`, and
-`/etc/claude-code/hooks/cache-gh-lookups`), with no bare command looked up on `PATH`, so the same
+and `/etc/claude-code/hooks/enforce-background-for-long-running-commands`), with no bare command looked up on `PATH`, so the same
 root-owned copies run in the container and on a host set up with `install-claude-hooks` below. The
 Dockerfile's own build-time sanity check fails the build if any hook command is anything else.
 The orchestrator tool does not bind-mount over any of these
@@ -432,7 +428,6 @@ Paths locked down by this image. NuGet.Config and the .NET tool paths are locked
 | `/etc/claude-code/hooks/enforce-ssh-host-and-key` | root:root | 0755 | Baked-in hook script (from `claude-hooks/enforce-ssh-host-and-key`); read/execute only |
 | `/etc/claude-code/hooks/enforce-curl-host` | root:root | 0755 | Baked-in hook script (from `claude-hooks/enforce-curl-host`); read/execute only |
 | `/etc/claude-code/hooks/enforce-background-for-long-running-commands` | root:root | 0755 | Baked-in hook script (from `claude-hooks/enforce-background-for-long-running-commands`); read/execute only |
-| `/etc/claude-code/hooks/cache-gh-lookups` | root:root | 0755 | Baked-in hook script (from `claude-hooks/cache-gh-lookups`); read/execute only |
 | `/etc/claude-code/hooks/block-secret-file-reads` | root:root | 0755 | Baked-in hook script (from `claude-hooks/block-secret-file-reads`); read/execute only |
 | `/etc/claude-code/hooks/command-allowlist` | root:root | 0444 | Known-good command names for `reject-obfuscated-commands` (from `claude-hooks/command-allowlist`); read-only |
 | `/etc/claude-code/hooks/command-blocklist` | root:root | 0444 | Known-bad command names for `reject-obfuscated-commands` (from `claude-hooks/command-blocklist`); read-only |
@@ -517,9 +512,9 @@ under `/etc/claude-code/hooks/`; `/etc/claude-code/hooks/reject-obfuscated-comma
 `.../enforce-allowed-dirs`, `.../block-config-skills`, `.../enforce-git-identity`, `.../enforce-git-policy`,
 `.../block-git-worktree`, `.../require-git-mcp`, `.../block-dotnet-tool-install`, `.../block-github-mcp-write-tools`,
 `.../enforce-ssh-host-and-key`, `.../enforce-curl-host`, `.../enforce-background-for-long-running-commands`,
-`.../cache-gh-lookups` and `.../block-secret-file-reads` must each be root:root 0755; `require-git-mcp` must be in
+and `.../block-secret-file-reads` must each be root:root 0755; `require-git-mcp` must be in
 the `Bash` hook chain, before `reject-obfuscated-commands` and `enforce-allowed-dirs`; `git` must be on
-`command-blocklist` and off `command-allowlist`, as `gh` must; the
+`command-blocklist` and off `command-allowlist`, and `gh` off `command-allowlist`; the
 `/etc/claude-code/hooks/{command-allowlist,command-blocklist,env-var-blocklist,allowed-dirs,secret-files}` policy data
 files must each be root:root 0444, `allowed-dirs` must list the three agent mounts, and no
 `allowed-dirs.local` or `secret-files.local` may be baked in.
