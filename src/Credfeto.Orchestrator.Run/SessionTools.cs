@@ -208,15 +208,17 @@ public sealed partial class SessionTools : ISessionTools
             return RestRun.NotFound;
         }
 
+        IReadOnlyList<ReadOnlyMemory<byte>> ownEnvironment = ProcessEnvironment.ReadOwn();
+        ShellIo exportIo = ShellIo.Of(input: ShellInput.Null, output: ShellOutput.Capture, errors: ShellErrors.Null);
         SessionOutput exported = Run(
             path: gpg,
             arguments: ["gpg", "--batch", "--no-tty", "--export", key],
-            environment: ProcessEnvironment.ReadOwn(),
-            io: ShellIo.Of(input: ShellInput.Null, output: ShellOutput.Capture, errors: ShellErrors.Null)
+            environment: ownEnvironment,
+            io: exportIo
         );
 
         IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.WithTemporaryAssignment(
-            environment: ProcessEnvironment.ReadOwn(),
+            environment: ownEnvironment,
             name: "GNUPGHOME",
             value: Bytes(gnupgHome)
         );
