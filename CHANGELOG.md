@@ -163,6 +163,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The tool sleeps, makes temporary files and directories, reads files and the clock in-process (#252)
 - The tool judges paths, walks directories and hashes in-process: no sh -c, find, sha256sum or awk
 - The tool runs its jq programs, grep and sed matches in-process: no jq, grep or sed children
+- Agents may use the cfwf MCP workflow_status_set tool, which refuses Approved - #2235
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): the bash tick, pinned exec and the .NET test-bed switch are deleted
