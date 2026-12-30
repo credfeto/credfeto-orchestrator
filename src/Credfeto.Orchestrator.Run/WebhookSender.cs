@@ -218,8 +218,8 @@ public static class WebhookSender
             Version = HttpVersion.Version11,
             VersionPolicy = HttpVersionPolicy.RequestVersionExact,
         };
-        request.Headers.TryAddWithoutValidation(name: "User-Agent", value: USER_AGENT);
-        request.Headers.TryAddWithoutValidation(name: "Accept", value: "*/*");
+        _ = request.Headers.TryAddWithoutValidation(name: "User-Agent", value: USER_AGENT);
+        _ = request.Headers.TryAddWithoutValidation(name: "Accept", value: "*/*");
 
         return request;
     }
