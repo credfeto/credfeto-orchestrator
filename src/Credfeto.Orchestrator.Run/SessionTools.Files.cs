@@ -108,13 +108,20 @@ public sealed partial class SessionTools
     public SessionPathKind Kind(string path, bool follow)
     {
         byte[] name = Encoding.UTF8.GetBytes(path);
+        bool link = !follow && Status(path: name, follow: false) is { IsSymbolicLink: true };
+        ShellFileStatus? target = Status(path: name, follow: true);
 
-        if (!follow && Status(path: name, follow: false) is { IsSymbolicLink: true })
-        {
-            return Status(path: name, follow: true) is null ? SessionPathKind.DanglingLink : SessionPathKind.Link;
-        }
+        return link ? LinkKind(target) : TargetKind(target);
+    }
 
-        return Status(path: name, follow: true) switch
+    private static SessionPathKind LinkKind(ShellFileStatus? target)
+    {
+        return target is null ? SessionPathKind.DanglingLink : SessionPathKind.Link;
+    }
+
+    private static SessionPathKind TargetKind(ShellFileStatus? target)
+    {
+        return target switch
         {
             null => SessionPathKind.Missing,
             { IsSocket: true } => SessionPathKind.Socket,
@@ -191,12 +198,18 @@ public sealed partial class SessionTools
         bool directoryRecent =
             (directoryTimeCounts || walk.Files.Count == 0) && IsRecent(status: itself, now: now, window: window);
 
-        if (directoryRecent || walk.AnyRecent)
-        {
-            return false;
-        }
+        return Verdict(recent: directoryRecent || walk.AnyRecent, failed: walk.Failed);
+    }
 
-        return walk.Failed ? null : true;
+    // Not idle when something was recent, else idle unless the walk could not read everything
+    private static bool? Verdict(bool recent, bool failed)
+    {
+        return (recent, failed) switch
+        {
+            (true, _) => false,
+            (false, true) => null,
+            _ => true,
+        };
     }
 
     private static bool IsRecent(ShellFileStatus status, DateTimeOffset now, TimeSpan window)
