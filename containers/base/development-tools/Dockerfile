@@ -48,9 +48,9 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # ---- Build-time arguments ----------------------------------------------------
 # Pin CLI versions for reproducibility. Bump deliberately - unpinned installs
 # silently pick up the latest and can break in lockstep across all users.
-ARG HADOLINT_VERSION=v2.17.0
-ARG HADOLINT_SHA256_AMD64=f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3
-ARG HADOLINT_SHA256_ARM64=10253e832d05a2a0abeae267260d2b046517b7e6249340f55672b6eb300f6ecf
+ARG HADOLINT_VERSION=v2.19.0
+ARG HADOLINT_SHA256_AMD64=be87c92c3ffa61ebaaa241784b133250fdc024f3c15c3b86a02137d967af599c
+ARG HADOLINT_SHA256_ARM64=368ae353a7d9f473ec00c641b0d4940de3ee81f51396b8b6aec1e13201b7d89d
 ARG DOTENV_LINTER_VERSION=v4.0.0
 ARG DOTENV_LINTER_SHA256_AMD64=9e2f1f6eb88a71ac15ef209f78f5a68644db82f132d2677112b4f80ec2bd2127
 ARG DOTENV_LINTER_SHA256_ARM64=c4113aafd35e5f9095b2f757061d07cc8eb5cc0bcd755249877af08b7ffafb9a
