@@ -11,7 +11,7 @@ using Credfeto.Orchestrator.State;
 namespace Credfeto.Orchestrator.Run;
 
 // ITickTools for the run (slice 128 of 128 of #252): the tool (in this process when it is this process's own
-// executable, slice 133 of 142), gh and git run as children, webhooks posted in this process (WebhookSender) with this
+// executable, slice 133 of 140), gh and git run as children, webhooks posted in this process (WebhookSender) with this
 // process's environment (ChildProcess), the log lines through IBashLog, the files through System.IO. The container
 // run's output (stdout and stderr together, as bash's 2>&1 into the log) is collected and appended to the log once it
 // ends
@@ -35,7 +35,7 @@ public sealed class TickTools : ITickTools
     public TickTools(TickSettings settings, IBashLog log, TimeProvider time)
         : this(settings: settings, log: log, time: time, self: null) { }
 
-    // self runs the tool's own commands in this process when the tool is this process's executable (slice 133 of 142)
+    // self runs the tool's own commands in this process when the tool is this process's executable (slice 133 of 140)
     public TickTools(TickSettings settings, IBashLog log, TimeProvider time, ISelfTool? self)
     {
         this._settings = settings;

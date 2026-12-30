@@ -173,6 +173,66 @@ public sealed class PodmanProcessRunnerTests : TestBase, IDisposable
         Assert.Equal(expected: 3, actual: status);
     }
 
+    // A command run in the tick's own process: a read's podman gets the command's stdin bytes, its stdout is the
+    // answer and its stderr goes to the command's
+    [Fact]
+    public async Task ACommandsReadGivesPodmanTheCommandsInputAndErrorsAsync()
+    {
+        string script = await this.ScriptAsync(
+            name: "reads-command-stdin",
+            body: "#!/usr/bin/env bash\nprintf '[%s]' \"$*\"\nod -An -tx1 | tr -d ' \\n'\nprintf 'err\\n' >&2\nexit 2\n"
+        );
+        await using MemoryStream output = new();
+        await using MemoryStream errors = new();
+        PodmanProcessRunner podman = new(
+            executable: script,
+            environment: new Dictionary<string, string?>(StringComparer.Ordinal),
+            output: output,
+            errors: errors,
+            standardInput: new byte[] { 0x61, 0x00, 0xff }
+        );
+
+        PodmanResult result = await podman.RunAsync(
+            arguments: ["inspect", "x"],
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 2, actual: result.ExitCode);
+        Assert.Equal(expected: "[inspect x]6100ff", actual: Encoding.UTF8.GetString(result.Output.Span));
+        Assert.Equal(expected: "err\n", actual: Encoding.UTF8.GetString(errors.ToArray()));
+        Assert.Equal(expected: 0, actual: output.Length);
+    }
+
+    // A command run in the tick's own process: a write's podman gets the command's stdin bytes, and its stdout and
+    // stderr are copied to the command's
+    [Fact]
+    public async Task ACommandsWriteGivesPodmanTheCommandsInputAsync()
+    {
+        string script = await this.ScriptAsync(
+            name: "writes-command-stdin",
+            body: "#!/usr/bin/env bash\nprintf '[%s]' \"$*\"\nod -An -tx1 | tr -d ' \\n'\nprintf 'err\\n' >&2\nexit 1\n"
+        );
+        await using MemoryStream output = new();
+        await using MemoryStream errors = new();
+        PodmanProcessRunner podman = new(
+            executable: script,
+            environment: new Dictionary<string, string?>(StringComparer.Ordinal),
+            output: output,
+            errors: errors,
+            standardInput: "b\n"u8.ToArray()
+        );
+
+        int status = await podman.WriteAsync(
+            arguments: ["rm", "-f", "c"],
+            hideOutput: false,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 1, actual: status);
+        Assert.Equal(expected: "[rm -f c]620a", actual: Encoding.UTF8.GetString(output.ToArray()));
+        Assert.Equal(expected: "err\n", actual: Encoding.UTF8.GetString(errors.ToArray()));
+    }
+
     private async Task<string> ScriptAsync(string name, string body)
     {
         string script = Path.Combine(path1: this._directory, path2: name);
