@@ -13,6 +13,12 @@ public static class TickFactory
 {
     public static TickRunner Create()
     {
+        return Create(self: null);
+    }
+
+    // self runs the tool's own commands in this process for the tick's steps that ran the tool (slice 133 of 142)
+    public static TickRunner Create(ISelfTool? self)
+    {
         Stream output = Console.OpenStandardOutput();
         Stream error = Console.OpenStandardError();
         bool outputIsTerminal = Terminal.Is(Terminal.OUTPUT);
@@ -53,15 +59,15 @@ public static class TickFactory
             {
                 ChildDefaults = ChildDefaults.Apply,
             },
-            components: (settings, run) => Components(settings: settings, run: run, log: log)
+            components: (settings, run) => Components(settings: settings, run: run, log: log, self: self)
         );
     }
 
     // The contract pieces: agent B's Workflow board, and agent C's notices, Blocked writes and per-item checks, all
     // through the one ITickTools seam over the tool's own reads, gh, git, the webhooks and the files
-    private static TickComponents Components(TickSettings settings, TickRunState run, IBashLog log)
+    private static TickComponents Components(TickSettings settings, TickRunState run, IBashLog log, ISelfTool? self)
     {
-        TickTools tools = new(settings: settings, log: log, time: TimeProvider.System);
+        TickTools tools = new(settings: settings, log: log, time: TimeProvider.System, self: self);
         TickWorkflowBoard board = new(
             tools: new TickBoardTools(settings: settings, time: TimeProvider.System),
             settings: settings
