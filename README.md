@@ -99,8 +99,8 @@ chmod 600 "${XDG_CONFIG_HOME:-${HOME}/.config}/orchestrator/.env"
 ### GitHub CLI proxy (`GH_HOST` + `GH_TOKEN`)
 
 When `GH_HOST` and `GH_TOKEN` are both set, `oneshot` exports them as `GH_HOST` and
-`GH_ENTERPRISE_TOKEN` so that all `gh` CLI calls - both on the host and inside the agent
-container - route through the same GitHub API proxy:
+`GH_ENTERPRISE_TOKEN` so that the host's `gh` CLI calls and the agent container's MCP header
+helpers use the same GitHub API proxy:
 
 ```dotenv
 GH_HOST=github-api.example.com
@@ -109,14 +109,15 @@ GH_TOKEN=ghp_<your-proxy-token>
 
 If either key is absent, `gh` on the host falls back to its own `~/.config/gh/hosts.yml`.
 The tool's own GitHub calls (#2348) take the same host and token in the same order, `hosts.yml` last.
-Inside the agent container there is no `hosts.yml`: the image bakes the proxy `GH_HOST` with a
-placeholder token, so without both keys `gh` in the container is unauthenticated. For direct,
-unproxied access set `GH_HOST=github.com` with a real token; the container's `gh` then gets it as
-`GH_TOKEN` rather than `GH_ENTERPRISE_TOKEN`, which `gh` ignores for github.com.
+The agent images do not ship `gh` (#2366): inside the container GitHub is reached only through
+the cfwf MCP server. The image bakes the proxy `GH_HOST` with a placeholder token, so without both
+keys the container's `cfwf` header helper has no token. For direct, unproxied access set
+`GH_HOST=github.com` with a real token; the container then gets it as `GH_TOKEN` rather than
+`GH_ENTERPRISE_TOKEN`.
 
 Inside the agent container the token is never in the agent's environment: it is mounted as a
-root-only file that only a root-owned token broker reads, and `gh` there is a wrapper that asks the
-broker to run the real `gh` with it (see
+root-only file that only a root-owned token broker reads, which hands it only to the MCP header
+helpers (see
 [docs/development/claude-hooks.md](docs/development/claude-hooks.md#the-token-broker)).
 
 ### Knowledge-base MCP token (`KB_MCP_TOKEN`, optional)

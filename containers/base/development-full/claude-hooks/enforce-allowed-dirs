@@ -107,22 +107,6 @@
 #                    every form (see GIT_PATHSPEC_FILE_WRITERS), since the
 #                    paths they read from a file or stdin cannot be
 #                    checked;
-#       gh           none for a command on GH_READ_ONLY_COMMANDS or
-#                    GH_READ_ONLY_LEAF_COMMANDS (pr merge/close only
-#                    without -d), since their arguments are routinely issue
-#                    and PR text; every other gh call (including an unknown
-#                    command, alias or extension, or a non-literal command
-#                    word) is a writer under the default rule, plus the
-#                    directory gh names after the repository for repo
-#                    clone/fork/create/new; gh alias set and import block
-#                    (see GH_BLOCKED_COMMANDS), and so do gh extension
-#                    install, upgrade, remove and browse (see
-#                    GH_EXTENSION_BLOCKED_COMMANDS); gh finds its command by
-#                    skipping option words, so this hook does too, a call
-#                    with an option before its command is never read-only,
-#                    and when such an option has no `=` (it may take the
-#                    next word) any ordered pair of later words that names
-#                    a blocked command blocks (see gh_locate_command);
 #       dotnet       every argument, except the message of `dotnet changelog
 #                    -m`/`--message`, which is text; an option word in
 #                    colon form (`-p:Name=value`, `--output:DIR`) is
@@ -168,10 +152,9 @@
 # -m`, so a symlink to one cannot either) and must be under a root.
 # /dev/null, /dev/stdout and /dev/stderr are always allowed. An unquoted glob
 # is also expanded now and every match checked against the protected paths.
-# A writer (git and gh only when they write, as above) can also write into its
-# working directory without naming anything (`curl -O`, `gh release
-# download`), so it may not run anywhere inside a `.claude` tree (or
-# /etc/claude-code, or one of the user's config homes), from where a `..` in a sed `w` name reaches a protected
+# A writer (git only when it writes, as above) can also write into its
+# working directory without naming anything (`curl -O`), so it may not run
+# anywhere inside a `.claude` tree (or /etc/claude-code, or one of the user's config homes), from where a `..` in a sed `w` name reaches a protected
 # entry: not in such a $PWD or leading cd/`git -C` target, and not in a
 # command that also cds into one anywhere, whatever the order (a loop can
 # run the cd first). A cd there with no writer, to read, stays allowed.
@@ -433,10 +416,8 @@ CD_NAMES=(cd pushd popd)
 CHECKED_NAMES=(cd pushd popd git npm node find rm mv cp)
 # Commands that can leave a new symlink behind (see resolve_word), plus the
 # git subcommands that materialise repo content - which the prompt-injection
-# threat model says may contain symlinks, and every gh call that is a writer
-# (GH_WRITES: a clone, checkout or download, or an unknown command). Read-only
-# git (status, log, diff, ...) and gh (GH_READ_ONLY_COMMANDS) cannot, so they
-# do not trip the rule.
+# threat model says may contain symlinks. Read-only git (status, log, diff,
+# ...) cannot, so it does not trip the rule.
 LINK_CAPABLE_NAMES=(ln cp mv tar unzip rsync)
 GIT_MATERIALISING_SUBCOMMANDS=(checkout switch restore clone pull merge rebase cherry-pick revert am apply stash reset worktree submodule archive read-tree)
 # git subcommands that write paths named on the command line (clone writes a
@@ -476,72 +457,6 @@ GIT_WORKTREE_READ_ONLY=(list prune lock unlock -h)
 # The worktree add options whose value is a branch name or text, not a path
 # (--orphan takes no value, so its next word is still checked).
 GIT_WORKTREE_TEXT_VALUE_OPTIONS=(-b -B --reason)
-# gh's write surface keeps growing (clones, downloads, worktrees, checkouts,
-# codespace copies, extensions, aliases), so a gh call is a writer unless its
-# command is on one of these tables: commands that write no local file, only
-# reading the files they are given (--body-file, --attach, --input, api -F
-# @file) and printing or calling the API. Their arguments are routinely issue
-# and PR text that may well name protected paths without writing them. Each
-# entry was checked against `gh <command> --help` (gh 2.102.0) for an option
-# naming a local path to write. Deliberately absent, so writers: pr checkout
-# and issue develop (they check out a branch, also into a --worktree path),
-# every clone, download, fork, create, codespace and alias command, every
-# extension command but list (and its ls alias), any command more than two words deep, and any unknown command (an
-# alias or extension). A leaf command with no subcommand is matched by its
-# one word; any other by its first two.
-GH_READ_ONLY_LEAF_COMMANDS=(api status)
-GH_READ_ONLY_COMMANDS=(
-  "pr view" "pr list" "pr status" "pr diff" "pr checks" "pr create" "pr edit"
-  "pr comment" "pr review" "pr merge" "pr close" "pr reopen" "pr ready"
-  "pr lock" "pr unlock" "pr update-branch" "pr revert"
-  "issue view" "issue list" "issue status" "issue create" "issue edit"
-  "issue comment" "issue close" "issue reopen" "issue delete" "issue lock"
-  "issue unlock" "issue pin" "issue unpin" "issue transfer"
-  "run list" "run view" "run watch" "run rerun" "run cancel"
-  "release list" "release view" "repo view" "repo list" "repo edit"
-  "label list" "label create" "label edit" "label delete"
-  "search issues" "search prs" "search repos" "search code" "search commits"
-  "auth status" "auth token" "workflow list" "workflow view"
-  "project list" "project view" "project item-list" "project field-list"
-  "project item-add" "project item-edit"
-  "cache list" "secret list" "variable list" "variable get"
-  "extension list" "extension ls" "ext list" "ext ls" "extensions list" "extensions ls"
-)
-# pr merge and pr close delete the local branch with -d/--delete-branch,
-# which can also check out another branch, so either is a writer with it:
-# --delete-branch in any form, or a short-option word containing d (-d, -sd,
-# -ds), failing closed. The word after one of their value-taking options
-# (GH_DELETE_BRANCH_VALUE_OPTIONS) is that option's value, not an option; a
-# non-literal word anywhere else could be -d, so it makes the call a writer.
-GH_DELETE_BRANCH_COMMANDS=("pr merge" "pr close")
-GH_DELETE_BRANCH_RE='^(--delete-branch(=|$)|-[^-]*d)'
-GH_DELETE_BRANCH_VALUE_OPTIONS=(-R --repo -c --comment -b --body -t --subject -F --body-file -A --author-email --match-head-commit)
-# gh alias set and import define a command whose words, and so whatever it
-# writes, appear on neither their own command line nor that of the later
-# call that runs the alias, so neither can be checked.
-GH_BLOCKED_COMMANDS=("alias set" "alias import")
-# gh extension install, upgrade, remove (and its alias uninstall) and browse
-# (which installs and removes interactively) write gh's data directory
-# (~/.local/share/gh or $XDG_DATA_HOME/gh, see is_protected_home_path), where
-# the extensions gh later runs live, without naming it on the command line,
-# so none can be checked. Each is listed under every spelling of the group
-# (extension, extensions, ext); gh matches no abbreviation of either word.
-# create writes the local directory it names, so it stays an ordinary writer,
-# and exec and running an installed extension by name are left alone.
-GH_EXTENSION_BLOCKED_COMMANDS=()
-for gh_extension_group in extension extensions ext; do
-  for gh_extension_command in install upgrade remove uninstall browse; do
-    GH_EXTENSION_BLOCKED_COMMANDS+=("${gh_extension_group} ${gh_extension_command}")
-  done
-done
-unset gh_extension_group gh_extension_command
-# The gh commands that clone into a directory named after the repository
-# when none is given (fork and create only with --clone, but checking them
-# regardless can only over-check).
-GH_CLONE_COMMANDS=("repo clone" "repo fork" "repo create" "repo new")
-# Set when the current gh call is a writer, which can materialise repository
-# content, symlinks included (see LINK_SEEN).
-GH_WRITES=0
 LINK_SEEN=0
 GIT_SUBCOMMAND=""
 GIT_SUBCOMMAND_INDEX=0
@@ -2105,133 +2020,6 @@ git_write_targets() {
   return 0
 }
 
-# Locates the gh command a call runs. gh (cobra) finds the group and its
-# subcommand by skipping option words, so an option can sit before either
-# (`gh extension --force=true install x`, `gh --clobber=true alias set ...`),
-# and it skips a lone `-` the same way (`gh - alias import`).
-# Sets GH_GROUP and GH_PAIR to the first one and two non-option words (each
-# empty when a word before or in it is not literal, or after `--`),
-# GH_OPTION_BEFORE_GROUP and GH_OPTION_BEFORE_SUBCOMMAND to 1 when an option
-# word precedes that word, and GH_AMBIGUOUS to 1 when one of those options has
-# no `=`, so it may take the next word as its value and gh's subcommand cannot
-# be told from the words. GH_POSITIONALS holds every literal non-option word
-# before `--`, for the fail-closed checks under GH_AMBIGUOUS.
-gh_locate_command() {
-  local j word found=0
-  GH_GROUP="" GH_PAIR="" GH_OPTION_BEFORE_GROUP=0 GH_OPTION_BEFORE_SUBCOMMAND=0 GH_AMBIGUOUS=0
-  GH_POSITIONALS=()
-  for ((j = i + 1; j < ${#words[@]}; j++)); do
-    word="${words[$j]}"
-    if [ "${wflags[$j]}" = N ]; then
-      [ "$found" -lt 2 ] && found=3
-      continue
-    fi
-    [ "$word" = -- ] && { [ "$found" -lt 2 ] && found=3; break; }
-    # A lone `-` counts as an option too: cobra skips it when locating the
-    # command (`gh alias - import` runs alias import, reading stdin).
-    if [[ "$word" == -* ]]; then
-      if [ "$found" -lt 2 ]; then
-        [ "$found" -eq 0 ] && GH_OPTION_BEFORE_GROUP=1
-        GH_OPTION_BEFORE_SUBCOMMAND=1
-        [[ "$word" == *=* ]] || GH_AMBIGUOUS=1
-      fi
-      continue
-    fi
-    GH_POSITIONALS+=("$word")
-    case "$found" in
-      0) GH_GROUP="$word" found=1 ;;
-      1) GH_PAIR="${GH_GROUP} ${word}" found=2 ;;
-    esac
-  done
-  [ "$found" -eq 3 ] && [ -z "$GH_PAIR" ] && GH_AMBIGUOUS=1
-  return 0
-}
-
-# Whether the call may run a gh command on list $1..: the located pair, or,
-# when the subcommand is ambiguous (see gh_locate_command), any pair of its
-# literal non-option words in order, failing closed.
-gh_may_run() {
-  local a b
-  [ -n "$GH_PAIR" ] && in_list "$GH_PAIR" "$@" && return 0
-  [ "$GH_AMBIGUOUS" -eq 1 ] || return 1
-  for ((a = 0; a < ${#GH_POSITIONALS[@]}; a++)); do
-    for ((b = a + 1; b < ${#GH_POSITIONALS[@]}; b++)); do
-      in_list "${GH_POSITIONALS[a]} ${GH_POSITIONALS[b]}" "$@" && return 0
-    done
-  done
-  return 1
-}
-
-# The gh command a call runs (see gh_locate_command). It is read-only only
-# when no option word precedes the words that name it, since an option there
-# could hide which command gh runs.
-gh_write_targets() {
-  GH_WRITES=0
-  gh_locate_command
-  if gh_may_run "${GH_BLOCKED_COMMANDS[@]}"; then
-    block "gh ${GH_PAIR:-${GH_POSITIONALS[*]}} defines a command whose writes appear on no command line this hook sees, so it cannot be checked - run the gh command itself instead"
-  fi
-  if gh_may_run "${GH_EXTENSION_BLOCKED_COMMANDS[@]}"; then
-    block "gh ${GH_PAIR:-${GH_POSITIONALS[*]}} changes the extensions gh runs, in gh's data directory, which is named on no command line this hook sees - stop and report the extension you needed; extensions are installed by a human"
-  fi
-  if [ -n "$GH_GROUP" ] && [ "$GH_OPTION_BEFORE_GROUP" -eq 0 ] && [ "${wflags[$((i + 1))]:-}" != N ] \
-    && in_list "$GH_GROUP" "${GH_READ_ONLY_LEAF_COMMANDS[@]}"; then
-    return 0
-  fi
-  if [ "$GH_OPTION_BEFORE_SUBCOMMAND" -eq 0 ] && [ -n "$GH_PAIR" ] && in_list "$GH_PAIR" "${GH_READ_ONLY_COMMANDS[@]}"; then
-    in_list "$GH_PAIR" "${GH_DELETE_BRANCH_COMMANDS[@]}" || return 0
-    gh_deletes_branch || return 0
-  fi
-  GH_WRITES=1
-  note_writer gh "$BASE_DIR" "$RELATIVE_OK"
-  queue_all_arguments $((i + 1))
-  gh_may_run "${GH_CLONE_COMMANDS[@]}" && gh_queue_clone_default_dirs
-  return 0
-}
-
-# Whether a pr merge or pr close call may delete the local branch (see
-# GH_DELETE_BRANCH_COMMANDS).
-gh_deletes_branch() {
-  local j
-  for ((j = i + 3; j < ${#words[@]}; j++)); do
-    if in_list "${words[$((j - 1))]}" "${GH_DELETE_BRANCH_VALUE_OPTIONS[@]}" && [ "${wflags[$((j - 1))]}" != N ]; then
-      continue
-    fi
-    [ "${wflags[$j]}" = N ] && return 0
-    [ "${words[$j]}" = -- ] && return 1
-    [[ "${words[$j]}" =~ $GH_DELETE_BRANCH_RE ]] && return 0
-  done
-  return 1
-}
-
-# The directory gh repo clone, fork --clone or create --clone clones into
-# when none is given: named after the repository (the last component of
-# OWNER/REPO or a URL, see clone_default_dir_name) or the --fork-name value.
-# Every literal non-option word after the subcommand and before `--` is
-# treated as a possible repository, which can only over-check. A directory
-# given after the repository, or after `--` for fork, is already checked as
-# an argument.
-gh_queue_clone_default_dirs() {
-  local j tok
-  local -a names=()
-  for ((j = i + 3; j < ${#words[@]}; j++)); do
-    tok="${words[$j]}"
-    [ "${wflags[$j]}" = N ] && continue
-    [ "$tok" = -- ] && break
-    case "$tok" in
-      --fork-name=*) names+=("${tok#*=}") ;;
-      -*) : ;;
-      *) names+=("$tok") ;;
-    esac
-  done
-  for tok in "${names[@]}"; do
-    clone_default_dir_name "$tok"
-    [ -n "$CLONE_DIR_NAME" ] || continue
-    queue_write_target "$CLONE_DIR_NAME" "" "gh clone (default directory for '${tok}')"
-  done
-  return 0
-}
-
 # MSBuild decodes a %XX escape anywhere in a command-line value
 # (`-p:OutputPath=%2Eclaude/hooks/` writes to .claude/hooks/), so no checked
 # spelling of a dotnet argument with one can be trusted, and every literal
@@ -2592,13 +2380,12 @@ awk_write_targets() {
 
 queue_writer_targets() {
   case "$1" in
-    git | gh) : ;; # each notes itself as a writer only when it writes
+    git) : ;; # notes itself as a writer only when it writes
     *) note_writer "$1" "$BASE_DIR" "$RELATIVE_OK" ;;
   esac
   case "$1" in
     rm | mv | cp) : ;; # check_rm_mv_cp already covered every operand
     git) git_write_targets ;;
-    gh) gh_write_targets ;;
     dotnet) dotnet_write_targets ;;
     mktemp) mktemp_write_targets ;;
     ln) ln_write_targets ;;
@@ -2916,8 +2703,6 @@ process_call() {
   if in_list "$base_name" "${LINK_CAPABLE_NAMES[@]}"; then
     LINK_SEEN=1
   elif [ "$base_name" = "git" ] && in_list "$GIT_SUBCOMMAND" "${GIT_MATERIALISING_SUBCOMMANDS[@]}"; then
-    LINK_SEEN=1
-  elif [ "$base_name" = "gh" ] && [ "$GH_WRITES" -eq 1 ]; then
     LINK_SEEN=1
   fi
   if [ "$first_call" -eq 1 ]; then

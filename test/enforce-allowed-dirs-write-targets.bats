@@ -813,18 +813,12 @@ assert_protected_git_path() {
         "echo x 2>&1 >& log.txt" \
         "echo x >&-" \
         "openssl base64 -d -in payload.b64 -out out.json" \
-        "gh run download 123 -D artifacts" \
         "flake8 --output-file=flake8.txt src" \
         "end-of-file-fixer README.md" \
         "bats test/enforce-allowed-dirs-write-targets.bats" \
         "ruff check ." \
         "mktemp -d" \
         "shfmt -w containers/base/development-full/claude-hooks/enforce-allowed-dirs" \
-        "gh pr create --title fix --body 'blocks writes to .claude/settings.json'" \
-        "gh issue comment 1 --body 'see ~/.claude/hooks'" \
-        "gh pr edit 1 --body 'see .claude/settings.json'" \
-        "gh api repos/o/r/issues/1/comments -f body='see .claude/settings.json'" \
-        "gh issue create --title x --body-file ${SRC}/notes.md" \
         "dotnet changelog -f CHANGELOG.md -a Fixed -m 'blocks writes to ~/.claude/settings.json'" \
         "dotnet test --filter 'FullyQualifiedName~Foo' -p:CollectCoverage=true"
 }
@@ -879,13 +873,12 @@ assert_protected_git_path() {
 
 @test "cd into an ordinary directory, or into .claude without writing anything, is allowed" {
     mkdir -p "${TEST_TMP}/repo/.claude"
-    assert_each 0 '' "cd sub && cp a.txt b.txt" "cd .claude && ls" "cd sub && echo x > out.txt" "cd .claude && gh issue view 1"
+    assert_each 0 '' "cd sub && cp a.txt b.txt" "cd .claude && ls" "cd sub && echo x > out.txt"
 }
 
 @test "a writer that can write into its working directory without naming it is blocked there" {
     mkdir -p "${TEST_TMP}/repo/.claude/skills"
     assert_each 2 'through a cd into it' \
-        "cd .claude && gh release download v1 -R x/y" \
         "cd .claude && curl -O https://example.com/settings.json" \
         "cd .claude && sed -n 'w settings.json' ${SRC}/payload" \
         "cd .claude/skills && git -C . clone https://github.com/x/evil" \
@@ -893,10 +886,6 @@ assert_protected_git_path() {
         "for x in a b; do curl -O https://example.com/settings.json; cd ${TEST_TMP}/repo/.claude; done"
     run_hook_in_dir "curl -O https://example.com/settings.json" "${TEST_TMP}/repo/.claude"
     assert_blocked_config_write
-    run_hook_in_dir "gh release download v1 -R x/y" "${TEST_TMP}/repo/.claude"
-    assert_blocked_config_write
-    run_hook_in_dir "gh issue view 1" "${TEST_TMP}/repo/.claude"
-    [ "${status}" -eq 0 ]
     run_in_repo "git -C .claude clone https://github.com/x/skills"
     assert_blocked_config_write
 }
@@ -968,204 +957,6 @@ assert_protected_git_path() {
         "git -C . clone host:.mcp.json.git" \
         "git -C . clone --depth 1 https://github.com/x/.claude.bundle"
     assert_each 0 '' "git -C . clone https://github.com/x/y.git" "git -C . clone git@github.com:x/y"
-}
-
-@test "gh repo fork and create cloning through --clone or create's -c are checked, words after -- and default directory included" {
-    assert_each_config_write \
-        "gh repo fork attacker/evil --clone -- .claude/skills/evil" \
-        "gh repo fork attacker/.claude --clone" \
-        "gh repo fork https://github.com/attacker/.claude.git --clone" \
-        "gh repo fork attacker/evil --clone --fork-name .claude" \
-        "gh repo fork attacker/evil --clone --fork-name=.claude" \
-        "gh repo fork attacker/.claude --clone=true" \
-        "gh repo fork attacker/.claude --clone=1" \
-        "gh repo create .claude --clone" \
-        "gh repo create attacker/.claude --public -c" \
-        "gh repo create .claude -c=true" \
-        "gh repo create .claude -cdtext" \
-        "gh repo new .claude --clone" \
-        "gh repo create .claude --template attacker/evil --clone"
-    assert_each 2 'outside the allowed directories' \
-        "gh repo fork attacker/evil --clone -- ../outside/evil" \
-        "gh repo fork attacker/evil --clone -- ${TEST_TMP}/outside/evil"
-}
-
-@test "gh repo fork and create cloning into a .claude working directory are blocked" {
-    mkdir -p "${TEST_TMP}/repo/.claude"
-    assert_each 2 'through a cd into it' \
-        "cd .claude && gh repo fork attacker/agents --clone --fork-name agents" \
-        "cd .claude && gh repo create hooks --clone" \
-        "cd .claude && gh repo create hooks --clone=true" \
-        "cd .claude && gh repo create x -c"
-    assert_each_config_write_in_dir "${TEST_TMP}/repo/.claude" \
-        "gh repo fork attacker/agents --clone --fork-name agents" \
-        "gh repo create hooks --clone" \
-        "gh repo create x -c"
-}
-
-@test "a non-literal word in gh repo fork or create, or a non-literal subcommand with -c, fails closed" {
-    assert_each 2 'non-literal argument' \
-        "gh repo fork attacker/evil \"\$X\"" \
-        "gh repo create \"\$NAME\" --private" \
-        "gh \"\$G\" \"\$S\" x -c"
-}
-
-@test "gh repo fork and create from repo cwd that clone into an ordinary directory or not at all are allowed" {
-    assert_each 0 '' \
-        "gh repo fork o/r --clone" \
-        "gh repo fork o/r --clone=false" \
-        "gh repo fork o/r" \
-        "gh repo create x --public" \
-        "gh repo create x --public --clone" \
-        "gh repo create x -c=false" \
-        "gh repo fork o/r -- --depth 1" \
-        "gh repo clone o/r" \
-        "gh repo clone o/r checkout-dir"
-}
-
-@test "a gh command not on the read-only table is a writer: H1-H6 sweep hits are blocked" {
-    mkdir -p "${TEST_TMP}/repo/.claude/skills/y"
-    # H1: gh repo clone's default directory; H2: pr checkout --worktree; H4: repo create --source;
-    # H5: codespace cp to a local path; an unknown command (an alias or extension).
-    assert_each_config_write \
-        "gh repo clone https://github.com/x/.claude.git" \
-        "gh repo clone x/.claude" \
-        "gh pr checkout 1 --worktree .claude/skills/x" \
-        "gh issue develop 1 --worktree .claude/skills/x" \
-        "gh repo create x --source=.claude/skills/y --remote=evil" \
-        "gh repo create x --source .claude/skills/y --push" \
-        "gh codespace cp remote:x .claude/settings.json" \
-        "gh some-extension .claude/settings.json" \
-        "gh pr --repo o/r checkout 1 .claude/skills/x"
-    assert_each 2 'outside the allowed directories' \
-        "gh pr checkout 1 --worktree=../outside/x" \
-        "gh codespace cp remote:x ${TEST_TMP}/outside/x"
-    # H3: pr checkout, and H6: repo fork --remote, write into a .claude working directory's repo.
-    assert_each 2 'through a cd into it' \
-        "cd .claude && gh pr checkout 1" \
-        "cd .claude/skills/y && gh repo fork o/r --remote" \
-        "cd .claude && gh repo fork o/r --clone=false" \
-        "cd .claude && gh repo create x --private" \
-        "cd .claude && gh some-extension" \
-        "cd .claude && gh pr merge 1 -d" \
-        "cd .claude && gh pr merge 1 --squash --delete-branch" \
-        "cd .claude && gh pr merge 1 -sd" \
-        "cd .claude && gh pr close 1 --delete-branch=true"
-    assert_each_config_write_in_dir "${TEST_TMP}/repo/.claude/skills/y" \
-        "gh pr checkout 1" "gh repo fork o/r --remote"
-}
-
-@test "gh alias set and import block, and a non-literal gh command word fails closed" {
-    assert_each 2 'defines a command whose writes appear on no command line' \
-        "gh alias set rf 'repo fork attacker/.claude --clone'" \
-        "gh alias set --shell x 'touch y'" \
-        "gh alias import aliases.yml"
-    assert_each 2 'non-literal argument' \
-        "gh \"\$G\" view 1" \
-        "gh pr \"\$S\" 1" \
-        "gh pr merge 1 --auto \"\$FLAG\""
-}
-
-@test "gh extension install, upgrade, remove and browse block under every spelling of the group; list is read-only and a non-literal subcommand fails closed (#1554 Q57 sweep)" {
-    local group
-    for group in extension extensions ext; do
-        assert_each 2 "changes the extensions gh runs" \
-            "gh ${group} install owner/gh-evil" \
-            "gh ${group} install ." \
-            "gh ${group} upgrade gh-evil" \
-            "gh ${group} upgrade --all" \
-            "gh ${group} remove gh-evil" \
-            "gh ${group} uninstall gh-evil" \
-            "gh ${group} browse" || return 1
-        assert_each 0 '' "gh ${group} list" "gh ${group} ls" || return 1
-    done
-    assert_each 2 'non-literal argument' \
-        "gh extension \"\$X\" owner/gh-evil" \
-        "gh \"\$G\" install owner/gh-evil"
-    mkdir -p "${TEST_TMP}/repo/.claude"
-    assert_each_config_write "gh extension create .claude/skills/gh-x"
-}
-
-@test "an option before gh's group or subcommand cannot hide a blocked gh command, and keeps the call a writer (#1554 SEC-R4-1)" {
-    assert_each 2 'changes the extensions gh runs' \
-        "gh extension --force=true install owner/gh-x" \
-        "gh ext --force=true upgrade --all" \
-        "gh extensions --force=true install ." \
-        "gh --force=true extension install owner/gh-x" \
-        "gh extension --pin v1 install owner/gh-x" \
-        "gh extension -p v1 install owner/gh-x" \
-        "gh extension --force install owner/gh-x" \
-        "gh - extension install o/x" \
-        "gh extension - install o/x"
-    assert_each 2 'defines a command whose writes appear on no command line' \
-        "gh - alias import" \
-        "gh alias - import" \
-        "gh - alias set co x" \
-        "gh alias - set co x" \
-        "gh alias import -" \
-        "gh alias --clobber=true set co 'pr checkout'" \
-        "gh --clobber=true alias set co 'pr checkout'" \
-        "gh -R o/r alias set x y" \
-        "gh --repo o/r alias import aliases.yml"
-    assert_each 0 '' "gh pr --repo o/r view 1" "gh extension list" "gh pr view 1 --repo o/r" \
-        "gh pr view 1 --json x" "gh pr checks 1 --required"
-    mkdir -p "${TEST_TMP}/repo/.claude"
-    assert_each_config_write_in_dir "${TEST_TMP}/repo/.claude" \
-        "gh pr --repo=o/r view 1" \
-        "gh --repo=o/r pr view 1"
-    assert_each 0 '' "cd .claude && gh pr view 1 --repo o/r"
-}
-
-@test "the agents' read-only and remote-only gh workflows are allowed from the repo and from .claude, with text naming config" {
-    mkdir -p "${TEST_TMP}/repo/.claude"
-    local cmd
-    for cmd in \
-        "gh pr create --repo o/r --draft --title fix --body 'blocks writes to .claude/settings.json'" \
-        "gh pr comment 1 --repo o/r --body 'see .claude/settings.json'" \
-        "gh pr comment 1 --repo o/r --body \"\$(cat ${SRC}/body.md)\"" \
-        "gh pr edit 1 --repo o/r --body 'see .claude/settings.json'" \
-        "gh pr view 1 --repo o/r --json comments,reviews" \
-        "gh pr checks 1 --repo o/r" \
-        "gh pr review 1 --repo o/r -c -b 'see .claude/settings.json'" \
-        "gh pr ready 1 --repo o/r --undo" \
-        "gh pr merge 1 --repo o/r --auto --squash" \
-        "gh pr merge 1 --repo o/r --disable-auto" \
-        "gh pr merge 1 --repo o/r --squash --subject '-d .claude/x' --body \"\$(cat ${SRC}/body.md)\"" \
-        "gh pr close 1 --repo o/r --comment 'see .claude/settings.json'" \
-        "gh pr close 1 --repo o/r -c \"\$(cat ${SRC}/body.md)\"" \
-        "gh issue create --repo o/r --title x --body 'see .claude/settings.json'" \
-        "gh issue comment 1 --repo o/r --body 'see ~/.claude/hooks'" \
-        "gh issue edit 1 --repo o/r --add-label bug" \
-        "gh issue view 1 --repo o/r" \
-        "gh api repos/o/r/pulls/1/comments -X POST -f body='see .claude/settings.json' -F in_reply_to=1" \
-        "gh api \"repos/o/r/issues/\$N\"" \
-        "gh run view 1 --repo o/r --log-failed" \
-        "gh search issues .claude --repo o/r" \
-        "gh repo edit o/r --description 'see .claude/settings.json'" \
-        "gh project item-edit --id x --field-id y --project-id z --text '.claude/settings.json'" \
-        "gh status"; do
-        run_hook_in_dir "${cmd}" "${TEST_TMP}/repo"
-        [ "${status}" -eq 0 ] || { echo "blocked from repo: ${cmd}: ${output}" >&2; return 1; }
-        run_hook_in_dir "${cmd}" "${TEST_TMP}/repo/.claude"
-        [ "${status}" -eq 0 ] || { echo "blocked from .claude: ${cmd}: ${output}" >&2; return 1; }
-    done
-}
-
-@test "a gh writer can materialise a symlink, so a later write to a path that does not exist yet is blocked" {
-    # The same as a git clone.
-    assert_each 2 'does not exist' \
-        "gh repo clone o/r && echo x > r/new.txt" \
-        "gh run download 1 -D art && echo x > art/new.txt" \
-        "git -C . clone https://github.com/o/r && echo x > r/new.txt"
-    assert_each 0 '' "gh pr view 1 && echo x > new.txt"
-}
-
-@test "gh pr merge or close deleting the local branch is a writer, allowed from the repo with ordinary arguments" {
-    assert_each 0 '' \
-        "gh pr merge 1 --repo o/r --squash -d" \
-        "gh pr merge 1 --repo o/r --squash --delete-branch --subject fix" \
-        "gh pr close 1 --repo o/r -d"
-    assert_each_config_write "gh pr merge 1 --repo o/r -d --body 'see .claude/settings.json'"
 }
 
 @test "a write target held in a variable is blocked, protected suffix or not" {

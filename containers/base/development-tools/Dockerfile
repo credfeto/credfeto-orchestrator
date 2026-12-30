@@ -234,46 +234,21 @@ RUN : "${APT_UPGRADE_CACHE_BUST}"; \
         pylint \
         yamllint
 
-# ---- GitHub CLI --------------------------------------------------------------
-# Added via the upstream apt source so we track gh releases automatically
-# (within the version range the keyring covers). The repo ships a signed
-# Release file so no --allow-unauthenticated is needed.
-# hadolint ignore=DL3008
-RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
-    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
-    && apt-get update && apt-get install -y --no-install-recommends gh \
-    && rm -rf /var/lib/apt/lists/*
-
-# Route gh CLI traffic through the local credfeto/github-api-proxy by default.
-# The proxy validates a fake "proxy token" (held in OneCLI's vault), swaps
-# it for the real GitHub PAT (which lives only in the proxy's .env), and
-# forwards to api.github.com - blocking all git-write operations on the way.
-# The real PAT NEVER enters this container.
-#
-# GH_ENTERPRISE_TOKEN is a sentinel placeholder. gh sends it in the
-# Authorization header; OneCLI's egress middleware substitutes it for the
-# actual fake-proxy-token before the request reaches the proxy. Any non-empty
-# string works here - gh doesn't validate the token format upfront. The
+# ---- GitHub API proxy defaults -------------------------------------------------
+# The image has no gh command line (#2366). GH_HOST still names the GitHub API
+# proxy (credfeto/github-api-proxy) for the tools that read it, such as the
+# MCP header helpers and the token broker, which use it to pick the token
+# variable. GH_ENTERPRISE_TOKEN is a sentinel placeholder that egress
+# substitutes before a request reaches the proxy; the
 # "ghp_PLACEHOLDER…" shape makes accidental leaks visually obvious as a
-# placeholder rather than confused with a real PAT.
+# placeholder rather than confused with a real PAT. The real PAT NEVER enters
+# this container.
 #
 # Override per-spawn by exporting GH_HOST / GH_ENTERPRISE_TOKEN in the host
 # env - those take precedence over these defaults.
 ENV GH_HOST=github-api.markridgwell.com
 # hadolint ignore=DL3064
 ENV GH_ENTERPRISE_TOKEN=ghp_PLACEHOLDER_OneCLI_substitutes_this_at_egress
-
-# Force gh to use SSH for git operations on every host (including the proxy).
-# GH_HOST routes API calls through github-api.markridgwell.com, but gh also
-# uses GH_HOST when constructing git remote URLs for commands like
-# `gh pr checkout`. Without this setting gh may write
-# git@github-api.markridgwell.com: into .git/config rather than git@github.com:.
-# Setting git_protocol=ssh globally means the URL will be SSH-form (which the
-# system-gitconfig insteadOf rule then rewrites to git@github.com:) instead of
-# an HTTPS URL that bypasses the SSH key entirely.
-RUN mkdir -p /home/developer/.config/gh \
-    && printf 'git_protocol: ssh\n' > /home/developer/.config/gh/config.yml \
-    && chown -R developer:developer /home/developer/.config/gh
 
 # ---- hadolint - Dockerfile linter -------------------------------------------
 # Static binary; arch suffix differs (x86_64 / arm64). Downloaded from the
@@ -561,7 +536,6 @@ RUN { \
       echo "trufflehog: $(trufflehog --version || echo 'version unknown')"; \
       echo "trivy: $(trivy --version | head -n1 | sed 's/^Version: *//' || echo 'version unknown')"; \
       echo "codegraph: $(codegraph --version || echo 'version unknown')"; \
-      echo "gh: $(gh --version | head -n1 || echo 'version unknown')"; \
       echo "bwrap: $(bwrap --version || echo 'version unknown')"; \
       echo "shellcheck: $(dpkg-query -W -f='${Version}' shellcheck || echo 'version unknown')"; \
       echo "devscripts: $(dpkg-query -W -f='${Version}' devscripts || echo 'version unknown')"; \
@@ -586,7 +560,7 @@ RUN { \
 # hadolint ignore=DL3001
 RUN set -e; \
     echo "== binary presence + version probe =="; \
-    for cmd in git gpg curl jq dotnet shellcheck shfmt bats sqlite3 gh \
+    for cmd in git gpg curl jq dotnet shellcheck shfmt bats sqlite3 \
                hadolint dotenv-linter sqlcmd actionlint zizmor trufflehog trivy codegraph \
                python3 ansible-lint flake8 pylint clang \
                yamllint pre-commit xmllint bwrap checkbashisms; do \

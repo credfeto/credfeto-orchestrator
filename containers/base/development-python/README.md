@@ -73,7 +73,7 @@ container at runtime) if any check fails.
 list below must be on `PATH` and respond successfully to `--version`:
 
 `git`, `gpg`, `curl`, `dotnet`, `shellcheck`, `shfmt`, `bats`, `sqlite3`,
-`gh`, `hadolint`, `dotenv-linter`, `sqlcmd`, `actionlint`, `trufflehog`,
+`hadolint`, `dotenv-linter`, `sqlcmd`, `actionlint`, `trufflehog`,
 `composite-action-lint`, `python3`, `ansible-lint`, `flake8`, `pylint`,
 `yamllint`, `pre-commit`, `xmllint`, `node`, `bun`, `markdownlint-cli2`,
 `markdownlint`, `stylelint`, `eslint`

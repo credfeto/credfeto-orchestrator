@@ -1135,8 +1135,10 @@ run_dockerfile_mcp_checks() {
     # The cfwf script is no longer copied into the image.
     run grep -qF 'scripts/cfwf /usr/local/bin/cfwf' "${dockerfile}"
     [ "${status}" -ne 0 ]
-    # gh itself stays installed.
-    grep -qE 'for cmd in git gh ' "${dockerfile}"
+    # gh is no longer installed (#2366): the presence loop drops it and the build fails if it is on PATH.
+    run grep -qE 'for cmd in git gh ' "${dockerfile}"
+    [ "${status}" -ne 0 ]
+    grep -qF '! command -v gh >/dev/null 2>&1' "${dockerfile}"
 }
 
 @test "the Dockerfile sanity block fails the build unless raw git is on command-blocklist and gh and git are off command-allowlist (#1805, #2111, #2363)" {

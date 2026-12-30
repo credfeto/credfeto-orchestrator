@@ -50,9 +50,9 @@
 #
 # The container starts as root (the tool passes --user 0:0): the entrypoint starts the
 # root-owned token broker, unsets the token variables, then re-runs itself as developer
-# with setpriv. gh and the MCP header helpers get the tokens' use only through the
+# with setpriv. The MCP header helpers get the tokens' use only through the
 # broker's socket, /run/token-broker/socket. Started as developer instead, the
-# entrypoint skips the broker and gh and the helpers fall back to the environment.
+# entrypoint skips the broker and the helpers fall back to the environment.
 #   DOTNET_ROOT         - .NET SDK install path (/usr/share/dotnet, do not override)
 #   DOTNET_*            - .NET runtime tuning flags (do not override)
 #   MSBUILDTERMINALLOGGER - MSBuild output mode (auto, do not override)
@@ -197,7 +197,7 @@ RUN set -e; \
         --bounding-set=-all --inh-caps=-all -- id -un | grep -qx developer \
         || { echo "FATAL sanity: setpriv cannot drop from root to developer as the entrypoint does" >&2; exit 1; }; \
     echo "== re-verify inherited binaries (binary presence + version probe) =="; \
-    for cmd in git gh dotnet python3 gpg curl sqlite3 timeout \
+    for cmd in git dotnet python3 gpg curl sqlite3 timeout \
                shellcheck bats shfmt checkbashisms uv ruff sqlfluff actionlint markdownlint-cli2 pre-commit \
                trufflehog hadolint dotenv-linter sqlcmd \
                yamllint ansible-lint flake8 pylint cfn-lint \
