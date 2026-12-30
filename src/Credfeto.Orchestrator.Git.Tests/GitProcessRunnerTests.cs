@@ -120,6 +120,46 @@ public sealed class GitProcessRunnerTests : TestBase, IDisposable
         );
     }
 
+    // A command run in the tick's own process: git gets the command's stdin bytes, and what it prints is copied to
+    // the command's stdout and stderr
+    [Fact]
+    public async Task TheCommandsInputGoesToGitsStdinAsync()
+    {
+        await using MemoryStream output = new();
+        await using MemoryStream errors = new();
+        GitProcessRunner git = new(
+            executable: "git",
+            environment: Isolated,
+            output: output,
+            errors: errors,
+            standardInput: "hello\n"u8.ToArray()
+        );
+
+        int status = await git.WriteAsync(
+            repository: this._directory,
+            arguments: ["hash-object", "--stdin"],
+            hideOutput: false,
+            hideErrors: false,
+            cancellationToken: this.CancellationToken()
+        );
+        int missing = await git.WriteAsync(
+            repository: this._directory,
+            arguments: ["rev-parse", "--verify", "no-such-ref"],
+            hideOutput: false,
+            hideErrors: false,
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 0, actual: status);
+        Assert.NotEqual(expected: 0, actual: missing);
+        Assert.StartsWith(
+            expectedStartString: "ce013625030ba8dba906f756967f9e9ca394464a\n",
+            actualString: Encoding.UTF8.GetString(output.ToArray()),
+            comparisonType: StringComparison.Ordinal
+        );
+        Assert.NotEqual(expected: 0, actual: errors.Length);
+    }
+
     [Fact]
     public async Task AnEmptyRepositoryIsTheWorkingDirectoryAsync()
     {

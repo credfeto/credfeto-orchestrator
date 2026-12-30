@@ -10,7 +10,7 @@ using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Run;
 
-// The tool's own commands run in this process (slice 133 of 142 of #252): when the tool a step would run is this
+// The tool's own commands run in this process (slice 133 of 140 of #252): when the tool a step would run is this
 // process's own executable, the step runs the command in this process with the stdin, stdout, stderr and environment
 // the child would have had, and answers what the child would have: its stdout and the status bash would have given it
 [SupportedOSPlatform("linux")]
@@ -96,14 +96,18 @@ public static class SelfToolRun
         CancellationToken cancellationToken
     )
     {
-        await using MemoryStream output = new();
+        await using MemoryStream collected = new();
+
+        // A program the command starts copies its stdout and stderr in at the same time, so every write is serialised
+        await using Stream output = Stream.Synchronized(collected);
 
         if (errors != SelfToolErrors.Output)
         {
             TextWriter error = errors == SelfToolErrors.Discarded ? TextWriter.Null : ownError;
+            await using Stream errorBytes = errors == SelfToolErrors.Discarded ? Stream.Null : OwnErrors();
 
             return await CollectedAsync(
-                run: new(self, arguments, environment, input, output, error),
+                run: new(self, arguments, environment, input, collected, output, error, errorBytes),
                 cancellationToken: cancellationToken
             );
         }
@@ -111,7 +115,7 @@ public static class SelfToolRun
         await using StreamWriter merged = new(stream: output, encoding: Utf8, leaveOpen: true) { AutoFlush = true };
 
         return await CollectedAsync(
-            run: new(self, arguments, environment, input, output, merged),
+            run: new(self, arguments, environment, input, collected, output, merged, output),
             cancellationToken: cancellationToken
         );
     }
@@ -124,7 +128,14 @@ public static class SelfToolRun
         {
             status = await run.Self.RunAsync(
                 arguments: run.Arguments,
-                io: new(Input: run.Input, Output: run.Output, Error: run.Error, Variable: Variables(run.Environment)),
+                io: new(
+                    Input: run.Input,
+                    Output: run.Output,
+                    Error: run.Error,
+                    Errors: run.Errors,
+                    Variable: Variables(run.Environment),
+                    Environment: run.Environment
+                ),
                 cancellationToken: cancellationToken
             );
         }
@@ -138,8 +149,9 @@ public static class SelfToolRun
         }
 
         await run.Error.FlushAsync(CancellationToken.None);
+        await run.Errors.FlushAsync(CancellationToken.None);
 
-        return new(Status: status & STATUS_BITS, Started: true, Output: run.Output.ToArray());
+        return new(Status: status & STATUS_BITS, Started: true, Output: run.Collected.ToArray());
     }
 
     [DebuggerDisplay("Arguments={Arguments.Count}")]
@@ -148,7 +160,15 @@ public static class SelfToolRun
         IReadOnlyList<string> Arguments,
         IReadOnlyList<ReadOnlyMemory<byte>> Environment,
         ReadOnlyMemory<byte> Input,
-        MemoryStream Output,
-        TextWriter Error
+        MemoryStream Collected,
+        Stream Output,
+        TextWriter Error,
+        Stream Errors
     );
+
+    // This process's stderr as bytes, for a program the command starts while its stderr is this process's
+    private static Stream OwnErrors()
+    {
+        return Console.OpenStandardError();
+    }
 }
