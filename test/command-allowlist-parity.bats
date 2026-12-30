@@ -132,7 +132,8 @@ NARROW_ALLOW_ONLY_NAMES=(set)
     run grep -E '^[[:space:]]*gh[[:space:]]' "${ALLOWLIST}"
     [ "${status}" -ne 0 ]
     grep -qE '^[[:space:]]*cfwf[[:space:]]+writer$' "${ALLOWLIST}"
-    grep -qxF "$(printf 'gh\t%s' 'is not permitted - raw gh is not available to agents; use the cfwf MCP tools (mcp__cfwf__*)')" "${BLOCKLIST}"
+    run grep -E '^gh([[:space:]]|$)' "${BLOCKLIST}"
+    [ "${status}" -ne 0 ]
     run grep -E '^cfwf([[:space:]]|$)' "${BLOCKLIST}"
     [ "${status}" -ne 0 ]
 }

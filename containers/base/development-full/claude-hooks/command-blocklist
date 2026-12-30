@@ -57,8 +57,6 @@ podman	is not permitted - container execution is banned in this workflow
 docker	is not permitted - container execution is banned in this workflow
 nerdctl	is not permitted - container execution is banned in this workflow
 
-gh	is not permitted - raw gh is not available to agents; use the cfwf MCP tools (mcp__cfwf__*)
-
 # Raw git (#2111): require-git-mcp, listed before reject-obfuscated-commands in the Bash hook
 # chain, names the mcp__git__* tool for each git subcommand; this entry refuses git on its own too
 git	is not permitted - raw git is not available to agents; use the git MCP tools (mcp__git__*)

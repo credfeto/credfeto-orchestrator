@@ -757,7 +757,7 @@ ls'
 
 # ---- raw gh (denied to agents, #1805) ---------------------------------------
 
-@test "raw gh is banned outright, alone, path-qualified or later in the command, and the message points at cfwf (#1805)" {
+@test "raw gh is refused, alone, path-qualified or later in the command, as it is not on the allowlist (#1805, #2363)" {
     local cmd
     for cmd in \
         "gh" \
@@ -768,8 +768,7 @@ ls'
         "echo x | gh issue comment 1 --body-file -"; do
         run_hook "${cmd}"
         [ "${status}" -eq 2 ] || { echo "not blocked: ${cmd}" >&2; return 1; }
-        # shellcheck disable=SC2016  # the backticks are literal text in the hook's message
-        [[ "${output}" == *'gh is not permitted - raw gh is not available to agents; use the cfwf MCP tools (mcp__cfwf__*)'* ]] \
+        [[ "${output}" == *'gh is not on the known-good command allowlist'* ]] \
             || { echo "wrong message for ${cmd}: ${output}" >&2; return 1; }
     done
 }
@@ -1268,9 +1267,9 @@ stub_shfmt_rewriting() {
 }
 
 @test "a blocklisted name whose reason names its replacement is fix-and-retry (#1538)" {
-    run_hook "gh pr list"
+    run_hook "git status"
     assert_retry_block
-    [[ "${output}" == *'use the cfwf MCP tools'* ]]
+    [[ "${output}" == *'use the git MCP tools'* ]]
 }
 
 @test "a command off the allowlist is blocked outright, not fix-and-retry (#1538)" {

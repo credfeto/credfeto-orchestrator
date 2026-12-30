@@ -16,8 +16,7 @@ command?" before every tool call - there's no human present overnight to answer)
 explicit `permissions.allow` list naming exactly the commands and tools the mandated workflow
 uses, backed by `PreToolUse` hooks that enforce the same boundaries independently of Claude
 Code's own permission system. Raw `gh` is not on that list: it is denied outright (`Bash(gh)` and
-`Bash(gh *)` in `permissions.deny`, and `gh` on the hooks' `command-blocklist`), and a refused call
-says `gh is not permitted - raw gh is not available to agents; use the cfwf MCP tools (mcp__cfwf__*)`.
+`Bash(gh *)` in `permissions.deny`, and `gh` off the hooks' `command-allowlist`).
 Every GitHub operation goes through the `cfwf` MCP server (#1805). The `cfwf` CLI is gone and
 denied to agents (#2174, #2361), the Workflow board and plan status included; a background Bash
 command is waited for with `cfwf-task-wait`.
