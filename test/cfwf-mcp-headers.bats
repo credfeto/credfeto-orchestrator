@@ -11,7 +11,7 @@ HELPER="${REPO_ROOT}/containers/base/development-full/claude-mcp/cfwf-mcp-header
 setup() {
     setup_isolated_env
     # The helper runs with PATH set to the stub directory alone, so no real gh on this host can
-    # answer; jq, plus env and bash for the stubs' shebang, are linked in beside the stubs.
+    # be reached; jq, plus env and bash for the stubs' shebang, are linked in beside the stubs.
     local tool
     for tool in jq env bash; do
         ln -s "$(which "${tool}")" "${STUB_BIN}/${tool}"
@@ -68,10 +68,11 @@ stub_broker() {
     [[ "$(cat "${TEST_TMP}/parent")" == *"${HELPER}"* ]]
 }
 
-# A gh stub that logs its arguments and prints the given token for `gh auth token`.
+# A gh stub that logs every call and prints the given token, as `gh auth token` would; the helper
+# must never run it, so each test checks the log was not written.
 stub_gh_token() {
     export GH_LOG="${TEST_TMP}/gh.log"
-    make_stub gh "printf '%s\n' \"\$*\" >> '${GH_LOG}'; [ \"\$1 \$2\" = 'auth token' ] && printf '%s\n' '$1'"
+    make_stub gh "printf '%s\n' \"\$*\" >> '${GH_LOG}'; printf '%s\n' '$1'"
 }
 
 @test "GH_ENTERPRISE_TOKEN is used ahead of GH_TOKEN and gh" {
@@ -94,22 +95,6 @@ stub_gh_token() {
     [ ! -e "${GH_LOG}" ]
 }
 
-@test "with neither variable set, gh auth token is asked for GH_HOST" {
-    stub_gh_token gho_from_gh
-    run_helper GH_HOST=github-api.example.com
-    [ "${status}" -eq 0 ]
-    [ "${output}" = '{"Authorization":"Bearer gho_from_gh"}' ]
-    [ "$(cat "${GH_LOG}")" = 'auth token --hostname github-api.example.com' ]
-}
-
-@test "with neither variable nor GH_HOST set, gh auth token is asked for gh's default host" {
-    stub_gh_token gho_from_gh
-    run_helper
-    [ "${status}" -eq 0 ]
-    [ "${output}" = '{"Authorization":"Bearer gho_from_gh"}' ]
-    [ "$(cat "${GH_LOG}")" = 'auth token' ]
-}
-
 @test "the output is one JSON object holding only an Authorization header" {
     run_helper GH_TOKEN=ghp_direct
     [ "${status}" -eq 0 ]
@@ -118,12 +103,18 @@ stub_gh_token() {
     [ "${output}" = 'Authorization' ]
 }
 
-@test "no token anywhere exits non-zero with nothing on stdout" {
-    make_stub gh 'exit 1'
-    run_helper
+@test "with neither variable set it fails naming both variables, and never runs gh" {
+    stub_gh_token gho_from_gh
+    run_helper GH_HOST=github-api.example.com
     [ "${status}" -eq 1 ]
     [ -z "${output}" ]
-    [[ "${stderr}" == *'no GitHub token'* ]]
+    [ "${stderr}" = 'cfwf-mcp-headers: no GitHub token: set GH_ENTERPRISE_TOKEN or GH_TOKEN' ]
+    [ ! -e "${GH_LOG}" ]
+
+    run_helper GH_ENTERPRISE_TOKEN= GH_TOKEN=
+    [ "${status}" -eq 1 ]
+    [ -z "${output}" ]
+    [ ! -e "${GH_LOG}" ]
 }
 
 @test "no token and no gh installed exits non-zero with nothing on stdout" {
@@ -133,19 +124,7 @@ stub_gh_token() {
     [[ "${stderr}" == *'no GitHub token'* ]]
 }
 
-@test "gh printing nothing counts as no token" {
-    make_stub gh 'exit 0'
-    run_helper
-    [ "${status}" -eq 1 ]
-    [ -z "${output}" ]
-}
-
-@test "the token never reaches stderr, including from gh's own error output" {
-    make_stub gh "printf '%s\n' 'gho_leaked_by_gh' >&2; exit 1"
-    run_helper
-    [ "${status}" -eq 1 ]
-    [[ "${stderr}" != *'gho_leaked_by_gh'* ]]
-
+@test "the token never reaches stderr" {
     run_helper GH_TOKEN=ghp_direct
     [ "${status}" -eq 0 ]
     [ -z "${stderr}" ]

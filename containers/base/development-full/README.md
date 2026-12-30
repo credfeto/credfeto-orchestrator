@@ -185,7 +185,7 @@ project, plugin or `--mcp-config` server can be added. `mcp__cfwf__*` in `permis
 agent use all of its tools. The file is world-readable, so it holds no token. Its `headersHelper`, the
 root-owned `cfwf-mcp-headers`, runs at connect time and prints `{"Authorization":"Bearer <token>"}`. The
 token comes from the root-owned token broker while its socket exists (the agent container), and
-otherwise from `GH_ENTERPRISE_TOKEN`, then `GH_TOKEN`, then `gh auth token`. With no token it exits
+otherwise from `GH_ENTERPRISE_TOKEN`, then `GH_TOKEN`; it never runs `gh`. With no token it exits
 non-zero and prints nothing, and the token is never written to stderr, a file or the image.
 `enforce-curl-host` denies the server's host, so an agent cannot send a token there with `curl`. See
 [docs/development/claude-hooks.md](../../../docs/development/claude-hooks.md#the-cfwf-mcp-server).
