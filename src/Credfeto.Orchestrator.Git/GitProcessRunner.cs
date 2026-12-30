@@ -218,6 +218,20 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
         }
     }
 
+    // Closes the writer and the pipe under it, so git reads the end of its input; a pipe git has already closed
+    // fails the writer's flush, with nothing left to send
+    private static void CloseInput(Process process)
+    {
+        try
+        {
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // git closed its end of the pipe first
+        }
+    }
+
     private static async Task WriteInputAsync(
         Process process,
         ReadOnlyMemory<byte> input,
@@ -235,11 +249,8 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
         {
             // git exited without reading all of its input, as a git that reads none of a command's stdin does
         }
-        finally
-        {
-            // Closes the writer and the pipe under it, so git reads the end of its input
-            process.StandardInput.Close();
-        }
+
+        CloseInput(process);
     }
 
     private static Stream? OutputSink(bool discardOutput, Stream? output)
