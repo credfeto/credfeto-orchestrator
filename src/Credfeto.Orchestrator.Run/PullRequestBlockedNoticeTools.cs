@@ -153,20 +153,9 @@ public sealed class PullRequestBlockedNoticeTools : IPullRequestBlockedNoticeToo
         return this._checks.ReadFromNull(path: path, arguments: arguments, environment: environment);
     }
 
-    public int Run(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment,
-        bool discardOutput
-    )
+    public int PostWebhook(ReadOnlySpan<byte> payload, ReadOnlySpan<byte> url)
     {
-        return ChildProcess.Run(
-            path: path,
-            arguments: arguments,
-            environment: environment,
-            discardOutput: discardOutput,
-            blockedSignals: this._blockedSignals
-        );
+        return WebhookSender.Post(payload: payload, url: url);
     }
 
     public bool IsRegularFile(ReadOnlySpan<byte> path)

@@ -7,11 +7,11 @@ namespace Credfeto.Orchestrator.Run;
 
 // lib/discord's shared pieces on the rest of the pull-request path (slice 124 of ~128 of #252): _discord_post,
 // _discord_send_and_record, _discord_dedup_state_file, build_item_url, discord_item_field and discord_text_slice, each
-// as bash runs it for RestNotices and RestBlockingNotice. A webhook URL is only ever an argument of curl: never
-// printed, logged or handed back
+// as bash runs it for RestNotices and RestBlockingNotice. A webhook URL is only ever posted to (WebhookSender, in
+// this process since slice 132): never printed, logged or handed back
 internal static class RestDiscord
 {
-    // _discord_post <payload> <url_list>: curl to each word of the list, its stdout and stderr /dev/null; a failure
+    // _discord_post <payload> <url_list>: a post to each word of the list, as its curl made it; a failure
     // warned about by position when there is more than one, never by its URL; whether any target accepted it
     public static bool Post(RestRun run, ReadOnlyMemory<byte> payload, ReadOnlyMemory<byte> urlList)
     {
@@ -21,10 +21,9 @@ internal static class RestDiscord
         for (int position = 1; position <= urls.Count; ++position)
         {
             run.Writes();
-            IReadOnlyList<ReadOnlyMemory<byte>> arguments = CurlArguments(payload: payload, url: urls[position - 1]);
-            ChildOutput output = run.Run(path: run.Plan.Curl, arguments: arguments, io: ShellIo.Silently);
+            int status = run.Tools.PostWebhook(payload: payload.Span, url: urls[position - 1].Span);
 
-            if (output.Status == 0)
+            if (status == 0)
             {
                 ++delivered;
 
@@ -130,26 +129,6 @@ internal static class RestDiscord
         byte[] line = run.Tools.ReadFirstLine(file) ?? [];
 
         return line.AsSpan().Trim(" \t\n"u8).ToArray();
-    }
-
-    private static IReadOnlyList<ReadOnlyMemory<byte>> CurlArguments(
-        ReadOnlyMemory<byte> payload,
-        ReadOnlyMemory<byte> url
-    )
-    {
-        return
-        [
-            RestRun.Ascii("curl"),
-            RestRun.Ascii("--silent"),
-            RestRun.Ascii("--fail"),
-            RestRun.Ascii("--max-time"),
-            RestRun.Ascii("5"),
-            RestRun.Ascii("-H"),
-            RestRun.Ascii("Content-Type: application/json"),
-            RestRun.Ascii("-d"),
-            payload,
-            url,
-        ];
     }
 
     private static string Text(int value)

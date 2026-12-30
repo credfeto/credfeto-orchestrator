@@ -32,9 +32,6 @@ namespace Credfeto.Orchestrator.Run;
 // printed before the first write.
 public sealed class PullRequestRest
 {
-    // The commands the path runs besides ORCHESTRATOR_CMD and the hash, in RestPlan's order
-    private static readonly IReadOnlyList<string> PlanCommands = ["curl"];
-
     public const string ReviewCommentsFailed = "review-comments-failed";
 
     public const string IssueCommentsFailed = "issue-comments-failed";
@@ -218,24 +215,8 @@ public sealed class PullRequestRest
             command: request.Command.Span,
             directories: directories
         );
-        List<byte[]> found = [];
 
-        foreach (string name in PlanCommands)
-        {
-            if (this._tools.Find(directories: directories, name: name) is not { } path)
-            {
-                return null;
-            }
-
-            found.Add(path);
-        }
-
-        return command is null ? null : Plan(command: command, found: found);
-    }
-
-    private static RestPlan Plan(byte[] command, List<byte[]> found)
-    {
-        return new(Command: command, Curl: found[0]);
+        return command is null ? null : new(Command: command);
     }
 
     // main's lines from the comment reads to the Work block: the verdict

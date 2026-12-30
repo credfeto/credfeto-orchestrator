@@ -275,7 +275,7 @@ public sealed class HostChecksTests : TestBase
                     + "SSH keys could be loaded into the agent at `"
                     + SOCKET
                     + "` - import a key with 'ssh-add <key-file>' on the host.",
-                "curl --silent --fail --max-time 5 -H Content-Type: application/json -d {\"payload\":1} https://a >null",
+                "post {\"payload\":1} https://a",
                 "record /state /state/.host_health_ssh_agent_no_keys__global.state 1766000000\n",
             ],
             actual: tools.Calls.Skip(4).ToList()

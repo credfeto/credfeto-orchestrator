@@ -107,6 +107,14 @@ internal sealed class FakePullRequestRestTools : IPullRequestRestTools
         return this.Settings;
     }
 
+    public int PostWebhook(ReadOnlySpan<byte> payload, ReadOnlySpan<byte> url)
+    {
+        string call = "post " + Encoding.UTF8.GetString(payload) + " " + Encoding.UTF8.GetString(url);
+        this.Calls.Add(call);
+
+        return this.Respond(call).Status;
+    }
+
     public ChildOutput Shell(
         ReadOnlySpan<byte> path,
         IReadOnlyList<ReadOnlyMemory<byte>> arguments,
@@ -338,7 +346,7 @@ internal sealed class FakePullRequestRestTools : IPullRequestRestTools
     {
         Dictionary<string, string> found = new(StringComparer.Ordinal) { [TOOL] = TOOL };
 
-        foreach (string name in (string[])["curl", "git"])
+        foreach (string name in (string[])["git"])
         {
             found[name] = "/bin/" + name;
         }

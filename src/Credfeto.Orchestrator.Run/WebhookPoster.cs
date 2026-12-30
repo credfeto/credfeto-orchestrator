@@ -9,7 +9,7 @@ namespace Credfeto.Orchestrator.Run;
 
 // lib/discord's _discord_post, run by the tool (slice 111 of ~119 of #252): the payload goes to every webhook in the
 // list, a whitespace-separated list of URLs (read -r -d '' -a on a here-string, so split at spaces, tabs and newlines),
-// each with its own curl --silent --fail --max-time 5, the arguments bash gave it. A failed target is warned about by
+// each posted to as its own curl --silent --fail --max-time 5 posted it, in this process since slice 132 (WebhookSender). A failed target is warned about by
 // its position when there is more than one, never by its URL, which carries its own token. True when at least one
 // target accepted the payload; false when none did or the list is empty.
 public sealed class WebhookPoster
@@ -26,8 +26,6 @@ public sealed class WebhookPoster
     public async ValueTask<bool> PostAsync(
         ReadOnlyMemory<byte> payload,
         ReadOnlyMemory<byte> urlList,
-        StartUpValues values,
-        EnvSettings settings,
         CancellationToken cancellationToken
     )
     {
@@ -36,25 +34,9 @@ public sealed class WebhookPoster
 
         for (int position = 1; position <= urls.Count; ++position)
         {
-            int status = await this._tools.CommandAsync(
-                command: new(
-                    Name: "curl",
-                    Arguments:
-                    [
-                        "--silent"u8.ToArray(),
-                        "--fail"u8.ToArray(),
-                        "--max-time"u8.ToArray(),
-                        "5"u8.ToArray(),
-                        "-H"u8.ToArray(),
-                        "Content-Type: application/json"u8.ToArray(),
-                        "-d"u8.ToArray(),
-                        payload,
-                        urls[position - 1],
-                    ],
-                    DiscardOutput: true,
-                    Values: values,
-                    Settings: settings
-                ),
+            int status = await this._tools.PostWebhookAsync(
+                payload: payload,
+                url: urls[position - 1],
                 cancellationToken: cancellationToken
             );
 

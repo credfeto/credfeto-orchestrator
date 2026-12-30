@@ -20,7 +20,7 @@ using Credfeto.Orchestrator.State;
 namespace Credfeto.Orchestrator.Run;
 
 // The start-up checks' commands, run in this process by the runners the tool's config, git, discord and agent verbs
-// use, and git and curl as processes, so each answers exactly as the tool or the command run from bash answered
+// use, git, gpg and ssh-add as processes, webhooks posted in this process (WebhookSender), so each answers exactly as the tool or the command run from bash answered
 public sealed class StartUpTools : IStartUpTools
 {
     // bash's status for a command it could not find
@@ -230,6 +230,15 @@ public sealed class StartUpTools : IStartUpTools
         );
 
         return new(Status: status, Output: Encoding.UTF8.GetBytes(output.ToString()));
+    }
+
+    public ValueTask<int> PostWebhookAsync(
+        ReadOnlyMemory<byte> payload,
+        ReadOnlyMemory<byte> url,
+        CancellationToken cancellationToken
+    )
+    {
+        return WebhookSender.PostAsync(payload: payload, url: url, cancellationToken: cancellationToken);
     }
 
     public ValueTask<int> CommandAsync(ChildCommand command, CancellationToken cancellationToken)

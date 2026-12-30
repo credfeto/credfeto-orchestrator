@@ -42,8 +42,7 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
 
     private const string CARD_READ = "input " + TOOL + "discovery board-item-card --project-id P1";
 
-    private const string CURL =
-        "discard /bin/curl curl --silent --fail --max-time 5 -H Content-Type: application/json -d {\"embeds\":[]} ";
+    private const string CURL = "post {\"embeds\":[]} ";
 
     private const string MAKE_DIRECTORY = "mkdir -p /s d";
 
@@ -56,7 +55,7 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
 
     private static readonly string[] Reasons = [REASON, REASON_SLICE];
 
-    // No board: every read, the payload with what they gave, each webhook's curl, mkdir and the marker
+    // No board: every read, the payload with what they gave, each webhook's post, mkdir and the marker
     [Fact]
     public static void TheNoticeIsPostedAsBashPostsIt()
     {
@@ -327,8 +326,8 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
         Assert.Equal(
             expected:
             [
-                "discard /bin/curl curl --silent --fail --max-time 5 -H Content-Type: application/json -d {\"\ufffd.\"} https://h/1",
-                "discard /bin/curl curl --silent --fail --max-time 5 -H Content-Type: application/json -d {\"\ufffd.\"} https://h/2",
+                "post {\"\ufffd.\"} https://h/1",
+                "post {\"\ufffd.\"} https://h/2",
                 MAKE_DIRECTORY,
                 "write " + MARKER,
             ],
@@ -363,27 +362,6 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
         );
         Assert.Contains(expected: warning, collection: tools.Calls, comparer: StringComparer.Ordinal);
         Assert.Equal(expected: "write " + MARKER, actual: tools.Calls[^1]);
-    }
-
-    // curl not found: every target fails, the session directory and the marker are still made
-    [Fact]
-    public static void WithoutCurlEveryTargetFails()
-    {
-        FakePullRequestBlockedNoticeTools tools = new();
-        tools.Found.Remove("curl");
-
-        Assert.Equal(expected: @"blocked-notice\0posted\0", actual: Take(tools));
-        Assert.Equal(
-            expected:
-            [
-                "warn Discord webhook notification failed (target 1 of 2)",
-                "warn Discord webhook notification failed (target 2 of 2)",
-                MAKE_DIRECTORY,
-                "write " + MARKER,
-            ],
-            actual: tools.Calls.Skip(Checks.Length + Reads.Length + Reasons.Length + 1),
-            comparer: StringComparer.Ordinal
-        );
     }
 
     // The board's listing fetched this tick and bash's cache holding the option id: no board command, the first name in
@@ -531,17 +509,6 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
             collection: tools.Calls,
             comparer: StringComparer.Ordinal
         );
-    }
-
-    // Each curl post runs with _ naming curl, as bash sets it for the command it runs
-    [Fact]
-    public static void EachPostRunsWithUnderscoreNamingCurl()
-    {
-        FakePullRequestBlockedNoticeTools tools = new();
-
-        Assert.Equal(expected: @"blocked-notice\0posted\0", actual: Take(tools));
-        string[] last = [.. tools.Environments.Select(static e => Encoding.UTF8.GetString(e[^1].Span))];
-        Assert.Equal(expected: 2, actual: last.Count(static e => Is(value: e, name: "_=/bin/curl")));
     }
 
     // An empty page after the first, or one claiming more follow, is warned about
@@ -711,8 +678,7 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
     [InlineData("page_listing=x")]
     [InlineData("opt_id=x")]
     [InlineData("urls=x")]
-    // and an exported function bash would run in place of curl or a builtin
-    [InlineData("BASH_FUNC_curl%%=() {  echo fn-curl\n}")]
+    // and an exported function bash would run in place of a builtin
     [InlineData("BASH_FUNC_printf%%=() {  :\n}")]
     [InlineData("BASH_FUNC_[%%=() {  :\n}")]
     [InlineData("BASH_FUNC_local%%=() {  :\n}")]
@@ -807,7 +773,7 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
         Assert.Empty(tools.Calls);
     }
 
-    // The tool by name, found in PATH as bash finds it; curl by name too
+    // The tool by name, found in PATH as bash finds it
     [Fact]
     public static void TheToolNamedWithoutASlashIsSearchedFor()
     {

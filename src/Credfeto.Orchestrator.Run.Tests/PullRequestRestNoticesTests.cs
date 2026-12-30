@@ -23,7 +23,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
     private const string PAYLOAD = "nci " + TOOL + "discord payload ";
 
-    private const string CURL = "ino /bin/curl curl --silent --fail --max-time 5 -H Content-Type: application/json -d ";
+    private const string CURL = "post ";
 
     private const string WAITING_STATE = "/st/.work_item_waiting_acme_r1_5.state";
 
@@ -117,7 +117,7 @@ public sealed class PullRequestRestNoticesTests : TestBase
             call.StartsWith(value: PAYLOAD, comparisonType: StringComparison.Ordinal)
         );
         Assert.DoesNotContain(tools.Calls, static call =>
-            call.Contains(value: "curl", comparisonType: StringComparison.Ordinal)
+            call.StartsWith(value: CURL, comparisonType: StringComparison.Ordinal)
         );
     }
 
