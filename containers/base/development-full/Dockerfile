@@ -355,21 +355,14 @@ COPY --chown=root:root --chmod=0755 scripts/cfwf-task-wait /usr/local/bin/cfwf-t
 # The GitHub and kb tokens reach the container as root-only files under
 # /run/secrets. The agent image's entrypoint starts token-broker as root before
 # dropping to developer, and it alone reads them: the MCP header helpers ask it
-# for their header, and gh goes through it. The real gh moves to
-# /usr/libexec/token-broker/gh, mode 0711, so the developer user can run it but
-# not read it, which keeps the gh process the broker starts non-dumpable and its
-# environment (holding the token) unreadable to the agent. /usr/bin/gh becomes a
-# wrapper that sends each call through the broker while it runs. The broker
-# gives the real gh the root-owned config below and an empty directory as PATH.
+# for their header. The image has no gh, so nothing else needs the tokens.
+# The base images build FROM each other's published :latest, so a gh inherited
+# from an older development-tools build is removed here too (#2366).
 # hadolint ignore=DL3059
-RUN mkdir -p /usr/libexec/token-broker/empty /etc/token-broker/gh \
-    && mv /usr/bin/gh /usr/libexec/token-broker/gh \
-    && chown -R root:root /usr/libexec/token-broker /etc/token-broker \
-    && chmod 0755 /usr/libexec/token-broker /usr/libexec/token-broker/empty /etc/token-broker /etc/token-broker/gh \
-    && chmod 0711 /usr/libexec/token-broker/gh
+RUN if dpkg-query -W gh >/dev/null 2>&1; then dpkg --purge gh; fi \
+    && rm -f /etc/apt/sources.list.d/github-cli.list /usr/share/keyrings/githubcli-archive-keyring.gpg \
+    && rm -rf /home/developer/.config/gh
 COPY --chown=root:root --chmod=0755 token-broker/token-broker /usr/local/sbin/token-broker
-COPY --chown=root:root --chmod=0755 token-broker/gh /usr/bin/gh
-COPY --chown=root:root --chmod=0444 token-broker/gh-config.yml /etc/token-broker/gh/config.yml
 
 # ---- System-wide gitconfig (tamper-resistant) --------------------------------
 # Baked in at /etc/gitconfig as root:root mode 0444. The unprivileged
@@ -421,7 +414,7 @@ RUN { \
 # hadolint ignore=DL3059,DL3001
 RUN set -e; \
     echo "== binary presence + version probe (stage 1+2+3 inherited binaries) =="; \
-    for cmd in git gh dotnet python3 gpg curl jq sqlite3 \
+    for cmd in git dotnet python3 gpg curl jq sqlite3 \
                shellcheck bats shfmt checkbashisms uv ruff sqlfluff actionlint zizmor markdownlint-cli2 pre-commit \
                trufflehog hadolint dotenv-linter sqlcmd \
                yamllint ansible-lint flake8 pylint cfn-lint \
@@ -592,18 +585,12 @@ RUN set -e; \
             || { echo "FATAL sanity: the hooks must block raw ${raw}: it must not be on command-allowlist (#1805, #2111)" >&2; exit 1; }; \
     done; \
     echo "== token broker wiring =="; \
-    for f in /usr/local/sbin/token-broker /usr/bin/gh /usr/libexec/token-broker /usr/libexec/token-broker/empty /etc/token-broker /etc/token-broker/gh; do \
-        [ "$(stat -c '%U:%G %a' "$f")" = "root:root 755" ] \
-            || { echo "FATAL sanity: $f missing or wrong owner/perms (want root:root 755)" >&2; exit 1; }; \
-    done; \
-    [ "$(stat -c '%U:%G %a' /usr/libexec/token-broker/gh)" = "root:root 711" ] \
-        || { echo "FATAL sanity: the real gh at /usr/libexec/token-broker/gh is missing or not root:root 711, so the agent could read the token-holding gh process's environment" >&2; exit 1; }; \
-    [ "$(stat -c '%U:%G %a' /etc/token-broker/gh/config.yml)" = "root:root 444" ] \
-        || { echo "FATAL sanity: /etc/token-broker/gh/config.yml missing or wrong owner/perms (want root:root 444)" >&2; exit 1; }; \
-    [ -z "$(find /usr/libexec/token-broker/empty -mindepth 1 -print -quit)" ] \
-        || { echo "FATAL sanity: /usr/libexec/token-broker/empty, the broker's PATH for the real gh, must be empty" >&2; exit 1; }; \
-    [ "$(command -v gh)" = /usr/bin/gh ] \
-        || { echo "FATAL sanity: gh on PATH is $(command -v gh), not the token broker wrapper /usr/bin/gh" >&2; exit 1; }; \
+    [ "$(stat -c '%U:%G %a' /usr/local/sbin/token-broker)" = "root:root 755" ] \
+        || { echo "FATAL sanity: /usr/local/sbin/token-broker missing or wrong owner/perms (want root:root 755)" >&2; exit 1; }; \
+    ! command -v gh >/dev/null 2>&1 \
+        || { echo "FATAL sanity: gh is on PATH at $(command -v gh); the image must not ship the gh command line (#2366)" >&2; exit 1; }; \
+    [ ! -e /usr/libexec/token-broker ] && [ ! -e /etc/token-broker ] \
+        || { echo "FATAL sanity: the token broker's old gh files (/usr/libexec/token-broker, /etc/token-broker) must be gone (#2366)" >&2; exit 1; }; \
     { /usr/local/sbin/token-broker 2>&1 || true; } | grep -q '^usage: token-broker' \
         || { echo "FATAL sanity: token-broker does not run (no usage message)" >&2; exit 1; }; \
     command -v setpriv >/dev/null 2>&1 \

@@ -89,13 +89,12 @@ apt's `/usr/lib` at import time.
 | `pylint` | Python static analysis |
 | `yamllint` | YAML linter |
 
-### GitHub CLI (`gh`)
+### GitHub API proxy defaults
 
-Installed from the official GitHub apt repository
-(`https://cli.github.com/packages`), signed with the upstream keyring.
-Traffic is routed through a local proxy (`github-api.markridgwell.com`) by
-default via the `GH_HOST` and `GH_ENTERPRISE_TOKEN` environment variables so
-the real GitHub PAT never enters the container.
+The image does not install the GitHub CLI (#2366). It still sets `GH_HOST`
+(the local proxy, `github-api.markridgwell.com`) and a placeholder
+`GH_ENTERPRISE_TOKEN`, which the MCP header helpers and the token broker in
+`development-full` read, so the real GitHub PAT never enters the container.
 
 ### Upstream release binaries and source builds
 
@@ -183,7 +182,7 @@ with `command -v` to confirm it is on `PATH`, then invoked with `--version`
 to confirm it exits with status 0. The binaries checked are:
 
 `git`, `gpg`, `curl`, `jq`, `dotnet`, `shellcheck`, `shfmt`, `bats`,
-`sqlite3`, `gh`, `hadolint`, `dotenv-linter`, `sqlcmd`, `actionlint`, `zizmor`,
+`sqlite3`, `hadolint`, `dotenv-linter`, `sqlcmd`, `actionlint`, `zizmor`,
 `trufflehog`, `trivy`, `codegraph`, `python3`, `ansible-lint`, `flake8`, `pylint`,
 `yamllint`, `pre-commit`, `xmllint`, `bwrap`, `checkbashisms`
 

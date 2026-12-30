@@ -66,7 +66,7 @@ RUN { \
 # hadolint ignore=DL3001
 RUN set -e; \
     echo "== stage 1 + stage 2 + stage 3 binary presence + version probe =="; \
-    for cmd in git gpg curl dotnet shellcheck shfmt bats sqlite3 gh \
+    for cmd in git gpg curl dotnet shellcheck shfmt bats sqlite3 \
                hadolint dotenv-linter sqlcmd actionlint trufflehog \
                python3 ansible-lint flake8 pylint \
                yamllint pre-commit xmllint \

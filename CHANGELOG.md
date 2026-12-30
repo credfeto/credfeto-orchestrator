@@ -186,6 +186,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The cfwf command line; agents use the cfwf MCP board and plan-status tools (#2361)
 - cache-gh-lookups hook, the gh command-blocklist entry and the entrypoint gh lookup (#2363)
 - create-project and lib/project-status: the workflow MCP creates boards on first use (#2327)
+- Agent images no longer ship gh; the token broker serves only MCP headers (#2366)
 ### Deployment Changes
 
 <!--

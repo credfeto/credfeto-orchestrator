@@ -199,9 +199,9 @@ with `kb` shown as failed to connect. See
 
 The token broker, `token-broker/token-broker` installed as `/usr/local/sbin/token-broker`, is started as root
 by the agent container's entrypoint before it drops to `developer` with `setpriv`. It serves MCP headers only to
-the helpers Claude Code runs, and runs `gh` (the real binary is moved to `/usr/libexec/token-broker/gh`;
-`/usr/bin/gh` is a wrapper) with the GitHub token for the developer user, refusing requests that could
-send the token elsewhere or print it. See
+the helpers Claude Code runs; it has no other request. The image does not ship `gh` (#2366): the
+Dockerfile also purges a `gh` inherited from an older published base image, and its sanity block
+fails the build if `gh` is on `PATH`. See
 [docs/development/claude-hooks.md](../../../docs/development/claude-hooks.md#the-token-broker).
 
 `build-dotnet` is the .NET build, test and coverage MCP server (#1818), `credfeto-build-dotnet` from the
@@ -410,11 +410,7 @@ Paths locked down by this image. NuGet.Config and the .NET tool paths are locked
 | `/etc/claude-code/mcp/build-python-mcp` | root:root | 0755 | Wrapper starting the `build-python` server for whichever user runs Claude Code (from `claude-mcp/build-python-mcp`); read/execute only |
 | `/etc/claude-code/mcp/changelog-mcp` | root:root | 0755 | Wrapper starting the `changelog` server for whichever user runs Claude Code (from `claude-mcp/changelog-mcp`); read/execute only |
 | `/etc/claude-code/mcp/git-mcp` | root:root | 0755 | Wrapper starting the `git` server for whichever user runs Claude Code (from `claude-mcp/git-mcp`); read/execute only |
-| `/usr/local/sbin/token-broker` | root:root | 0755 | Token broker (from `token-broker/token-broker`), started as root by the agent entrypoint; serves MCP headers to the helpers and runs `gh` with the GitHub token |
-| `/usr/bin/gh` | root:root | 0755 | Wrapper (from `token-broker/gh`) running `token-broker gh` while the broker's socket exists, otherwise the real `gh` |
-| `/usr/libexec/token-broker/gh` | root:root | 0711 | The real `gh`; execute-only, so its process is not dumpable |
-| `/usr/libexec/token-broker/empty/` | root:root | 0755 | Empty directory used as the broker's `gh` `PATH` and `HOME` |
-| `/etc/token-broker/gh/config.yml` | root:root | 0444 | Root-owned `gh` configuration the broker runs `gh` with (from `token-broker/gh-config.yml`) |
+| `/usr/local/sbin/token-broker` | root:root | 0755 | Token broker (from `token-broker/token-broker`), started as root by the agent entrypoint; serves MCP headers to the helpers |
 | `/etc/claude-code/hooks/` | root:root | 0755 | Baked-in Claude Code hooks directory; agent can read/execute but not modify |
 | `/etc/claude-code/hooks/reject-obfuscated-commands` | root:root | 0755 | Baked-in hook script (from `claude-hooks/reject-obfuscated-commands`); read/execute only |
 | `/etc/claude-code/hooks/enforce-allowed-dirs` | root:root | 0755 | Baked-in hook script (from `claude-hooks/enforce-allowed-dirs`); read/execute only |
@@ -467,7 +463,7 @@ Executed as root. Fails the build immediately if anything is missing or broken.
 
 **Binary presence and `--version` probe** - all of the following must be on `PATH` and exit 0 for `--version`:
 
-`git`, `gh`, `dotnet`, `python3`, `gpg`, `curl`, `sqlite3`, `shellcheck`, `bats`, `shfmt`, `checkbashisms`, `uv`, `ruff`, `sqlfluff`, `actionlint`, `zizmor`, `markdownlint-cli2`, `pre-commit`, `trufflehog`, `hadolint`, `dotenv-linter`, `sqlcmd`, `composite-action-lint`, `yamllint`, `ansible-lint`, `flake8`, `pylint`, `cfn-lint`, `markdownlint`, `stylelint`, `eslint`, `xmllint`, `codegraph`
+`git`, `dotnet`, `python3`, `gpg`, `curl`, `sqlite3`, `shellcheck`, `bats`, `shfmt`, `checkbashisms`, `uv`, `ruff`, `sqlfluff`, `actionlint`, `zizmor`, `markdownlint-cli2`, `pre-commit`, `trufflehog`, `hadolint`, `dotenv-linter`, `sqlcmd`, `composite-action-lint`, `yamllint`, `ansible-lint`, `flake8`, `pylint`, `cfn-lint`, `markdownlint`, `stylelint`, `eslint`, `xmllint`, `codegraph`
 
 **dotnet global tool verification** - `dotnet tool list -g` is run as `developer` and each of the following package IDs must appear (case-insensitive):
 

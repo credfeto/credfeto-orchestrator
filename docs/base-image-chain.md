@@ -73,7 +73,7 @@ Issues and Pull Requests.
   before that broken layer ever gets published and pulled by a real run.
 - In practice the later stages (`development-full`, `agent`) deliberately go further than just
   checking their own additions: they *also* re-probe a long list of tools inherited from every
-  earlier stage (git, gh, dotnet, python3, gpg, curl, and more). This is intentional
+  earlier stage (git, dotnet, python3, gpg, curl, and more). This is intentional
   belt-and-suspenders, not redundant - it catches the case where an earlier layer's tool was
   fine at *its own* build time but something later (a `COPY`, an `ENV` change, a path
   rearrangement) broke it before the image the agent actually runs was finished. It does mean a

@@ -876,21 +876,16 @@ ls'
     [ "${status}" -eq 0 ]
 }
 
-@test "assigning a variable that makes gh, git or less run another program, or moves gh's config, is blocked (#1554 Q49)" {
+@test "assigning a variable that makes git or less run another program is blocked (#1554 Q49)" {
     local cmd name
     for cmd in \
-        "GH_PAGER=x gh pr view 1" \
-        "GH_PAGER= gh pr view 1" \
         "PAGER=x git log" \
         "LESSOPEN=x git log" \
         "LESSCLOSE=x git log" \
-        "BROWSER=x gh pr view --web" \
-        "GH_BROWSER=x gh pr view --web" \
-        "GH_EDITOR=x gh pr create" \
-        "EDITOR=x gh pr create" \
+        "BROWSER=x git help -w log" \
+        "EDITOR=x git commit" \
         "VISUAL=x git commit" \
-        "GH_CONFIG_DIR=.claude/skills gh pr view 1" \
-        "browser=x gh pr view --web"; do
+        "browser=x git help -w log"; do
         name="${cmd%%=*}"
         run_hook "${cmd}"
         [ "${status}" -eq 2 ] || { echo "did not block: ${cmd}" >&2; return 1; }
@@ -898,12 +893,12 @@ ls'
     done
 }
 
-@test "assigning a variable that moves git, gh or curl config or gh data, picks the .NET runtime or names a pager is blocked as a prefix and as a statement (#1554 Q52-Q54)" {
+@test "assigning a variable that moves git or curl config or the data directory, picks the .NET runtime or names a pager is blocked as a prefix and as a statement (#1554 Q52-Q54)" {
     local cmd name
     for cmd in \
         "HOME=/tmp/x git commit -m x" \
         "HOME=/tmp/x" \
-        "XDG_CONFIG_HOME=x gh pr view 1" \
+        "XDG_CONFIG_HOME=x git log" \
         "XDG_CONFIG_HOME=x" \
         "DOTNET_ROOT=x dotnet build" \
         "DOTNET_ROOT=x" \
@@ -917,10 +912,8 @@ ls'
         "SYSTEMD_PAGER=x" \
         "CURL_HOME=x curl -fsSL https://example.com" \
         "CURL_HOME=x" \
-        "XDG_DATA_HOME=x gh pr view 1" \
+        "XDG_DATA_HOME=x git log" \
         "XDG_DATA_HOME=x" \
-        "GH_DATA_DIR=x gh extension list" \
-        "GH_DATA_DIR=x" \
         "SIMPLE_BACKUP_SUFFIX=x cp a b" \
         "SIMPLE_BACKUP_SUFFIX=x" \
         "VERSION_CONTROL=t cp a b" \
@@ -1376,4 +1369,12 @@ assert_data_file_denied() {
     [ "${status}" -eq 2 ]
     [[ "${output}" == *"not on the known-good command allowlist"* ]]
     [[ "${output}" != *"is missing or unreadable"* ]]
+}
+
+@test "the gh-only variables are no longer on the blocklist once the image has no gh (#2366)" {
+    local name
+    for name in GH_PAGER GH_BROWSER GH_EDITOR GH_CONFIG_DIR GH_DATA_DIR; do
+        run_hook "${name}=x echo y"
+        [ "${status}" -eq 0 ] || { echo "still blocked: ${name}: ${output}" >&2; return 1; }
+    done
 }

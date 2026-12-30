@@ -359,7 +359,7 @@ while IFS= read -r call_line; do
     esac
 
     extract_host "$url"
-    host_denied "$EXTRACTED_HOST" && block "curl to '${EXTRACTED_HOST}' is not permitted - use the appropriate CLI tool (gh, npm, dotnet nuget, ...) for this host instead"
+    host_denied "$EXTRACTED_HOST" && block "curl to '${EXTRACTED_HOST}' is not permitted - use the cfwf MCP tools or the appropriate CLI tool (npm, dotnet nuget, ...) for this host instead"
   done
 done <<<"$calls"
 
