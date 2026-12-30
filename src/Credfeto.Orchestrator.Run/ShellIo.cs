@@ -16,6 +16,12 @@ public sealed record ShellIo(
     bool Asynchronous
 )
 {
+    // The file stdout is opened on (created or truncated, mode 0666 less the umask) when Output is File, and the one
+    // stderr is opened on when Errors is File; each NUL-terminated
+    public ReadOnlyMemory<byte> OutputFile { get; init; }
+
+    public ReadOnlyMemory<byte> ErrorsFile { get; init; }
+
     // "$(cmd)": stdin and stderr this process's
     public static ShellIo Read { get; } =
         Of(input: ShellInput.Inherit, output: ShellOutput.Capture, errors: ShellErrors.Inherit);
@@ -71,6 +77,23 @@ public sealed record ShellIo(
             Descriptor: -1,
             Asynchronous: false
         );
+    }
+
+    // "cmd ... 2> errors" (and "> output" when output is given): stderr opened on that file, stdout a file too or as given
+    public ShellIo WithFiles(string? output, string errors)
+    {
+        return this with
+        {
+            Output = output is null ? this.Output : ShellOutput.File,
+            OutputFile = output is null ? ReadOnlyMemory<byte>.Empty : Terminated(output),
+            Errors = ShellErrors.File,
+            ErrorsFile = Terminated(errors),
+        };
+    }
+
+    private static byte[] Terminated(string path)
+    {
+        return [.. System.Text.Encoding.UTF8.GetBytes(path), 0];
     }
 
     // "cmd <<< text ...": stdin the here-string's descriptor, the rest as given

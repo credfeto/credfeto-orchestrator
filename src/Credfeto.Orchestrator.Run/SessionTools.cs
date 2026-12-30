@@ -10,15 +10,13 @@ using System.Threading.Tasks;
 namespace Credfeto.Orchestrator.Run;
 
 // Session's reads, writes and runs (slice 127 of 128 of #252): the tool's own commands, gh, podman's run through the
-// tool, and the shell commands lib/podman ran (mktemp, test, find, gpg), each with the arguments and standard files
+// tool, and gpg (each started directly since slice 130 of 141: no sh -c), each with the arguments and standard files
 // bash gave it, in this process's environment (the one oneshot exported to it, the cfwf MCP URL assigned for the
 // tool's reads). The tokens reach a child only on its stdin
 [SupportedOSPlatform("linux")]
 public sealed partial class SessionTools : ISessionTools
 {
     private const string MCP_URL_VARIABLE = "ORCHESTRATOR_CFWF_MCP_URL";
-
-    private static readonly byte[] Shell = Encoding.UTF8.GetBytes("/bin/sh");
 
     private readonly string _answer;
     private readonly string _command;
@@ -141,49 +139,32 @@ public sealed partial class SessionTools : ISessionTools
             arguments.Append(argument).Append('\0');
         }
 
-        // The output and error files are the script's first two arguments; the tool and its arguments the rest
-        const string script = "o=$1; e=$2; shift 2; exec \"$@\" > \"$o\" 2> \"$e\"";
-
+        // > output 2> errors, opened for the tool as the run starts it
         return Run(
-            path: Shell,
-            arguments:
-            [
-                "sh",
-                "-c",
-                script,
-                "sh",
-                outputFile,
-                errorFile,
-                request.Command,
-                "podman",
-                "run-container",
-                .. toolArguments,
-            ],
+            path: Bytes(request.Command),
+            arguments: [request.Command, "podman", "run-container", .. toolArguments],
             environment: ProcessEnvironment.ReadOwn(),
-            io: ShellIo.Piped(
-                bytes: Bytes(arguments.ToString()),
-                output: ShellOutput.Inherit,
-                errors: ShellErrors.Inherit
-            )
+            io: ShellIo
+                .Piped(bytes: Bytes(arguments.ToString()), output: ShellOutput.Inherit, errors: ShellErrors.Inherit)
+                .WithFiles(output: outputFile, errors: errorFile)
         ).Status;
     }
 
     public SessionOutput GitHub(IReadOnlyList<string> arguments, string? input)
     {
         string? errors = this.TemporaryFile(directory: string.Empty, suffix: ".stderr");
-        const string script = "e=$1; shift; exec \"$@\" 2> \"$e\"";
         ShellIo io = input is null
             ? ShellIo.Of(input: ShellInput.Null, output: ShellOutput.Capture, errors: ShellErrors.Null)
             : ShellIo.Piped(bytes: Bytes(input), output: ShellOutput.Capture, errors: ShellErrors.Null);
         SessionOutput output = Run(
-            path: Shell,
-            arguments: ["sh", "-c", script, "sh", errors ?? "/dev/null", this._command, "github-api", .. arguments],
+            path: Bytes(this._command),
+            arguments: [this._command, "github-api", .. arguments],
             environment: ChildEnvironment.WithTemporaryAssignment(
                 environment: ProcessEnvironment.ReadOwn(),
                 name: MCP_URL_VARIABLE,
                 value: Bytes(this._mcpEndpoint)
             ),
-            io: io
+            io: errors is null ? io : io.WithFiles(output: null, errors: errors)
         );
 
         if (errors is null)
@@ -216,16 +197,33 @@ public sealed partial class SessionTools : ISessionTools
         return Run(path: path, arguments: [name, .. arguments], environment: ProcessEnvironment.ReadOwn(), io: io);
     }
 
+    // gpg --batch --no-tty --export <key> 2>/dev/null | GNUPGHOME=<home> gpg --batch --no-tty --import --quiet
+    // 2>/dev/null: the export read, then given to the import; the status is the import's, as the pipeline's was
     public int CopyPublicKey(string key, string gnupgHome)
     {
-        const string script =
-            "gpg --batch --no-tty --export \"$1\" 2>/dev/null | GNUPGHOME=\"$2\" gpg --batch --no-tty --import --quiet 2>/dev/null";
+        byte[]? gpg = FindOnPath("gpg");
+
+        if (gpg is null)
+        {
+            return RestRun.NotFound;
+        }
+
+        SessionOutput exported = Run(
+            path: gpg,
+            arguments: ["gpg", "--batch", "--no-tty", "--export", key],
+            environment: ProcessEnvironment.ReadOwn(),
+            io: ShellIo.Of(input: ShellInput.Null, output: ShellOutput.Capture, errors: ShellErrors.Null)
+        );
 
         return Run(
-            path: Shell,
-            arguments: ["sh", "-c", script, "sh", key, gnupgHome],
-            environment: ProcessEnvironment.ReadOwn(),
-            io: ShellIo.Of(input: ShellInput.Null, output: ShellOutput.Inherit, errors: ShellErrors.Inherit)
+            path: gpg,
+            arguments: ["gpg", "--batch", "--no-tty", "--import", "--quiet"],
+            environment: ChildEnvironment.WithTemporaryAssignment(
+                environment: ProcessEnvironment.ReadOwn(),
+                name: "GNUPGHOME",
+                value: Bytes(gnupgHome)
+            ),
+            io: ShellIo.Piped(bytes: exported.Output, output: ShellOutput.Inherit, errors: ShellErrors.Null)
         ).Status;
     }
 

@@ -33,7 +33,7 @@ namespace Credfeto.Orchestrator.Run;
 public sealed class PullRequestRest
 {
     // The commands the path runs besides ORCHESTRATOR_CMD and the hash, in RestPlan's order
-    private static readonly IReadOnlyList<string> PlanCommands = ["jq", "grep", "awk", "curl"];
+    private static readonly IReadOnlyList<string> PlanCommands = ["jq", "grep", "curl"];
 
     public const string ReviewCommentsFailed = "review-comments-failed";
 
@@ -218,8 +218,6 @@ public sealed class PullRequestRest
             command: request.Command.Span,
             directories: directories
         );
-        byte[]? sha = this._tools.Find(directories: directories, name: "sha256sum");
-        byte[]? hash = sha ?? this._tools.Find(directories: directories, name: "shasum");
         List<byte[]> found = [];
 
         foreach (string name in PlanCommands)
@@ -232,24 +230,12 @@ public sealed class PullRequestRest
             found.Add(path);
         }
 
-        string hashName = sha is null ? "shasum" : "sha256sum";
-
-        return command is null || hash is null
-            ? null
-            : Plan(command: command, found: found, hash: hash, hashName: hashName);
+        return command is null ? null : Plan(command: command, found: found);
     }
 
-    private static RestPlan Plan(byte[] command, List<byte[]> found, byte[] hash, string hashName)
+    private static RestPlan Plan(byte[] command, List<byte[]> found)
     {
-        return new(
-            Command: command,
-            Jq: found[0],
-            Grep: found[1],
-            Awk: found[2],
-            Hash: hash,
-            HashName: hashName,
-            Curl: found[3]
-        );
+        return new(Command: command, Jq: found[0], Grep: found[1], Curl: found[2]);
     }
 
     // main's lines from the comment reads to the Work block: the verdict

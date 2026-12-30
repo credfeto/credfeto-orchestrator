@@ -27,6 +27,7 @@ public readonly record struct ShellFileStatus(
     private const uint DIRECTORY = 0x4000;
     private const uint SYMBOLIC_LINK = 0xA000;
     private const uint FIFO = 0x1000;
+    private const uint SOCKET = 0xC000;
     private const uint PERMISSION_BITS = 0xFFF;
 
     // struct statx offsets
@@ -48,6 +49,8 @@ public readonly record struct ShellFileStatus(
     public bool IsSymbolicLink => (this.Mode & TYPE_BITS) == SYMBOLIC_LINK;
 
     public bool IsFifo => (this.Mode & TYPE_BITS) == FIFO;
+
+    public bool IsSocket => (this.Mode & TYPE_BITS) == SOCKET;
 
     public uint Permissions => this.Mode & PERMISSION_BITS;
 
