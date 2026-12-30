@@ -52,13 +52,9 @@ public interface IPullRequestBlockedNoticeTools : ICommandLookup
         IReadOnlyList<ReadOnlyMemory<byte>> environment
     );
 
-    // "command 2>/dev/null" (discardOutput false) or "command >/dev/null 2>&1" (true): stdin this process's
-    int Run(
-        ReadOnlySpan<byte> path,
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments,
-        IReadOnlyList<ReadOnlyMemory<byte>> environment,
-        bool discardOutput
-    );
+    // The payload posted to the URL in this process as lib/discord's _discord_post curl posted it (WebhookSender):
+    // curl's exit status
+    int PostWebhook(ReadOnlySpan<byte> payload, ReadOnlySpan<byte> url);
 
     // bash's [ -f path ]: a regular file, following links
     bool IsRegularFile(ReadOnlySpan<byte> path);

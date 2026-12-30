@@ -13,9 +13,9 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// The notice end to end with real processes (slice 122 of ~128): a stand-in for the tool (its github-api too), the
-// real curl, and a local fake webhook server for both targets of the list, which gets the payload the tool
-// printed, as _discord_post's curl sends it
+// The notice end to end with real processes (slice 122 of ~128): a stand-in for the tool (its github-api too) and a
+// local fake webhook server for both targets of the list, which gets the payload the tool printed, posted in this
+// process (slice 132) as _discord_post's curl sent it
 [SupportedOSPlatform("linux")]
 public sealed class PullRequestBlockedNoticePostTests : TestBase
 {

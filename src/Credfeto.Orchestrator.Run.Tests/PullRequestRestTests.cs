@@ -566,7 +566,6 @@ public sealed class PullRequestRestTests : TestBase
     [InlineData("other directory")]
     [InlineData("other files")]
     [InlineData("other settings")]
-    [InlineData("no curl")]
     [InlineData("no tool")]
     [InlineData("session not writable")]
     [InlineData("state not writable")]
@@ -574,7 +573,6 @@ public sealed class PullRequestRestTests : TestBase
     [InlineData("total cap not plain")]
     [InlineData("unknown collation")]
     [InlineData("a local in the environment")]
-    [InlineData("a function shadowing curl")]
     [InlineData("options not the count")]
     public async Task APathTheRunCannotTakeAsBashWouldIsRefusedAsync(string situation)
     {
@@ -710,10 +708,6 @@ public sealed class PullRequestRestTests : TestBase
                 tools.Settings = false;
 
                 return request;
-            case "no curl":
-                _ = tools.Found.Remove("curl");
-
-                return request;
             case "no tool":
                 tools.Runnable = false;
 
@@ -734,8 +728,6 @@ public sealed class PullRequestRestTests : TestBase
                 return request with { Collation = "tr_TR.UTF-8"u8.ToArray() };
             case "a local in the environment":
                 return request with { Environment = ["LANG=C.UTF-8"u8.ToArray(), "count=1"u8.ToArray()] };
-            case "a function shadowing curl":
-                return request with { Environment = ["BASH_FUNC_curl%%=() {  :\n}"u8.ToArray()] };
             default:
                 return request with { OptionCount = "2"u8.ToArray() };
         }

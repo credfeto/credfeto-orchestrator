@@ -14,7 +14,7 @@ namespace Credfeto.Orchestrator.Run;
 // slice reads of them and its checks priority-for-labels, the Workflow-board sub-status as board_substatus_for_item
 // (lib/workflow-board) gives it from bash's per-tick board caches (the paged board listing, gh's and the tool's
 // board-item-statuses reads, and the item's own card, gh's and the tool's board-item-card read), the tool's discord
-// payload blocked-item, curl to each webhook, mkdir -p of the session directory and the marker. Each command runs with
+// payload blocked-item, a post to each webhook (in this process since slice 132), mkdir -p of the session directory and the marker. Each command runs with
 // the child's environment, in its working directory, with the signal mask and dispositions bash's children got, its
 // output going where bash's went, and lib's warning lines are printed here, in bash's order: those before the payload
 // command, whose stderr is the first a command writes to, held until it runs. The answer is the fields
@@ -25,7 +25,7 @@ namespace Credfeto.Orchestrator.Run;
 // run, which change nothing), and bash posts the notice itself. It refuses for a PATH or HOME that is not UTF-8, the
 // tool not found as bash finds it, another working directory, standard files, umask or cgroup, an environment holding
 // a variable one of the notice's bash functions declares local or an exported function bash would run in place of gh,
-// curl, mkdir, the tool (named without a "/") or a builtin, a board option list that does not match its count, a
+// mkdir, the tool (named without a "/") or a builtin, a board option list that does not match its count, a
 // REPO_FULL that is not UTF-8, a marker the redirection could not open (something already there that is not a regular
 // file, or a session directory that is not one this process may create a file in), and a read printing a NUL (bash's
 // warning names lib's path and line) or text that is not UTF-8 where bash matches patterns on it.
@@ -50,7 +50,7 @@ public sealed class PullRequestBlockedNotice
 
     // The commands the notice runs by name, besides bash's builtins and the tool: an exported function of one of these
     // names is what bash runs in its place
-    private static readonly string[] Commands = ["curl"];
+    private static readonly string[] Commands = [];
 
     // The local variables of the functions bash runs the notice through: notify_discord_blocked_item,
     // blocked_marker_file_path, build_item_url, gh_noun_for_item_type, discord_item_field, discord_text_slice,
@@ -162,7 +162,7 @@ public sealed class PullRequestBlockedNotice
             && this._tools.SameSettings(child);
     }
 
-    // The plan with the tool bash finds, or null when it finds none; curl may be missing, as for bash
+    // The plan with the tool bash finds, or null when it finds none
     private BlockedNoticePlan? Found(
         PullRequestBlockedNoticeRequest request,
         IReadOnlyList<string> directories,
@@ -175,9 +175,7 @@ public sealed class PullRequestBlockedNotice
             directories: directories
         );
 
-        return command is null
-            ? null
-            : new(Command: command, Curl: this._tools.Find(directories: directories, name: "curl"), Options: options);
+        return command is null ? null : new(Command: command, Options: options);
     }
 
     // _WF_OPTION_IDS as bash sent it, in its order: each name and id ended by a unit separator and a record separator,

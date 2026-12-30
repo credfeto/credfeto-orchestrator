@@ -13,8 +13,8 @@ namespace Credfeto.Orchestrator.Run;
 // and lib/discord's messages: for the owner (with none, for each directory "${ORCHESTRATOR_STATE_DIR}"/*/ gives, in
 // glob order, that holds a session-denials.* entry) send_daily_digest_if_due takes the owner's digest lock on the
 // descriptor bash's exec {lock_fd}> would take, then works out the days due (state digest-due), sends each day's digest
-// (state session-denials-summary of the day and the day before, discord payload daily-digest, curl as _discord_post ran
-// it) and moves the marker (state save-digest-marker), and prunes the old session-denials files (state
+// (state session-denials-summary of the day and the day before, discord payload daily-digest, posted as _discord_post's curl
+// posted it) and moves the marker (state save-digest-marker), and prunes the old session-denials files (state
 // prune-session-denials). The state and discord commands are answered in this process, as the tool bash ran answered
 // them; date's days are GnuDate's. Nothing here stops the run.
 public sealed class DigestRollover

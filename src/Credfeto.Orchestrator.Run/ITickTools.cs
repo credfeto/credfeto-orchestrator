@@ -40,14 +40,14 @@ public interface ITickTools
         CancellationToken cancellationToken
     );
 
-    // A command found in PATH (git, curl) run with stdin /dev/null and stderr thrown away: its stdout and exit status
+    // A command found in PATH (git) run with stdin /dev/null and stderr thrown away: its stdout and exit status
     ValueTask<TickToolOutput> CommandAsync(
         string program,
         IReadOnlyList<string> arguments,
         CancellationToken cancellationToken
     );
 
-    // The payload posted to one webhook as _discord_post's curl posted it: whether the target accepted it
+    // The payload posted to one webhook in this process as _discord_post's curl posted it (WebhookSender): whether the target accepted it
     ValueTask<bool> PostAsync(string payload, string url, CancellationToken cancellationToken);
 
     // [ -f path ]

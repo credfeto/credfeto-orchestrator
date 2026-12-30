@@ -352,8 +352,6 @@ internal sealed class DigestSender
             await this._poster.PostAsync(
                 payload: CommandSubstitution.Text(payload.Output.Span),
                 urlList: webhook,
-                values: day.Values,
-                settings: day.Settings,
                 cancellationToken: cancellationToken
             )
         )

@@ -18,8 +18,7 @@ public sealed class DigestRolloverTests : TestBase
     private const string PRUNE =
         "state prune-session-denials --state-dir /state --owner acme --today 2025-12-17 --retention-days 30";
 
-    private const string CURL =
-        "curl --silent --fail --max-time 5 -H Content-Type: application/json -d {\"payload\":1} ";
+    private const string CURL = "post {\"payload\":1} ";
 
     private static readonly string[] Locked =
     [
@@ -241,7 +240,7 @@ public sealed class DigestRolloverTests : TestBase
             expected:
             [
                 "discord payload daily-digest --owner acme --day 2025-12-16 --summary {\"s\":1} --previous {\"s\":1}",
-                CURL + "https://p >null",
+                CURL + "https://p",
                 "state save-digest-marker --state-dir /state --owner acme --day 2025-12-17",
             ],
             actual: tools.Calls.GetRange(index: 6, count: 3)
@@ -263,7 +262,7 @@ public sealed class DigestRolloverTests : TestBase
             )
         );
         Assert.Contains(collection: tools.Calls, filter: static call =>
-            StringComparer.Ordinal.Equals(x: call, y: CURL + "https://m >null")
+            StringComparer.Ordinal.Equals(x: call, y: CURL + "https://m")
         );
     }
 
@@ -272,7 +271,7 @@ public sealed class DigestRolloverTests : TestBase
     {
         FakeStartUpTools tools = Tools(due: "2025-12-16\n");
         tools.Files["/state/acme/session-denials.2025-12-16"] = [];
-        tools.CurlStatuses.Enqueue(22);
+        tools.WebhookStatuses.Enqueue(22);
 
         FakeBashLog log = await this.RunAsync(tools: tools, owner: "acme", settings: Settings(main: "https://m"));
 

@@ -10,7 +10,7 @@ using Credfeto.Orchestrator.State;
 
 namespace Credfeto.Orchestrator.Run;
 
-// ITickTools for the run (slice 128 of 128 of #252): the tool, gh, git and curl run as children with this process's
+// ITickTools for the run (slice 128 of 128 of #252): the tool, gh and git run as children, webhooks posted in this process (WebhookSender) with this process's
 // environment (ChildProcess), the log lines through IBashLog, the files through System.IO. The container run's output
 // (stdout and stderr together, as bash's 2>&1 into the log) is collected and appended to the log once it ends
 [SupportedOSPlatform("linux")]
@@ -182,24 +182,13 @@ public sealed class TickTools : ITickTools
 
     public async ValueTask<bool> PostAsync(string payload, string url, CancellationToken cancellationToken)
     {
-        TickToolOutput posted = await this.CommandAsync(
-            program: "curl",
-            arguments:
-            [
-                "--silent",
-                "--fail",
-                "--max-time",
-                "5",
-                "-H",
-                "Content-Type: application/json",
-                "-d",
-                payload,
-                url,
-            ],
+        int status = await WebhookSender.PostAsync(
+            payload: Encoding.UTF8.GetBytes(payload),
+            url: Encoding.UTF8.GetBytes(url),
             cancellationToken: cancellationToken
         );
 
-        return posted.Status == 0;
+        return status == WebhookSender.POSTED;
     }
 
     public bool IsFile(string path)
