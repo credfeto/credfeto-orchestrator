@@ -851,10 +851,16 @@ assert_blocked() {
     assert_allowed "cfwf-task-wait --help"
 }
 
-@test "the cfwf subcommands the unattended flows need until their MCP tools land are still allowed (#2174)" {
-    assert_allowed "cfwf workflow-status --set --repo o/r --issue 5 --status Development"
-    assert_allowed "cfwf workflow-status --check --repo o/r --pr 5"
-    assert_allowed "cfwf issue plan-status --repo o/r --issue 5 --approval"
+@test "cfwf workflow-status and cfwf issue plan-status are refused, naming their cfwf MCP tools (#2361)" {
+    run_hook_in_dir "cfwf workflow-status --set --repo o/r --issue 5 --status Development" "${ROOT}"
+    assert_retry_block
+    [[ "${output}" == *"use the cfwf MCP tool mcp__cfwf__workflow_status_set (or mcp__cfwf__workflow_status_check to read the status) instead of 'cfwf workflow-status'"* ]]
+    run_hook_in_dir "cfwf workflow-status --check --repo o/r --pr 5" "${ROOT}"
+    assert_retry_block
+    [[ "${output}" == *"mcp__cfwf__workflow_status_check"* ]]
+    run_hook_in_dir "cfwf issue plan-status --repo o/r --issue 5 --approval" "${ROOT}"
+    assert_retry_block
+    [[ "${output}" == *"use the cfwf MCP tool mcp__cfwf__issue_plan_status (or mcp__cfwf__issue_plan_approval for the approval verdict) instead of 'cfwf issue plan-status'"* ]]
 }
 
 @test "cfwf pr finalise-dependency is refused, naming its cfwf MCP tool (#2176)" {

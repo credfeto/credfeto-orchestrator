@@ -19,8 +19,7 @@ this guide, not `CONTRIBUTING.md`; a change made there will be overwritten.
   [notify-unit-failure](scripts/notify-unit-failure.md),
   [oneshot](scripts/oneshot.md),
   [setup-owner](scripts/setup-owner.md),
-  [teardown-owner](scripts/teardown-owner.md), and the five scripts baked into the agent image:
-  [cfwf](scripts/cfwf.md),
+  [teardown-owner](scripts/teardown-owner.md), and the four scripts baked into the agent image:
   [cfwf-task-wait](scripts/cfwf-task-wait.md),
   [pre-commit-check](scripts/pre-commit-check.md),
   [push-keeps-remote-commits](scripts/push-keeps-remote-commits.md),
@@ -73,14 +72,11 @@ link in these pages is broken.
   ```
 
 - Shared helpers live in `lib/` and are only available to scripts that source it. A script that
-  is copied on its own into a container image (`cfwf`, `cfwf-task-wait`, `pre-commit-check`,
+  is copied on its own into a container image (`cfwf-task-wait`, `pre-commit-check`,
   `querydb`) cannot source `lib/`, so anything it shares with the orchestrator exists twice and needs a parity test
-  that fails when the copies drift. `cfwf`'s list of the ten workflow states (`WORKFLOW_STATES`,
-  checked against `lib/project-status`) is the example:
-  `test/status-mapping-parity.bats`.
+  that fails when the copies drift.
 - Prefer native `gh <noun> <verb>` subcommands to `gh api graphql`. The exceptions are
-  documented where they are made, for example the read-only single-item query in `cfwf`
-  (see [cfwf](scripts/cfwf.md)). A GraphQL mutation typed as a command is blocked by the agent
+  documented where they are made. A GraphQL mutation typed as a command is blocked by the agent
   sandbox (the shared rules in `ai/global/agent-roles.instructions.md` say so; it is the outer
   sandbox, not `claude-managed-settings.json`), and long hand-built `gh` pipelines are the kind of thing
   its command checks reject:
@@ -102,16 +98,13 @@ link in these pages is broken.
   external commands it uses (`gh`, `podman`, `git`, `sleep`, `sudo`) with `make_stub`. A few tests
   use the real `git` against a local `file://` remote, and `GIT_ALLOW_PROTOCOL=file` stops any
   network transport. A test must never reach the network or the real machine.
-- Fake `gh` faithfully. The `cfwf` suite uses a `gh` stand-in that applies each call's `--jq`
-  filter to a fixture with the real `jq`, so the filters the script hands to `gh` are exercised
-  against real-shaped JSON instead of only being recorded.
+- Fake `gh` faithfully: a `gh` stand-in that applies each call's `--jq` filter to a fixture with
+  the real `jq` exercises the filters a script hands to `gh` against real-shaped JSON instead of
+  only recording them.
 - Mutation-check every new test: break the code (or the one line the test is about), see the
   test fail, then put the code back. A test that passes on broken code proves nothing, and a
   glue mistake such as a missing space between two arguments is exactly what this catches.
-- Run one file with `bats test/<name>.bats`, or a subset of one with `bats -f '<pattern>'`. The
-  `cfwf` tests are split by command (`test/cfwf-help.bats`,
-  `test/cfwf-workflow-status.bats`, `test/cfwf-plan-status.bats`) that share
-  `test/cfwf_helper.bash`, so run the one for the area you changed. Keep each test file and
+- Run one file with `bats test/<name>.bats`, or a subset of one with `bats -f '<pattern>'`. Keep each test file and
   script under 200 KB (`test/shell-file-size.bats`, with no exceptions): shellcheck runs out of
   memory on much bigger files (#1982). The whole suite takes
   minutes; CI runs it as `shell-tests`. The global pre-commit hooks (the hooks are not in this
@@ -169,15 +162,13 @@ These have all been seen in practice. Where a script has to cope with one, its g
   The shared rule
   ([GitHub State Lags Behind Writes](../../ai/global/github-cli.instructions.md#github-state-lags-behind-writes-mandatory))
   applies: a write whose call succeeded is done, so do not read it back to confirm
-  (`cfwf workflow-status --set` deliberately does not), do not poll or repeat a write because a
+  (the cfwf MCP server's `workflow_status_set` deliberately does not), do not poll or repeat a write because a
   read has not caught up, and treat a read that disagrees with a write just made as lag: carry
   on, check again at a later step, and repeat the write only if the value is still wrong then.
 - **`gh project` cannot read one item.** There is no command for a single project item, so
   finding one means listing the whole board. Listing pages at 100 items per request and stops
   at the `-L` limit (30 by default), so a board larger than the limit silently loses items.
-  `cfwf workflow-status --check` reads the single item with a read-only GraphQL query instead
-  (the one documented use of `gh api graphql` there) and falls back to a listing with a raised
-  limit.
+  The cfwf MCP server's `workflow_status_check` reads the single item instead.
 - **Writes can be idempotent.** `gh project item-add` for an item already on the board returns
   the existing item, so "add then set" is safe to repeat.
 - **Default Workflows target an option by id.** The board's workflow lives in the project's
@@ -185,7 +176,7 @@ These have all been seen in practice. Where a script has to cope with one, its g
   Development and Complete. GitHub's Default Workflows keep working after the rename because they
   point at the option id, not its name. The "Pull request linked to issue" workflow is deleted,
   because it would move a card backwards. A board not yet converted still has a custom
-  `Workflow Status` field, and `cfwf` uses that field until the board is converted; see
+  `Workflow Status` field, and the cfwf MCP server's board tools use that field until the board is converted; see
   [the workflow-board page](../workflow-board.md).
 - **Ids are per project.** Field and option ids are looked up from the board each time (or from
   a cache with a time limit, `PROJECT_CACHE_TTL`, that is cleared only when adding the item to
@@ -194,7 +185,7 @@ These have all been seen in practice. Where a script has to cope with one, its g
   path. Repository names compare case-insensitively.
 - **Auth and scopes.** Project reads and writes need the `project` scope on the token. Only the
   orchestrator's project discovery reports a scope, permission or authorisation failure with a
-  `gh auth refresh -s project` hint; `cfwf` and the board writes pass `gh`'s error through.
+  `gh auth refresh -s project` hint; the board writes pass `gh`'s error through.
 
 ## Adding a script
 
