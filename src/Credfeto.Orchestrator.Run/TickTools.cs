@@ -71,7 +71,11 @@ public sealed class TickTools : ITickTools
 
     public async ValueTask PauseAsync(int seconds, CancellationToken cancellationToken)
     {
-        await Task.Delay(delay: TimeSpan.FromSeconds(seconds), cancellationToken: cancellationToken);
+        await Task.Delay(
+            delay: TimeSpan.FromSeconds(seconds),
+            timeProvider: this._time,
+            cancellationToken: cancellationToken
+        );
     }
 
     public async ValueTask<TickToolOutput> ToolAsync(TickToolCall call, CancellationToken cancellationToken)
@@ -94,7 +98,9 @@ public sealed class TickTools : ITickTools
 
         if (this.InProcess(tool: tool, arguments: call.Arguments) is { } self)
         {
-            return Answer(await OwnAsync(self: self, call: call, environment: environment, cancellationToken));
+            ChildOutput own = await OwnAsync(self: self, call: call, environment: environment, cancellationToken);
+
+            return Answer(own);
         }
 
         byte[] path = Encoding.UTF8.GetBytes(tool);
@@ -145,23 +151,12 @@ public sealed class TickTools : ITickTools
             return NOT_FOUND;
         }
 
-        ChildOutput output = this.InProcess(tool: tool, arguments: arguments) is { } self
-            ? await SelfToolRun.RunAsync(
-                self: self,
-                arguments: arguments,
-                environment: ProcessEnvironment.ReadOwn(),
-                input: input,
-                errors: SelfToolErrors.Output,
-                ownError: Console.Error,
-                cancellationToken: cancellationToken
-            )
-            : ChildProcess.Shell(
-                path: Encoding.UTF8.GetBytes(tool),
-                arguments: Words([tool, .. arguments]),
-                environment: ProcessEnvironment.ReadOwn(),
-                blockedSignals: 0,
-                io: ShellIo.Piped(bytes: input, output: ShellOutput.Capture, errors: ShellErrors.Output)
-            );
+        ChildOutput output = await this.ToFileOutputAsync(
+            tool: tool,
+            arguments: arguments,
+            input: input,
+            cancellationToken: cancellationToken
+        );
 
         try
         {
@@ -367,6 +362,44 @@ public sealed class TickTools : ITickTools
         }
     }
 
+    // A tool call to a log: in this process, or as a child, its stderr with its stdout (2>&1) either way
+    private ValueTask<ChildOutput> ToFileOutputAsync(
+        string tool,
+        IReadOnlyList<string> arguments,
+        ReadOnlyMemory<byte> input,
+        CancellationToken cancellationToken
+    )
+    {
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
+
+        if (this.InProcess(tool: tool, arguments: arguments) is { } self)
+        {
+            return SelfToolRun.RunAsync(
+                self: self,
+                arguments: arguments,
+                environment: environment,
+                input: input,
+                errors: SelfToolErrors.Output,
+                ownError: Console.Error,
+                cancellationToken: cancellationToken
+            );
+        }
+
+        byte[] path = Encoding.UTF8.GetBytes(tool);
+        IReadOnlyList<ReadOnlyMemory<byte>> words = Words([tool, .. arguments]);
+        ShellIo io = ShellIo.Piped(bytes: input, output: ShellOutput.Capture, errors: ShellErrors.Output);
+
+        ChildOutput output = ChildProcess.Shell(
+            path: path,
+            arguments: words,
+            environment: environment,
+            blockedSignals: 0,
+            io: io
+        );
+
+        return ValueTask.FromResult(output);
+    }
+
     // A tool call run in this process: stdin the call's input (else empty, as /dev/null), stderr discarded when quiet
     private static ValueTask<ChildOutput> OwnAsync(
         ISelfTool self,
@@ -375,12 +408,16 @@ public sealed class TickTools : ITickTools
         CancellationToken cancellationToken
     )
     {
+        string text = call.Input ?? string.Empty;
+        byte[] input = Encoding.UTF8.GetBytes(text);
+        SelfToolErrors errors = call.Quiet ? SelfToolErrors.Discarded : SelfToolErrors.Own;
+
         return SelfToolRun.RunAsync(
             self: self,
             arguments: call.Arguments,
             environment: environment,
-            input: call.Input is null ? ReadOnlyMemory<byte>.Empty : Encoding.UTF8.GetBytes(call.Input),
-            errors: call.Quiet ? SelfToolErrors.Discarded : SelfToolErrors.Own,
+            input: input,
+            errors: errors,
             ownError: Console.Error,
             cancellationToken: cancellationToken
         );

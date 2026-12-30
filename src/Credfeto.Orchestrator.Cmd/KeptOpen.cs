@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,20 +6,24 @@ using System.Threading.Tasks;
 namespace Credfeto.Orchestrator.Cmd;
 
 // A command's stdout run in this process, as the runner sees it: writes go to the collected output, and disposing it
-// leaves that open, as closing a child's stdout leaves its parent's pipe for the parent to read
+// leaves that open, as closing a child's stdout leaves its parent's pipe for the parent to read. It holds the output's
+// write and flush methods, not the output, so closing it cannot close the output
 internal sealed class KeptOpen : Stream
 {
-    [SuppressMessage(
-        category: "Microsoft.Usage",
-        checkId: "CA2213: Disposable fields should be disposed",
-        Justification = "The collected output belongs to the caller, which reads it after the command has closed this"
-    )]
-    private readonly Stream _inner;
+    private readonly Action _flush;
+    private readonly Func<CancellationToken, Task> _flushAsync;
+    private readonly Writer _write;
+    private readonly Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask> _writeAsync;
 
-    public KeptOpen(Stream inner)
+    public KeptOpen(Stream output)
     {
-        this._inner = inner;
+        this._write = output.Write;
+        this._writeAsync = output.WriteAsync;
+        this._flush = output.Flush;
+        this._flushAsync = output.FlushAsync;
     }
+
+    private delegate void Writer(ReadOnlySpan<byte> buffer);
 
     public override bool CanRead => false;
 
@@ -38,12 +41,12 @@ internal sealed class KeptOpen : Stream
 
     public override void Flush()
     {
-        this._inner.Flush();
+        this._flush();
     }
 
     public override Task FlushAsync(CancellationToken cancellationToken)
     {
-        return this._inner.FlushAsync(cancellationToken);
+        return this._flushAsync(cancellationToken);
     }
 
     public override int Read(byte[] buffer, int offset, int count)
@@ -63,26 +66,23 @@ internal sealed class KeptOpen : Stream
 
     public override void Write(byte[] buffer, int offset, int count)
     {
-        this._inner.Write(buffer: buffer, offset: offset, count: count);
+        ReadOnlySpan<byte> bytes = buffer.AsSpan(start: offset, length: count);
+        this._write(bytes);
     }
 
     public override void Write(ReadOnlySpan<byte> buffer)
     {
-        this._inner.Write(buffer);
+        this._write(buffer);
     }
 
     public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
-        return this._inner.WriteAsync(buffer: buffer, cancellationToken: cancellationToken);
+        return this._writeAsync(buffer, cancellationToken);
     }
 
-    public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+    public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
     {
-        return this._inner.WriteAsync(
-            buffer: buffer,
-            offset: offset,
-            count: count,
-            cancellationToken: cancellationToken
-        );
+        ReadOnlyMemory<byte> bytes = buffer.AsMemory(start: offset, length: count);
+        await this._writeAsync(bytes, cancellationToken);
     }
 }

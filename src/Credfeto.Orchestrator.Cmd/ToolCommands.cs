@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -24,61 +26,29 @@ namespace Credfeto.Orchestrator.Cmd;
 // (this process's, or a command's the tick runs in this process, slice 133 of 142 of #252)
 internal static class ToolCommands
 {
+    // The verbs in the order they are matched: the first whose test holds runs; any other command is the main runner's
+    private static readonly IReadOnlyList<ToolVerb> Verbs =
+    [
+        // --version and --self-test answer from the tool itself: oneshot's self-install asks them before using a
+        // binary
+        new(Matches: SelfCommandParser.IsVerb, Run: RunSelfAsync),
+        // The checks reads that ask GitHub (ChecksReadCommandParser) run with the GitHub reader of the main runner
+        new(Matches: IsTextVerb, Run: RunTextVerbAsync),
+        new(Matches: ConfigCommandParser.IsVerb, Run: RunConfigAsync),
+        new(Matches: GitCommandParser.IsVerb, Run: RunGitAsync),
+        // agent asks the ssh-agent at a socket for its keys, or stops the run's ssh-agent: it prints nothing
+        new(Matches: AgentCommandParser.IsVerb, Run: RunAgentAsync),
+        new(Matches: PromptCommandParser.IsVerb, Run: RunPromptAsync),
+        new(Matches: PodmanCommandParser.IsVerb, Run: RunPodmanAsync),
+        new(Matches: StateCommandParser.IsVerb, Run: RunStateAsync),
+    ];
+
     public static Task<int> RunAsync(string[] args, ToolIo io, CancellationToken cancellationToken)
     {
-        // --version and --self-test answer from the tool itself: oneshot's self-install asks them before using a binary
-        if (SelfCommandParser.IsVerb(args))
-        {
-            return SelfCommandRunner
-                .CreateDefault(ToolVersion.Of(typeof(ToolCommands).Assembly))
-                .RunAsync(args: args, output: io.Text, error: io.Error, cancellationToken: cancellationToken)
-                .AsTask();
-        }
+        ToolVerb? verb = Verbs.FirstOrDefault(candidate => candidate.Matches(args));
+        Func<string[], ToolIo, CancellationToken, Task<int>> run = verb?.Run ?? RunCommandAsync;
 
-        // The checks reads that ask GitHub (ChecksReadCommandParser) run with the GitHub reader below
-        if (
-            (DiscordCommandParser.IsVerb(args) || ChecksCommandParser.IsVerb(args))
-            && !ChecksReadCommandParser.IsRead(args)
-        )
-        {
-            return RunTextVerbAsync(args: args, io: io, cancellationToken: cancellationToken);
-        }
-
-        if (ConfigCommandParser.IsVerb(args))
-        {
-            return RunConfigAsync(args: args, io: io, cancellationToken: cancellationToken);
-        }
-
-        if (GitCommandParser.IsVerb(args))
-        {
-            return RunGitAsync(args: args, io: io, cancellationToken: cancellationToken);
-        }
-
-        // agent asks the ssh-agent at a socket for its keys, or stops the run's ssh-agent: it prints nothing
-        if (AgentCommandParser.IsVerb(args))
-        {
-            return AgentCommandRunner
-                .CreateDefault(rawArguments: ProcessArguments.ReadOwn)
-                .RunAsync(args: args, error: io.Error, cancellationToken: cancellationToken)
-                .AsTask();
-        }
-
-        if (PromptCommandParser.IsVerb(args))
-        {
-            return RunPromptAsync(args: args, io: io, cancellationToken: cancellationToken);
-        }
-
-        if (PodmanCommandParser.IsVerb(args))
-        {
-            return RunPodmanAsync(args: args, io: io, cancellationToken: cancellationToken);
-        }
-
-        if (StateCommandParser.IsVerb(args))
-        {
-            return RunStateAsync(args: args, io: io, cancellationToken: cancellationToken);
-        }
-
-        return RunCommandAsync(args: args, io: io, cancellationToken: cancellationToken);
+        return run(args, io, cancellationToken);
     }
 
     // Whether a command starts no process of its own and reads nothing of this process's but the environment io
@@ -91,6 +61,28 @@ internal static class ToolCommands
             && !GitCommandParser.IsVerb(args)
             && !AgentCommandParser.IsVerb(args)
             && !PodmanCommandParser.IsVerb(args);
+    }
+
+    private static bool IsTextVerb(IReadOnlyList<string> args)
+    {
+        return (DiscordCommandParser.IsVerb(args) || ChecksCommandParser.IsVerb(args))
+            && !ChecksReadCommandParser.IsRead(args);
+    }
+
+    private static Task<int> RunSelfAsync(string[] args, ToolIo io, CancellationToken cancellationToken)
+    {
+        return SelfCommandRunner
+            .CreateDefault(ToolVersion.Of(typeof(ToolCommands).Assembly))
+            .RunAsync(args: args, output: io.Text, error: io.Error, cancellationToken: cancellationToken)
+            .AsTask();
+    }
+
+    private static Task<int> RunAgentAsync(string[] args, ToolIo io, CancellationToken cancellationToken)
+    {
+        return AgentCommandRunner
+            .CreateDefault(rawArguments: ProcessArguments.ReadOwn)
+            .RunAsync(args: args, error: io.Error, cancellationToken: cancellationToken)
+            .AsTask();
     }
 
     private static CommandRunner CreateRunner(HttpClient httpClient, Func<string, string?> variable)
