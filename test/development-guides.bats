@@ -46,7 +46,7 @@ broken_links() {
     local names
     names=$(script_names)
     [[ "${names}" == *"oneshot"* ]]
-    [[ "${names}" == *"cfwf"* ]]
+    [[ "${names}" == *"cfwf-task-wait"* ]]
     # 10, not 11: install-timer and uninstall-timer were replaced by lib/systemd-units and teardown-owner.
     [ "$(printf '%s\n' "${names}" | wc -l)" -ge 10 ]
 }

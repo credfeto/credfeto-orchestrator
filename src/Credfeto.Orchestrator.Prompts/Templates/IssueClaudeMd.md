@@ -24,9 +24,8 @@ Follow all mandatory rules from the AI instructions (GitHub CLI comment bodies, 
 
 Steps:
 1. Assign yourself: call the mcp__cfwf__issue_edit tool with repo {{repo_full}}, issue {{item_id}} and assignSelf true. If it is refused because another user is assigned, another user has claimed this item: STOP at once and change nothing.
-2. Check whether you have already posted a plan for this issue:
-     cfwf issue plan-status --repo {{repo_full}} --issue {{item_id}}
-   Its first line is "plan<TAB>yes" or "plan<TAB>no". Below, Result "true" means "plan yes" and Result "false" means "plan no".
+2. Check whether you have already posted a plan for this issue: call the mcp__cfwf__issue_plan_status tool with repo {{repo_full}} and issue {{item_id}}.
+   Read its hasPlan field. Below, Result "true" means hasPlan true and Result "false" means hasPlan false.
    Result "false" → no plan yet, go to step 3 (Plan mode).
 {{plan_approval_check}}
 3. (Plan mode) Read the issue and all comments. If any comment contains an unanswered question, answer it, mark the issue as Blocked, and STOP: call the mcp__cfwf__label_add tool with repo {{repo_full}}, issue {{item_id}} and labels ["Blocked"].

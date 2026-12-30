@@ -47,12 +47,10 @@ moves its card to Complete. The "Pull request linked to issue" Default Workflow 
 would move a card back to Development whenever it fired again after the agent had moved the card on
 (the agent sets Development itself when it opens the PR).
 
-The state list is written in three places: `lib/project-status` (used by `create-project`), the
-tool (the order the PR mirror below compares), and `cfwf`, which is copied alone into a container
-image and cannot source `lib/`. `test/status-mapping-parity.bats` fails if `cfwf` and
-`lib/project-status` ever disagree. Neither `oneshot` nor
-`cfwf workflow-status --set` reads a value back after writing it, since the API can lag behind a write
-by seconds. `cfwf workflow-status --check` prints the state name alone, for example `Development`.
+The state list is written in two places: `lib/project-status` (used by `create-project`) and the
+tool (the order the PR mirror below compares). Neither `oneshot` nor the cfwf MCP server's
+`workflow_status_set` reads a value back after writing it, since the API can lag behind a write
+by seconds. Its `workflow_status_check` gives the state name, for example `Development`.
 
 ### A board that still has a Workflow Status field
 
@@ -68,7 +66,7 @@ If GitHub refuses any step, the Workflow Status field is kept, so no value is lo
 Discord alert naming the repository and the step (at most one an hour per repository), skips that
 repository before touching any of its items, and does not try the conversion again until
 `PROJECT_CACHE_TTL` has passed. `create-project` stops with a message naming the step. While a board is
-not yet converted, `cfwf` reads and writes its Workflow Status field instead of Status, so agents keep
+not yet converted, the cfwf MCP server's board tools read and write its Workflow Status field instead of Status, so agents keep
 working on it.
 
 The board's fields are read by the orchestrator's .NET tool. When it cannot read them, `oneshot` warns
@@ -99,7 +97,7 @@ visible decision a human has to make - everything downstream of it is automatic.
   below), or whatever status the agent itself decided to move to as part of its own turn (the
   agent is the one actually setting "Development," "AI Review," etc. - see the board steps of the prompt templates in
   `src/Credfeto.Orchestrator.Prompts/Templates/`, which give the agent the status names and the exact
-  `cfwf workflow-status --set` command for its item at every step that moves the board; the agent
+  `mcp__cfwf__workflow_status_set` call for its item at every step that moves the board; the agent
   never sees the raw project, field or option ids and never writes the GraphQL itself, #1650).
 
 ## How a Pull Request actually moves through these columns

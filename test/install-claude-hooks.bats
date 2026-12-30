@@ -1129,10 +1129,13 @@ run_dockerfile_mcp_checks() {
     grep -qF "jq -e '.permissions.allow | index(\"mcp__kb__*\")' /etc/claude-code/managed-settings.json" "${dockerfile}"
 }
 
-@test "the Dockerfile sanity block fails the build unless raw gh is denied by both layers, Bash(cfwf *) is not allowed and cfwf-task-wait is (#1805, #2174, #2176)" {
+@test "the Dockerfile sanity block fails the build unless raw gh and the cfwf CLI are denied, no cfwf command is allowed and cfwf-task-wait is (#1805, #2174, #2361)" {
     local dockerfile="${SOURCE_DIR}/Dockerfile"
-    grep -qF 'jq -e '"'"'(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.allow | index("Bash(cfwf *)") | not) and (.permissions.allow | index("Bash(cfwf-task-wait *)"))' "${dockerfile}"
-    # gh itself stays installed: cfwf runs it as its own subprocess.
+    grep -qF 'jq -e '"'"'(.permissions.deny | index("Bash(gh)") and index("Bash(gh *)")) and (.permissions.deny | index("Bash(cfwf)") and index("Bash(cfwf *)")) and ([.permissions.allow[] | select(startswith("Bash(cfwf ") or . == "Bash(cfwf)")] | length == 0) and (.permissions.allow | index("Bash(cfwf-task-wait *)"))' "${dockerfile}"
+    # The cfwf script is no longer copied into the image.
+    run grep -qF 'scripts/cfwf /usr/local/bin/cfwf' "${dockerfile}"
+    [ "${status}" -ne 0 ]
+    # gh itself stays installed.
     grep -qE 'for cmd in git gh ' "${dockerfile}"
 }
 
@@ -1143,10 +1146,10 @@ run_dockerfile_mcp_checks() {
     grep -qF "! grep -qE \"^[[:space:]]*\${raw}[[:space:]]\" /etc/claude-code/hooks/command-allowlist" "${dockerfile}"
 }
 
-@test "the Dockerfile installs cfwf-task-wait root-owned beside cfwf and fails the build when it is missing (#2176)" {
+@test "the Dockerfile installs cfwf-task-wait root-owned and fails the build when it is missing (#2176, #2361)" {
     local dockerfile="${SOURCE_DIR}/Dockerfile"
     grep -qxF 'COPY --chown=root:root --chmod=0755 scripts/cfwf-task-wait /usr/local/bin/cfwf-task-wait' "${dockerfile}"
-    grep -qF 'for script in pre-commit-check querydb cfwf cfwf-task-wait; do' "${dockerfile}"
+    grep -qF 'for script in pre-commit-check querydb cfwf-task-wait; do' "${dockerfile}"
     grep -qF 'echo "cfwf-task-wait: present-only, no --version support"' "${dockerfile}"
     [ -x "${SOURCE_DIR}/scripts/cfwf-task-wait" ]
 }
