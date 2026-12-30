@@ -166,6 +166,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Agents may use the cfwf MCP workflow_status_set tool, which refuses Approved - #2235
 - The tool posts Discord webhooks in-process over HttpClient: no curl children
 - The tick runs the tool's own commands in its own process, not as children of itself (#252)
+- cfwf-mcp-headers no longer falls back to gh auth token; it fails when no token is set (#2364)
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): the bash tick, pinned exec and the .NET test-bed switch are deleted
