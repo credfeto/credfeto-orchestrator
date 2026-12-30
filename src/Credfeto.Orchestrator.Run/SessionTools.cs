@@ -136,18 +136,25 @@ public sealed partial class SessionTools : ISessionTools
 
         foreach (string argument in podmanArguments)
         {
-            arguments.Append(argument).Append('\0');
+            _ = arguments.Append(argument).Append('\0');
         }
 
         // > output 2> errors, opened for the tool as the run starts it
-        return Run(
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
+        ShellIo piped = ShellIo.Piped(
+            bytes: Bytes(arguments.ToString()),
+            output: ShellOutput.Inherit,
+            errors: ShellErrors.Inherit
+        );
+        ShellIo io = piped.WithFiles(output: outputFile, errors: errorFile);
+        SessionOutput output = Run(
             path: Bytes(request.Command),
             arguments: [request.Command, "podman", "run-container", .. toolArguments],
-            environment: ProcessEnvironment.ReadOwn(),
-            io: ShellIo
-                .Piped(bytes: Bytes(arguments.ToString()), output: ShellOutput.Inherit, errors: ShellErrors.Inherit)
-                .WithFiles(output: outputFile, errors: errorFile)
-        ).Status;
+            environment: environment,
+            io: io
+        );
+
+        return output.Status;
     }
 
     public SessionOutput GitHub(IReadOnlyList<string> arguments, string? input)
@@ -156,15 +163,17 @@ public sealed partial class SessionTools : ISessionTools
         ShellIo io = input is null
             ? ShellIo.Of(input: ShellInput.Null, output: ShellOutput.Capture, errors: ShellErrors.Null)
             : ShellIo.Piped(bytes: Bytes(input), output: ShellOutput.Capture, errors: ShellErrors.Null);
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.WithTemporaryAssignment(
+            environment: ProcessEnvironment.ReadOwn(),
+            name: MCP_URL_VARIABLE,
+            value: Bytes(this._mcpEndpoint)
+        );
+        ShellIo childIo = errors is null ? io : io.WithFiles(output: null, errors: errors);
         SessionOutput output = Run(
             path: Bytes(this._command),
             arguments: [this._command, "github-api", .. arguments],
-            environment: ChildEnvironment.WithTemporaryAssignment(
-                environment: ProcessEnvironment.ReadOwn(),
-                name: MCP_URL_VARIABLE,
-                value: Bytes(this._mcpEndpoint)
-            ),
-            io: errors is null ? io : io.WithFiles(output: null, errors: errors)
+            environment: environment,
+            io: childIo
         );
 
         if (errors is null)
