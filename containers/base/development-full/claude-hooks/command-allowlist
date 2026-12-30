@@ -130,9 +130,6 @@ cfwf                                  writer
 # cfwf-task-wait only reads: it waits for a background command's output file
 # to be released and prints its tail, so its --output is not a write target
 cfwf-task-wait                        read-only
-# create-project provisions and converts a repository's Workflow board; the orchestrator tool
-# already runs the same conversion (run tick), so an agent running it adds nothing the tool does not
-create-project                        writer
 
 # credfeto-global-pre-commit: repo-bundled wrapper scripts, invoked by
 # basename via a PATH prepend from src/hooks/pre-commit

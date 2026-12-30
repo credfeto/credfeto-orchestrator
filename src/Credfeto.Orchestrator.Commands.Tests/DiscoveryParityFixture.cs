@@ -17,9 +17,9 @@ namespace Credfeto.Orchestrator.Commands.Tests;
 // board (GitHubResponseFields and GitHubResponseNames) are test/fixtures/github-responses-parity.json. Since slice 72 of
 // ~95 the shell has no jq for those three, so only this suite checks them (the goldens are real jq's and gh's). The
 // self-install's reads of the NuGet feed's responses (FeedResponseFields) are test/fixtures/feed-responses-parity.json,
-// lib/project-status's reads of the Workflow board (ProjectStatusFields) are test/fixtures/project-status-parity.json
-// and the board conversion's reads (ProjectStatusConversion) are test/fixtures/project-status-conversion-parity.json;
-// since slice 75 of ~98 lib/project-status has no jq and the self-install keeps its jq only as the bootstrap reader,
+// the tick's reads of the Workflow board (ProjectStatusFields) are test/fixtures/project-status-parity.json
+// and the board conversion's reads (ProjectStatusConversion) are test/fixtures/project-status-conversion-parity.json,
+// both recorded from the jq the shell ran; the self-install keeps its jq only as the bootstrap reader,
 // so this suite is what checks them too. main's pull request CI gate (PrCiGate) is
 // test/fixtures/pr-ci-gate-parity.json, recorded from the shell's pr_json_has_pending_ci_checks and ci_checks_timed_out
 // before the tool decided it (slice 103 of ~110). main's Issue stand-off (IssueStandOff) is

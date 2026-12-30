@@ -23,7 +23,7 @@ happens.
 ## The Status field and its options, in order
 
 The board's workflow lives in the project's built-in **Status** field, which carries these ten
-options (defined once, in `lib/project-status`):
+options:
 
 | Status | Set by | Meaning |
 | --- | --- | --- |
@@ -47,8 +47,8 @@ moves its card to Complete. The "Pull request linked to issue" Default Workflow 
 would move a card back to Development whenever it fired again after the agent had moved the card on
 (the agent sets Development itself when it opens the PR).
 
-The state list is written in two places: `lib/project-status` (used by `create-project`) and the
-tool (the order the PR mirror below compares). Neither `oneshot` nor the cfwf MCP server's
+The state list is written in the tool (the order the PR mirror below compares) and in the cfwf MCP
+server. Neither `oneshot` nor the cfwf MCP server's
 `workflow_status_set` reads a value back after writing it, since the API can lag behind a write
 by seconds. Its `workflow_status_check` gives the state name, for example `Development`.
 
@@ -56,16 +56,16 @@ by seconds. Its `workflow_status_check` gives the state name, for example `Devel
 
 A board set up before the built-in field carried the workflow has a custom single-select field called
 "Workflow Status" with the ten options, and a Status field with Todo, In Progress and Done. Such a board
-is converted in place, by `create-project` or by `oneshot` the first time it discovers the board: the
+is converted in place by `oneshot` the first time it discovers the board: the
 Status options are renamed and added as above, every open card's Workflow Status value is copied onto Status (a card whose issue or pull request is already closed or merged is set to Complete instead, so it never keeps a stale in-progress state),
 every card is read back, and the Workflow Status field is deleted only when every card matches. For `oneshot`
 a board that is already converted costs nothing extra, because the check uses the fields and Default
-Workflows that its discovery query already reads; `create-project` makes one read to find that out.
+Workflows that its discovery query already reads.
 
 If GitHub refuses any step, the Workflow Status field is kept, so no value is lost. `oneshot` then sends a
 Discord alert naming the repository and the step (at most one an hour per repository), skips that
 repository before touching any of its items, and does not try the conversion again until
-`PROJECT_CACHE_TTL` has passed. `create-project` stops with a message naming the step. While a board is
+`PROJECT_CACHE_TTL` has passed. While a board is
 not yet converted, the cfwf MCP server's board tools read and write its Workflow Status field instead of Status, so agents keep
 working on it.
 
@@ -176,13 +176,14 @@ so an already-stuck PR self-heals without a human having to intervene:
 
 ## What happens if the "Workflow" project doesn't exist yet for a repo
 
-A bot account cannot create a GitHub Project under a personal GitHub account - only the human
-repository owner can. If `oneshot` can't find a usable "Workflow" project for a repo it's
+A bot account cannot create a GitHub Project under a personal GitHub account. The workflow MCP
+server creates a repository's board with its board token the first time an item is added to it,
+so no set-up step is needed. If `oneshot` can't find a usable "Workflow" project for a repo it's
 working on, it can't gate anything on board approval at all; instead, it falls back to a
 comment-based approval check (a human posting a literal "approved" / "go ahead" / "looks good" /
-"lgtm" comment after the plan), and it files a one-time tracking issue in that repo explaining
-that the owner needs to run `create-project --repo <owner/repo>` (see
-[deployment-and-setup.md](deployment-and-setup.md)) to set the board up properly.
+"lgtm" comment after the plan), and it files a one-time tracking issue in that repo saying the
+board is created on first use and to check the workflow MCP server's board token if it stays
+missing (see [deployment-and-setup.md](deployment-and-setup.md)).
 
 ## Assumptions
 

@@ -32,7 +32,7 @@ long as it keeps pivoting, because each pivot counts as activity; see
 - `curl`
 - `jq`
 - `claude` (Claude Code CLI)
-- `gh` (GitHub CLI, authenticated), for `setup-owner` and `create-project`; the tick makes no `gh` calls (#2348)
+- `gh` (GitHub CLI, authenticated), for `setup-owner`; the tick makes no `gh` calls (#2348)
 
 ### Per-owner OAuth token
 

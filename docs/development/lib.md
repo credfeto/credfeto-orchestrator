@@ -1,6 +1,6 @@
 # The lib/ function libraries
 
-The sourced-only files in `lib/` hold the bash the root scripts share. Since slice 128 of 128 of #252 the whole tick is the .NET tool's `run tick`, so only five remain: `oneshot` (the launcher, [scripts/oneshot.md](scripts/oneshot.md)) sources `lib/globals`, `lib/core` and `lib/self-install`; `loop` sources `lib/core`; `setup-owner` and `teardown-owner` source `lib/core` and `lib/systemd-units`; and `create-project` sources `lib/core` and `lib/project-status`.
+The sourced-only files in `lib/` hold the bash the root scripts share. Since slice 128 of 128 of #252 the whole tick is the .NET tool's `run tick`, so only four remain: `oneshot` (the launcher, [scripts/oneshot.md](scripts/oneshot.md)) sources `lib/globals`, `lib/core` and `lib/self-install`; `loop` sources `lib/core`; and `setup-owner` and `teardown-owner` source `lib/core` and `lib/systemd-units`.
 
 Back to the [development guide](README.md).
 
@@ -19,10 +19,6 @@ The launcher's settings, declarations only: `ORCHESTRATOR_STATE_DIR` (`${XDG_STA
 ### core
 
 `die`, `success`, `info`, `warn`, `is_ai_agent`, `check_required_tools` (asks the tool, `config required-tools`, whether the tools the orchestrator needs are on the `PATH`), `token_file_problem` (the token file check `setup-owner` runs) and `migrate_legacy_orchestrator_state` (the one-off move of `~/.orchestrator` to `ORCHESTRATOR_STATE_DIR`, #52, run by `oneshot` before anything else can create that directory).
-
-### project-status
-
-`lib/project-status` holds the Workflow board's status field: the project's built-in "Status" field, carrying the ten workflow states (#1519). One definition of the states (`PROJECT_STATUS_OPTIONS`, `project_status_names`), a check that a board is converted (`project_status_is_converted`: all ten states, no "Workflow Status" field, the "Pull request linked to issue" Default Workflow not enabled), and the in-place conversion `project_status_convert`. The conversion renames Todo, In Progress and Done by option id (GitHub's Default Workflows target an option by id, so they keep working), adds the other seven, copies item values off a "Workflow Status" field (setting closed and merged items to Complete instead), reads every item back and deletes that field only when they all match, and deletes the "Pull request linked to issue" workflow. It never exits: it returns 1 with `PROJECT_STATUS_FAILED_STEP` set, and on success sets `PROJECT_STATUS_FIELD`, so it is called directly and never in `$(...)`, where a subshell would lose the step. Since slice 75 of ~98 it runs no jq (#252): every read of the board (the board shape, whether it is converted, the Status field, its states and its id, the Workflow Status field's id and the removed workflow's id, through `_ps_read`: `discovery project-status-field`) and every step of the conversion (through `_ps_conversion_read` and `_ps_request`: `discovery project-status-conversion`; `_ps_graphql`'s error check and messages, the project node, the updated field, each page of items with its rows and paging, the Status option list and the names it keeps that are not states, the item writes and the read-back mismatches, and the `{query, variables}` body of every request, whose values reach the tool joined by the unit separator) asks `ORCHESTRATOR_CMD` through `_ps_tool_read`, which needs only `lib/core`, so it works under `create-project` too. A read the tool cannot answer warns once and fails, and the conversion fails closed: `project_status_is_converted` and `_ps_has_all_states` return 2 when unreadable and the conversion stops there, an unreadable response counts as carrying errors, the item listing fails on an unreadable page, row, has-next-page or cursor (and on another page with no cursor, which would read the first page for ever), a request the tool cannot build is never sent (`_ps_graphql` refuses an empty body), and a request value holding the unit separator fails before the tool is asked. The GraphQL calls themselves stay in the shell. Sourced by `create-project`; `cfwf` cannot source it and keeps its own copy of the state names. Depends on: `core`.
 
 ### self-install
 
@@ -49,7 +45,7 @@ Things that have caught us out in the unit text:
 
 ## Adding to a module
 
-- The tick's logic belongs in the tool (`src/`), not in `lib/`. Keep bash to what has to run before the tool can: the launcher, the host setup scripts and `create-project`.
+- The tick's logic belongs in the tool (`src/`), not in `lib/`. Keep bash to what has to run before the tool can: the launcher and the host setup scripts.
 - Sourcing a library must have no side effects: no function calls, no I/O, no `gh`, `git` or network calls. Only function definitions (and, in `globals`, declarations and default computation).
 - Lint each library on its own with `shellcheck -s bash lib/<file>`, as the commit hook does; a variable only another file reads takes a `# shellcheck disable=SC2034  # read by lib/<file> after sourcing` comment. Lint the scripts with `shellcheck -x --check-sourced --source-path=SCRIPTDIR <script>`, and run `shellcheck test/*.bats` when you add or change a test.
 - Test a library by sourcing it (or the script that sources it) in a bats test: `load test_helper`, then `setup_isolated_env` in `setup()` and `cleanup_stubs` in `teardown()`. `source_oneshot` sources `oneshot` (the guard skips `main`) and installs the tool stand-in (`test/tool_stub.bash`) as `ORCHESTRATOR_CMD`. Stub `gh`, `curl` and the like with `make_stub`, or redefine the function after sourcing.
