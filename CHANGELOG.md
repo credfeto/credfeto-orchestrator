@@ -161,6 +161,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Remove em and en dashes from the repository so the no-em-dashes lint passes
 - The tick makes no gh calls: GitHub goes via the cfwf MCP server or the tool's REST/GraphQL (#2348)
 - The tool sleeps, makes temporary files and directories, reads files and the clock in-process (#252)
+- The tool judges paths, walks directories and hashes in-process: no sh -c, find, sha256sum or awk
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): the bash tick, pinned exec and the .NET test-bed switch are deleted
