@@ -53,7 +53,7 @@
     />
     <!-- The golden cases of the self-install feed reads, recorded from real jq -->
     <EmbeddedResource Include="../../test/fixtures/feed-responses-parity.json" LogicalName="feed-responses-parity.json" />
-    <!-- The golden cases of the lib/project-status board reads, recorded from real jq -->
+    <!-- The golden cases of the Workflow board status reads, recorded from real jq -->
     <EmbeddedResource
       Include="../../test/fixtures/project-status-parity.json"
       LogicalName="project-status-parity.json"

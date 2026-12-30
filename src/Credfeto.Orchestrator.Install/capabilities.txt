@@ -57,8 +57,6 @@ discovery pr-fields
 discovery pr-fields-for
 discovery pr-standoff
 discovery priorities
-discovery project-status-conversion
-discovery project-status-field
 discovery queued-items
 discovery standoff-candidates
 discovery trusted-logins

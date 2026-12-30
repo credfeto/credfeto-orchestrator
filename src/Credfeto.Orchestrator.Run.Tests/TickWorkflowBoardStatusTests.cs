@@ -41,7 +41,7 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
             StringComparison.Ordinal
         );
         Assert.Contains(
-            expectedSubstring: "./create-project --repo octo/widgets\n",
+            expectedSubstring: "the first time an item of octo/widgets is added to the board",
             actualString: created,
             StringComparison.Ordinal
         );

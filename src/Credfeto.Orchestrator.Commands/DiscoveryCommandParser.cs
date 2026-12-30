@@ -35,10 +35,6 @@ namespace Credfeto.Orchestrator.Commands;
 // discovery github-response-names --field label-names (the pull request on stdin)
 // discovery feed-response-field --field newest-prerelease-version|newest-stable-version|catalog-entry-url|package-sha512
 //     (the NuGet feed's response on stdin)
-// discovery project-status-field --field board-shape|converted|has-all-states|id|legacy-id|removed-workflow-id|status|
-//     status-id|status-node (a Workflow board's project node, board shape or single-select field on stdin)
-// discovery project-status-conversion --field <field> (a GraphQL response, option list, item rows or request values
-//     of the Workflow board conversion on stdin; ProjectStatusConversion.FieldNames)
 // discovery issue-number-by-title --title <title> (gh issue list's issues on stdin)
 // discovery board-setup-issue --title <title> (gh issue list's open issues on stdin)
 // discovery board-collaborator-lookup (the trusted logins on stdin)
@@ -82,7 +78,7 @@ public static class DiscoveryCommandParser
     private const string READS =
         "priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, pr-standoff, pr-ci-gate, issue-fields, issue-standoff, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, "
         + "board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, "
-        + "github-response-names, feed-response-field, project-status-field, project-status-conversion or "
+        + "github-response-names, feed-response-field or "
         + "issue-number-by-title";
 
     // Every read name Parse accepts; the tool's --capabilities lists them (Names)
@@ -114,8 +110,6 @@ public static class DiscoveryCommandParser
         ["github-response-field"] = DiscoveryRead.GITHUB_RESPONSE_FIELD,
         ["github-response-names"] = DiscoveryRead.GITHUB_RESPONSE_NAMES,
         ["feed-response-field"] = DiscoveryRead.FEED_RESPONSE_FIELD,
-        ["project-status-field"] = DiscoveryRead.PROJECT_STATUS_FIELD,
-        ["project-status-conversion"] = DiscoveryRead.PROJECT_STATUS_CONVERSION,
         ["issue-number-by-title"] = DiscoveryRead.ISSUE_NUMBER_BY_TITLE,
         ["board-collaborator-lookup"] = DiscoveryRead.BOARD_COLLABORATOR_LOOKUP,
         ["board-collaborator-invite"] = DiscoveryRead.BOARD_COLLABORATOR_INVITE,
@@ -130,7 +124,7 @@ public static class DiscoveryCommandParser
             error =
                 "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|issue-standoff|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field"
                 + "|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field"
-                + "|github-response-names|feed-response-field|project-status-field|project-status-conversion"
+                + "|github-response-names|feed-response-field"
                 + "|issue-number-by-title [options]";
 
             return null;
@@ -197,8 +191,6 @@ public static class DiscoveryCommandParser
             or DiscoveryRead.GITHUB_RESPONSE_FIELD
             or DiscoveryRead.GITHUB_RESPONSE_NAMES
             or DiscoveryRead.FEED_RESPONSE_FIELD
-            or DiscoveryRead.PROJECT_STATUS_FIELD
-            or DiscoveryRead.PROJECT_STATUS_CONVERSION
             or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => Board(read: read, options: options, error: out error),
             DiscoveryRead.GITHUB_GATE => GitHubGate(options),
             _ => GitHubIncident(options: options, error: out error),
@@ -235,8 +227,6 @@ public static class DiscoveryCommandParser
             DiscoveryRead.GITHUB_RESPONSE_FIELD => GitHubResponseField(options: options, error: out error),
             DiscoveryRead.GITHUB_RESPONSE_NAMES => GitHubResponseNames(options: options, error: out error),
             DiscoveryRead.FEED_RESPONSE_FIELD => FeedResponseField(options: options, error: out error),
-            DiscoveryRead.PROJECT_STATUS_FIELD => ProjectStatusField(options: options, error: out error),
-            DiscoveryRead.PROJECT_STATUS_CONVERSION => ProjectStatusConversionRead(options: options, error: out error),
             DiscoveryRead.ISSUE_NUMBER_BY_TITLE => BoardRead(
                 options: options,
                 read: read,
@@ -280,8 +270,6 @@ public static class DiscoveryCommandParser
             DiscoveryRead.GITHUB_RESPONSE_FIELD => [FIELD],
             DiscoveryRead.GITHUB_RESPONSE_NAMES => [FIELD],
             DiscoveryRead.FEED_RESPONSE_FIELD => [FIELD],
-            DiscoveryRead.PROJECT_STATUS_FIELD => [FIELD],
-            DiscoveryRead.PROJECT_STATUS_CONVERSION => [FIELD],
             DiscoveryRead.ISSUE_NUMBER_BY_TITLE => [TITLE],
             _ => [URL, COMPONENT, SERIOUS_IMPACT, OUTAGE_STATUS],
         };
@@ -627,61 +615,6 @@ public static class DiscoveryCommandParser
         return WorkItems with
         {
             Read = DiscoveryRead.FEED_RESPONSE_FIELD,
-            BoardId = field,
-        };
-    }
-
-    // The board JSON comes on stdin; --field, required, names lib/project-status's jq read it replaces
-    // (ProjectStatusFields.FieldNames)
-    private static DiscoveryCommand? ProjectStatusField(Dictionary<string, List<string>> options, out string error)
-    {
-        string? field = Required(options: options, option: FIELD, error: out error);
-
-        if (field is null)
-        {
-            return null;
-        }
-
-        if (!ProjectStatusFields.IsField(field))
-        {
-            string fields = string.Join(separator: ", ", values: ProjectStatusFields.FieldNames);
-            error = $"unknown {FIELD} '{field}': expected {fields}";
-
-            return null;
-        }
-
-        return WorkItems with
-        {
-            Read = DiscoveryRead.PROJECT_STATUS_FIELD,
-            BoardId = field,
-        };
-    }
-
-    // The conversion's input comes on stdin; --field, required, names lib/project-status's jq read it replaces
-    // (ProjectStatusConversion.FieldNames)
-    private static DiscoveryCommand? ProjectStatusConversionRead(
-        Dictionary<string, List<string>> options,
-        out string error
-    )
-    {
-        string? field = Required(options: options, option: FIELD, error: out error);
-
-        if (field is null)
-        {
-            return null;
-        }
-
-        if (!ProjectStatusConversion.IsField(field))
-        {
-            string fields = string.Join(separator: ", ", values: ProjectStatusConversion.FieldNames);
-            error = $"unknown {FIELD} '{field}': expected {fields}";
-
-            return null;
-        }
-
-        return WorkItems with
-        {
-            Read = DiscoveryRead.PROJECT_STATUS_CONVERSION,
             BoardId = field,
         };
     }

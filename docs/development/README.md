@@ -13,7 +13,6 @@ this guide, not `CONTRIBUTING.md`; a change made there will be overwritten.
 
 - General: this page.
 - Per script, in [scripts/](scripts/):
-  [create-project](scripts/create-project.md),
   [install-claude-hooks](scripts/install-claude-hooks.md),
   [loop](scripts/loop.md),
   [notify-unit-failure](scripts/notify-unit-failure.md),
@@ -42,7 +41,7 @@ link in these pages is broken.
 | Path | What it is |
 | --- | --- |
 | `oneshot`, `loop` | The orchestrator's entry point (a launcher for the tool's `run tick`, one work item per run), and the loop that drives it. |
-| `create-project`, `setup-owner`, `teardown-owner`, `install-claude-hooks`, `notify-unit-failure` | Setup, install and support scripts. |
+| `setup-owner`, `teardown-owner`, `install-claude-hooks`, `notify-unit-failure` | Setup, install and support scripts. |
 | `lib/` | The function libraries the root scripts source (see [lib.md](lib.md)). |
 | `containers/base/` | The agent container image chain and, in `development-full`, the scripts and Claude Code hooks baked into it. |
 | `containers/agent/` | The agent image itself: its `Dockerfile` and `entrypoint.sh` (tested by `test/entrypoint.bats`). |

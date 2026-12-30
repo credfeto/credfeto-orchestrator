@@ -27,16 +27,14 @@ public sealed partial class TickWorkflowBoard
 
     private const string SETUP_BODY_START =
         "The orchestrator could not obtain a usable \"Workflow\" GitHub Project for this repository, so workflow board"
-        + " status updates are disabled for it.\n\nA bot account cannot create a project under a personal account,"
-        + " so the project must be set up by the repository owner.\n\nFrom a checkout of"
-        + " `credfeto/credfeto-orchestrator`, authenticated as the repository owner, run:\n\n```\n./create-project"
-        + " --repo ";
+        + " status updates are disabled for it.\n\nThe workflow MCP server creates the board with its board token"
+        + " the first time an item of ";
 
     private const string SETUP_BODY_END =
-        "\n```\n\nThe script is idempotent: it creates the \"Workflow\" project, sets up its built-in"
-        + " \"Status\" field with the workflow states, links it to this repository, grants the orchestrator bot"
-        + " (`dnyw4l3n13`) write access, and (on first creation only) seeds the board with all open issues and PRs."
-        + " Re-running performs only whatever is still missing.";
+        " is added to the board, for example when an agent sets an item's workflow status. It sets up the built-in"
+        + " \"Status\" field with the workflow states and links the project to this repository. If this issue stays"
+        + " open, check that the workflow MCP server's board token can create and link projects for the owner; the"
+        + " board is picked up on the next tick once it exists.";
 
     public ValueTask UpdateStatusAsync(
         TickRepository repository,

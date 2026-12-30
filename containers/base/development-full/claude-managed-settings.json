@@ -56,8 +56,6 @@
       "Bash(coverage)",
       "Bash(coverage *)",
       "Bash(cp *)",
-      "Bash(./create-project *)",
-      "Bash(create-project *)",
       "Bash(curl *)",
       "Bash(cut *)",
       "Bash(date)",
