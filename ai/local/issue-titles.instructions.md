@@ -18,7 +18,7 @@ This applies to issue titles only. Pull request titles keep the Conventional Com
 
 ## Choosing the scope
 
-- **Top-level scripts**, meaning each executable script at the repository root, use their bare name, for example `oneshot`, `loop` or `create-project`. `lib/*` and its prompt text count as `oneshot`, unless the problem only shows through another script, in which case use that script's scope, because several scripts source the shared modules.
+- **Top-level scripts**, meaning each executable script at the repository root, use their bare name, for example `oneshot`, `loop` or `setup-owner`. `lib/*` and its prompt text count as `oneshot`, unless the problem only shows through another script, in which case use that script's scope, because several scripts source the shared modules.
 - **Scripts under `containers/base/development-full/scripts/`** use `tool(<name>)`, for example `tool(cfwf)`, `tool(pre-commit-check)` or `tool(querydb)`.
 - **Hooks** use `hook(<name>)` for one hook, and `hooks` for several hooks or the hook framework. A hook's data files under `containers/base/development-full/claude-hooks/` (`command-allowlist`, `command-blocklist`, `allowed-dirs`, `env-var-blocklist`) take the hook scope.
 - **Containers** use `container(<image>)` for one image, and `containers` for several.

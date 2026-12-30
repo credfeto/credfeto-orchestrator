@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using Credfeto.Orchestrator.Discovery;
 using Credfeto.Orchestrator.Fingerprints;
 using Credfeto.Orchestrator.GitHub;
 using Credfeto.Orchestrator.Jq;
@@ -417,7 +418,7 @@ public sealed class DiscoveryParityTests : TestBase
 
     [Theory]
     [MemberData(nameof(ProjectStatusFieldsCasesAsync))]
-    public async Task TheProjectStatusFieldMatchesLibProjectStatusJqAsync(int index, string name)
+    public async Task TheProjectStatusFieldMatchesTheRecordedJqAsync(int index, string name)
     {
         JsonElement parity = await DiscoveryParityFixture.CaseAsync(
             collection: DiscoveryParityFixture.ProjectStatusFields,
@@ -425,17 +426,17 @@ public sealed class DiscoveryParityTests : TestBase
             cancellationToken: this.CancellationToken()
         );
 
-        await this.AssertBoardReadAsync(
+        string input = RoundTrip(DiscoveryParityFixture.Text(element: parity, name: "input"));
+        string? answer = ProjectStatusFields.Field(
+            json: input,
+            field: DiscoveryParityFixture.Text(element: parity, name: "field"),
+            problem: out _
+        );
+
+        AssertDirectRead(
             name: name,
             parity: parity,
-            args:
-            [
-                "discovery",
-                "project-status-field",
-                "--field",
-                DiscoveryParityFixture.Text(element: parity, name: "field"),
-            ],
-            stdin: DiscoveryParityFixture.Text(element: parity, name: "input"),
+            answer: answer,
             expected: DiscoveryParityFixture.Text(element: parity, name: "output")
         );
     }
@@ -447,7 +448,7 @@ public sealed class DiscoveryParityTests : TestBase
 
     [Theory]
     [MemberData(nameof(ProjectStatusConversionCasesAsync))]
-    public async Task TheProjectStatusConversionMatchesLibProjectStatusJqAsync(int index, string name)
+    public async Task TheProjectStatusConversionMatchesTheRecordedJqAsync(int index, string name)
     {
         JsonElement parity = await DiscoveryParityFixture.CaseAsync(
             collection: DiscoveryParityFixture.ProjectStatusConversion,
@@ -455,17 +456,17 @@ public sealed class DiscoveryParityTests : TestBase
             cancellationToken: this.CancellationToken()
         );
 
-        await this.AssertBoardReadAsync(
+        string input = RoundTrip(DiscoveryParityFixture.Text(element: parity, name: "input"));
+        string? answer = ProjectStatusConversion.Field(
+            input: input,
+            field: DiscoveryParityFixture.Text(element: parity, name: "field"),
+            problem: out _
+        );
+
+        AssertDirectRead(
             name: name,
             parity: parity,
-            args:
-            [
-                "discovery",
-                "project-status-conversion",
-                "--field",
-                DiscoveryParityFixture.Text(element: parity, name: "field"),
-            ],
-            stdin: DiscoveryParityFixture.Text(element: parity, name: "input"),
+            answer: answer,
             expected: DiscoveryParityFixture.Text(element: parity, name: "output")
         );
     }
@@ -566,6 +567,31 @@ public sealed class DiscoveryParityTests : TestBase
 
     // A case marked "refuses" must exit 3 with nothing printed, which the shell takes as a failed read (slice 72 of
     // ~95: no jq fallback); any other must print exactly what jq's read gives
+    // The tick reads the board in-process (TickWorkflowBoard), so the board reads are checked on the reader itself;
+    // the input goes through UTF-8 as a stdin read did
+    private static string RoundTrip(string text)
+    {
+        return Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text));
+    }
+
+    // answers: jq's output; fails (jq exits non-zero) and refuses (the input cannot arrive intact): no answer
+    private static void AssertDirectRead(string name, JsonElement parity, string? answer, string expected)
+    {
+        string tool = DiscoveryParityFixture.Text(element: parity, name: "tool");
+        bool answers = StringComparer.Ordinal.Equals(x: tool, y: "answers");
+
+        Assert.True(
+            answers
+                || StringComparer.Ordinal.Equals(x: tool, y: "fails")
+                || StringComparer.Ordinal.Equals(x: tool, y: "refuses"),
+            userMessage: name + ": the label is answers, fails or refuses, not " + tool
+        );
+        Assert.Equal(
+            expected: name + ": " + (answers ? expected : "(none)"),
+            actual: name + ": " + (answer ?? "(none)")
+        );
+    }
+
     private async Task AssertBoardReadAsync(
         string name,
         JsonElement parity,

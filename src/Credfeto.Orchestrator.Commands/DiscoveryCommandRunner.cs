@@ -82,8 +82,6 @@ public sealed class DiscoveryCommandRunner
             or DiscoveryRead.GITHUB_RESPONSE_FIELD
             or DiscoveryRead.GITHUB_RESPONSE_NAMES
             or DiscoveryRead.FEED_RESPONSE_FIELD
-            or DiscoveryRead.PROJECT_STATUS_FIELD
-            or DiscoveryRead.PROJECT_STATUS_CONVERSION
             or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => throw new ArgumentException(
                 message: "the GitHub response reads read the GitHub response on stdin: call BoardWriteRead",
                 paramName: nameof(command)
@@ -212,11 +210,9 @@ public sealed class DiscoveryCommandRunner
     // (gh's --jq filter for board-response-field and board-setup-issue, the shell's jq for the collaborator reads), and
     // outside the board (gh's --jq filter for github-response-field and issue-number-by-title, which reads the issue
     // list as board-setup-issue does), the NuGet feed's responses as the self-install's jq filters read them
-    // (feed-response-field), the Workflow board's status field as lib/project-status reads it (project-status-field),
-    // the conversion's responses, option lists, item rows and request bodies (project-status-conversion),
-    // or exit 3 so the shell reads it its own way (for the board and GitHub response reads, which the shell no longer
-    // reads itself since slice 72 of ~95, exit 3 is a failed read; the feed and project status reads exit 3 exactly
-    // where jq fails, since slice 75 of ~98, and for request values that cannot have arrived intact)
+    // (feed-response-field), or exit 3 so the shell reads it its own way (for the board and GitHub response reads, which the shell no longer
+    // reads itself since slice 72 of ~95, exit 3 is a failed read; the feed reads exit 3 exactly
+    // where jq fails, since slice 75 of ~98)
     public static DiscoveryOutcome BoardWriteRead(DiscoveryCommand command, string response)
     {
         string problem;
@@ -240,11 +236,6 @@ public sealed class DiscoveryCommandRunner
             DiscoveryRead.FEED_RESPONSE_FIELD => FeedResponses.ResponseField(
                 response: response,
                 field: command.BoardId,
-                problem: out problem
-            ),
-            DiscoveryRead.PROJECT_STATUS_FIELD or DiscoveryRead.PROJECT_STATUS_CONVERSION => ProjectStatusRead(
-                command: command,
-                input: response,
                 problem: out problem
             ),
             DiscoveryRead.BOARD_SETUP_ISSUE or DiscoveryRead.ISSUE_NUMBER_BY_TITLE => BoardWrites.SetupIssueNumber(
@@ -276,21 +267,9 @@ public sealed class DiscoveryCommandRunner
 
     private static string FailedRead(DiscoveryRead read)
     {
-        return
-            read
-                is DiscoveryRead.FEED_RESPONSE_FIELD
-                    or DiscoveryRead.PROJECT_STATUS_FIELD
-                    or DiscoveryRead.PROJECT_STATUS_CONVERSION
+        return read is DiscoveryRead.FEED_RESPONSE_FIELD
             ? "cannot read the input: "
             : "refusing the GitHub response, which the shell reads itself: ";
-    }
-
-    // lib/project-status's reads: the Workflow board's status field, or the conversion's
-    private static string? ProjectStatusRead(DiscoveryCommand command, string input, out string problem)
-    {
-        return command.Read == DiscoveryRead.PROJECT_STATUS_CONVERSION
-            ? ProjectStatusConversion.Field(input: input, field: command.BoardId, problem: out problem)
-            : ProjectStatusFields.Field(json: input, field: command.BoardId, problem: out problem);
     }
 
     // find_human_taken_over_pr_for_issue's candidates, one number a line, or exit 3 when they cannot be told

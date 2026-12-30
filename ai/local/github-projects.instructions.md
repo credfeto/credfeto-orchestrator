@@ -2,7 +2,7 @@
 
 [Back to Local Instructions Index](index.md)
 
-> Load when: working on `create-project`, on `oneshot`'s `_wf_*` project-discovery functions, or on any code that interacts with the GitHub Projects v2 GraphQL API.
+> Load when: working on the tool's Workflow board discovery (`TickWorkflowBoard`), or on any code that interacts with the GitHub Projects v2 GraphQL API.
 
 ## Operational Rules
 
@@ -37,35 +37,6 @@ Both must return `viewerCanUpdate: true`.  A pass on path 1 but a miss on path 2
 ### Never suppress mutation errors
 
 Critical mutations - collaborator grants, project creation - must **not** use `>/dev/null 2>&1`.  Always capture and surface the actual error output.  Silent failure is what allowed the wrong `ProjectV2CollaboratorInput` type to go undetected across all 61 credfeto repos.
-
-## `create-project` Script Rules
-
-### Check and enable `hasProjectsEnabled` before creating
-
-If a repo has Projects disabled (`hasProjectsEnabled: false`), `repository.projectsV2` returns empty even when the project node is correctly linked via `repositoryId`.  `oneshot`'s discovery will always miss such a project.
-
-Before creating a project, check and enable if needed:
-
-```bash
-enabled=$(gh repo view "${owner}/${repo}" --json hasProjectsEnabled --jq '.hasProjectsEnabled')
-if [ "${enabled}" != "true" ]; then
-    gh repo edit "${owner}/${repo}" --enable-projects
-fi
-```
-
-### `|| exit 1` on every command substitution that wraps a `die`-calling function
-
-Command substitutions swallow the called function's `exit` code.  Without an explicit `|| exit 1`, a `die` inside a helper silently leaves its caller with an empty variable and the script continues:
-
-```bash
-# WRONG - die inside resolve_owner_node_id has no effect on the caller
-owner_node_id=$(resolve_owner_node_id "${owner}")
-
-# CORRECT
-owner_node_id=$(resolve_owner_node_id "${owner}") || exit 1
-```
-
-Apply this to every command substitution that calls a function which may call `die`.
 
 ## GitHub Projects v2 GraphQL API
 

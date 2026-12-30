@@ -25,19 +25,17 @@ Since slice 128 of 128 of #252 the tick is the .NET tool's `run tick`, and `ones
 | `lib/globals` | The launcher's settings: the state directory, `ORCHESTRATOR_CMD` and the self-install's feed, channel, version and cache. **Sourced first** by `oneshot`. |
 | `lib/core` | `die`/`success`/`info`/`warn`/`is_ai_agent`/`check_required_tools`, `token_file_problem` and the legacy state migration (`migrate_legacy_orchestrator_state`). |
 | `lib/self-install` | The tool's self-install and the `--capabilities` check. |
-| `lib/project-status` | The ten workflow states and the board conversion (`create-project`). |
 | `lib/systemd-units` | The systemd units (`setup-owner`, `teardown-owner`). |
 
 New tick logic goes in the tool (`src/`), not in `lib/` or `oneshot`.
 
-`loop`, `create-project`, `setup-owner`, and `teardown-owner` source `lib/core` for the shared
+`loop`, `setup-owner`, and `teardown-owner` source `lib/core` for the shared
 output helpers (`die`/`success`/`info`/`warn`/`is_ai_agent`) rather than keeping their own
-copies. `create-project`'s own `check_required_tools` (a different tool list to `lib/core`'s)
-is likewise never deduped - same function name, intentionally different bodies per script.
+copies.
 
 ## Source-Guard Convention
 
-`oneshot`, `loop`, and `create-project` define all of their logic in functions and end with a
+`oneshot` and `loop` define all of their logic in functions and end with a
 source-guard:
 
 ```sh
@@ -54,11 +52,11 @@ The guard stays ONLY in the top-level script (e.g. `oneshot`), never in a `lib/*
 are sourced-only, with no top-level executable code beyond `lib/globals`'s declarations.
 
 Every top-level script resolves its own directory via `${BASH_SOURCE[0]}`, not `$0`: when a test
-does `source "${REPO_ROOT}/oneshot"` (or `source_loop`/`source_create_project`/
-`source_setup_owner` in `test_helper.bash`), `$0` is the bats runner, not the script itself, so a
+does `source "${REPO_ROOT}/oneshot"` (or `source_loop`/`source_setup_owner` in
+`test_helper.bash`), `$0` is the bats runner, not the script itself, so a
 `$0`-based `source "${SCRIPT_DIR}/lib/core"` would resolve to the wrong directory and fail under
-test. This applies to all four scripts that source a `lib/*` file (`oneshot`, `loop`,
-`create-project` and `setup-owner`), including `loop`, even though most of its own tests
+test. This applies to every script that sources a `lib/*` file (`oneshot`, `loop`,
+`setup-owner` and `teardown-owner`), including `loop`, even though most of its own tests
 (`run_loop_in`) exercise it as a real subprocess rather than sourcing it: `test_helper.bash`'s
 `source_loop` still sources it directly for the handful of tests that unit-test `update_scripts`/
 `is_ai_agent` in isolation, so `$0`-based resolution silently breaks under that path too - do not
@@ -70,8 +68,8 @@ A `lib/*` file must not use `BASH_SOURCE` (or `$0`) to work out where the tree l
 
 ## Static Analysis
 
-- `shellcheck` must pass for the top-level bash scripts (`shellcheck oneshot loop create-project
-  setup-owner teardown-owner`) and for any `*.bash` test helper. The commit hook also lints each
+- `shellcheck` must pass for the top-level bash scripts (`shellcheck oneshot loop setup-owner
+  teardown-owner`) and for any `*.bash` test helper. The commit hook also lints each
   `lib/*` file standalone (`shellcheck -s bash lib/<file>`), so a variable a library defines for
   another file to read takes a `# shellcheck disable=SC2034  # read by lib/<file> after sourcing`
   comment.
@@ -86,8 +84,8 @@ A `lib/*` file must not use `BASH_SOURCE` (or `$0`) to work out where the tree l
   file-wide with a one-line comment rather than renaming every local/global pair that collides.
 - `checkbashisms` does not apply to the scripts that use `#!/bin/bash`; it does apply to `pre-commit-check`, which is a POSIX `/bin/sh` script.
 - The commit-time pre-commit hook lints staged `*.bats` files with `shellcheck` too, separately
-  from the top-level-scripts invocation above - a plain `shellcheck oneshot loop create-project
-  setup-owner teardown-owner` run does **not** cover `test/*.bats`, so a `.bats`-only issue (e.g.
+  from the top-level-scripts invocation above - a plain `shellcheck oneshot loop setup-owner
+  teardown-owner` run does **not** cover `test/*.bats`, so a `.bats`-only issue (e.g.
   SC2314, "In Bats, `!` will not fail the test if it is not the last command") can pass local
   verification and only surface at commit time. Before committing a test change, shellcheck each
   `.bats` file you changed alongside the top-level-scripts check: `shellcheck -s bash
