@@ -181,6 +181,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): self-install, fingerprints and predicates lose their bash fallbacks
 - .NET rewrite (#252): PR and Issue field reads lose their jq fallback; unreadable items skip
 - Raw-git host debugging recipes and the unused repo_path prompt value (#2111)
+- The cfwf command line; agents use the cfwf MCP board and plan-status tools (#2361)
 ### Deployment Changes
 
 <!--
