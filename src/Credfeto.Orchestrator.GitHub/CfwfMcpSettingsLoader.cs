@@ -3,9 +3,8 @@ using System.Buffers;
 
 namespace Credfeto.Orchestrator.GitHub;
 
-// The endpoint and the token the agent's cfwf-mcp-headers helper would send: GH_ENTERPRISE_TOKEN, then GH_TOKEN. The
-// tool never runs gh, so the helper's last fallback (gh auth token) is not taken; oneshot exports both variables from
-// .env (lib/core).
+// The endpoint and the token the agent's cfwf-mcp-headers helper would send: GH_ENTERPRISE_TOKEN, then GH_TOKEN. Neither
+// the tool nor the helper runs gh; oneshot exports both variables from .env (lib/core).
 public static class CfwfMcpSettingsLoader
 {
     public const string DefaultEndpoint = "https://workflow-mcp.markridgwell.com/mcp";
