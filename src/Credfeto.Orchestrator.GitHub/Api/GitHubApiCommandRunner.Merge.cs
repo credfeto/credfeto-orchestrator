@@ -32,8 +32,13 @@ public sealed partial class GitHubApiCommandRunner
             StringComparer.Ordinal.Equals(x: name, y: outcome)
         );
 
-        return accepted
-            ? new(Status: SUCCESS, Output: ReadOnlyMemory<byte>.Empty, Error: string.Empty)
-            : Failed("the pull request was not merged or armed: " + outcome + ": " + Message(result));
+        if (accepted)
+        {
+            return new(Status: SUCCESS, Output: ReadOnlyMemory<byte>.Empty, Error: string.Empty);
+        }
+
+        string message = Message(result);
+
+        return Failed("the pull request was not merged or armed: " + outcome + ": " + message);
     }
 }
