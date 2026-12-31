@@ -81,6 +81,19 @@ public interface IGitHubReader
         CancellationToken cancellationToken
     );
 
+    // Every card on the repository's Workflow board that has a Status, in the server's order, from the cfwf MCP
+    // server's workflow_board_items (every page read); cards of other repositories on the same board included
+    ValueTask<IReadOnlyList<BoardItem>> BoardItemsAsync(string repository, CancellationToken cancellationToken);
+
+    // The pull request's (or issue's) own card on the repository's Workflow board, from the cfwf MCP server's
+    // workflow_status_check
+    ValueTask<BoardItemStatus> BoardItemStatusAsync(
+        string repository,
+        bool pullRequest,
+        int number,
+        CancellationToken cancellationToken
+    );
+
     // The logins of the repository's collaborators, in the server's order (by login), as gh api
     // repos/<repo>/collaborators --paginate --jq '.[].login' lists them for get_trusted_logins
     ValueTask<IReadOnlyList<string>> RepositoryCollaboratorsAsync(

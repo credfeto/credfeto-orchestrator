@@ -138,25 +138,18 @@ public sealed partial class TickWorkflowBoard
     private static partial Regex SetupIssueAnswer { get; }
 
     [GeneratedRegex(
-        pattern: "\\A(?:true|false)\n[^\n]*\n(?:[^\n]+\n)*\\z",
+        pattern: "\\A(?:(?:Issue|PullRequest)\t[^\t\n]+\t[^\t\n]+\n)*\\z",
         options: RegexOptions.CultureInvariant,
         matchTimeoutMilliseconds: 1000
     )]
-    private static partial Regex ApprovedAnswer { get; }
+    private static partial Regex BoardItemsAnswer { get; }
 
     [GeneratedRegex(
-        pattern: "\\A(?:true|false)\n[^\n]*\n(?:empty|listed)\n(?:[^\t\n]+\t[^\t\n]*\n)*\\z",
+        pattern: "\\A(?:present\t[^\t\n]*|absent)\n\\z",
         options: RegexOptions.CultureInvariant,
         matchTimeoutMilliseconds: 1000
     )]
-    private static partial Regex ListingAnswer { get; }
-
-    [GeneratedRegex(
-        pattern: "\\A(?:present\n[^\n]*|absent\n|unknown\n)\n\\z",
-        options: RegexOptions.CultureInvariant,
-        matchTimeoutMilliseconds: 1000
-    )]
-    private static partial Regex CardAnswer { get; }
+    private static partial Regex CardStatusAnswer { get; }
 
     [GeneratedRegex(
         pattern: "\\A(?:0\n|[1-9][0-9]*\nquery\\{[^\n]*\\}\n)\\z",

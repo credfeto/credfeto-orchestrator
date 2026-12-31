@@ -14,6 +14,8 @@ namespace Credfeto.Orchestrator.Commands;
 // github branch-behind-by --repo <owner/repo> --base <branch> --head <branch>
 // github pr-review-comments|pr-issue-comments|pr-closing-issues|closing-issue-labels --repo <owner/repo> --pr <number>
 // github repo-invitations --owner <owner>
+// github board-items --repo <owner/repo>
+// github board-item-status --repo <owner/repo> --pr <number> | --issue <number>
 public static class GitHubCommandParser
 {
     public const string Verb = "github";
@@ -27,11 +29,12 @@ public static class GitHubCommandParser
     private const string PR = "--pr";
     private const string BASE = "--base";
     private const string OWNER = "--owner";
+    private const string ISSUE = "--issue";
 
     private const string READS =
         "open-prs, open-pr-count, branch-requires-status-checks, own-open-prs, whoami, open-prs-closing-issues, "
         + "pr-bot-owned, branch-behind-by, pr-review-comments, pr-issue-comments, pr-closing-issues, "
-        + "closing-issue-labels or repo-invitations";
+        + "closing-issue-labels, repo-invitations, board-items or board-item-status";
 
     // Every read name Parse accepts; the tool's --capabilities lists them (Names)
     private static readonly IReadOnlyDictionary<string, GitHubRead> ByName = new Dictionary<string, GitHubRead>(
@@ -51,6 +54,8 @@ public static class GitHubCommandParser
         ["pr-closing-issues"] = GitHubRead.PULL_REQUEST_CLOSING_ISSUES,
         ["closing-issue-labels"] = GitHubRead.CLOSING_ISSUE_LABELS,
         ["repo-invitations"] = GitHubRead.REPOSITORY_INVITATIONS,
+        ["board-items"] = GitHubRead.BOARD_ITEMS,
+        ["board-item-status"] = GitHubRead.BOARD_ITEM_STATUS,
     };
 
     public static IReadOnlyList<string> Names { get; } = [.. ByName.Keys.Order(StringComparer.Ordinal)];
@@ -91,7 +96,8 @@ public static class GitHubCommandParser
             GitHubRead.OWN_OPEN_PULL_REQUESTS => [REPO, ME, CREATOR, INCLUDE_BLOCKED],
             GitHubRead.CURRENT_LOGIN => [],
             GitHubRead.REPOSITORY_INVITATIONS => [OWNER],
-            GitHubRead.OPEN_PULL_REQUESTS_WITH_CLOSING_ISSUES => [REPO],
+            GitHubRead.OPEN_PULL_REQUESTS_WITH_CLOSING_ISSUES or GitHubRead.BOARD_ITEMS => [REPO],
+            GitHubRead.BOARD_ITEM_STATUS => [REPO, PR, ISSUE],
             GitHubRead.PULL_REQUEST_BOT_OWNED => [REPO, PR, ME, CREATOR],
             GitHubRead.PULL_REQUEST_REVIEW_COMMENTS
             or GitHubRead.PULL_REQUEST_ISSUE_COMMENTS
@@ -170,11 +176,12 @@ public static class GitHubCommandParser
                 error: out error
             ),
             GitHubRead.OWN_OPEN_PULL_REQUESTS => Own(repository: repository, options: options, error: out error),
-            GitHubRead.OPEN_PULL_REQUESTS_WITH_CLOSING_ISSUES => new(
+            GitHubRead.OPEN_PULL_REQUESTS_WITH_CLOSING_ISSUES or GitHubRead.BOARD_ITEMS => new(
                 Read: read,
                 Repository: repository,
                 Name: string.Empty
             ),
+            GitHubRead.BOARD_ITEM_STATUS => ItemStatus(repository: repository, options: options, error: out error),
             GitHubRead.PULL_REQUEST_BOT_OWNED => Owner(repository: repository, options: options, error: out error),
             GitHubRead.PULL_REQUEST_REVIEW_COMMENTS
             or GitHubRead.PULL_REQUEST_ISSUE_COMMENTS
@@ -257,6 +264,50 @@ public static class GitHubCommandParser
         string? creator = Required(options: options, option: CREATOR, error: out error);
 
         return creator is null ? null : numbered with { Name = me, Creator = creator };
+    }
+
+    // board-item-status: exactly one of --pr and --issue, a number as pr-closing-issues takes it
+    private static GitHubCommand? ItemStatus(string repository, Dictionary<string, string> options, out string error)
+    {
+        bool pullRequest = options.ContainsKey(PR);
+
+        if (pullRequest == options.ContainsKey(ISSUE))
+        {
+            error = $"give exactly one of {PR} and {ISSUE}";
+
+            return null;
+        }
+
+        if (pullRequest)
+        {
+            return PullRequestNumbered(
+                read: GitHubRead.BOARD_ITEM_STATUS,
+                repository: repository,
+                options: options,
+                error: out error
+            );
+        }
+
+        int? issue = Number(value: options[ISSUE], option: ISSUE, error: out error);
+
+        return issue is null
+            ? null
+            : new(Read: GitHubRead.BOARD_ITEM_STATUS, Repository: repository, Name: string.Empty, Issue: issue.Value);
+    }
+
+    // Digits only, as gh takes an issue or pull request number: no sign, spaces or leading zeros
+    private static int? Number(string value, string option, out string error)
+    {
+        if (value.Length is 0 or > 9 || value[0] == '0' || !value.All(char.IsAsciiDigit))
+        {
+            error = $"{option} must be an issue or pull request number";
+
+            return null;
+        }
+
+        error = string.Empty;
+
+        return int.Parse(s: value, provider: CultureInfo.InvariantCulture);
     }
 
     private static GitHubCommand? PullRequestNumbered(

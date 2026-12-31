@@ -200,6 +200,44 @@ public sealed class GitHubCommandParserTests : TestBase
         Assert.Equal(expected: string.Empty, actual: error);
     }
 
+    [Fact]
+    public static void TheBoardItemsReadTakesTheRepository()
+    {
+        GitHubCommand? command = GitHubCommandParser.Parse(
+            args: ["github", "board-items", "--repo", "org/repo"],
+            error: out string error
+        );
+
+        Assert.Equal(
+            expected: new GitHubCommand(Read: GitHubRead.BOARD_ITEMS, Repository: "org/repo", Name: string.Empty),
+            actual: command
+        );
+        Assert.Equal(expected: string.Empty, actual: error);
+    }
+
+    [Theory]
+    [InlineData("--pr", 42, 0)]
+    [InlineData("--issue", 0, 42)]
+    public static void TheBoardItemStatusReadTakesAPullRequestOrAnIssue(string option, int pullRequest, int issue)
+    {
+        GitHubCommand? command = GitHubCommandParser.Parse(
+            args: ["github", "board-item-status", option, "42", "--repo", "org/repo"],
+            error: out string error
+        );
+
+        Assert.Equal(
+            expected: new GitHubCommand(
+                Read: GitHubRead.BOARD_ITEM_STATUS,
+                Repository: "org/repo",
+                Name: string.Empty,
+                PullRequest: pullRequest,
+                Issue: issue
+            ),
+            actual: command
+        );
+        Assert.Equal(expected: string.Empty, actual: error);
+    }
+
     [Theory]
     [InlineData("expected: github <read> [options], where <read> is open-prs,", "github")]
     [InlineData("expected: github <read> [options], where <read> is open-prs,", "gh|open-prs")]
@@ -242,6 +280,12 @@ public sealed class GitHubCommandParserTests : TestBase
     [InlineData("--repo is required", "github|pr-issue-comments|--pr|7")]
     [InlineData("--pr must be a pull request number", "github|pr-closing-issues|--repo|org/repo|--pr|7x")]
     [InlineData("unknown option '--head'", "github|closing-issue-labels|--repo|org/repo|--pr|7|--head|main")]
+    [InlineData("--repo is required", "github|board-items")]
+    [InlineData("unknown option '--pr'", "github|board-items|--repo|org/repo|--pr|7")]
+    [InlineData("give exactly one of --pr and --issue", "github|board-item-status|--repo|org/repo")]
+    [InlineData("give exactly one of --pr and --issue", "github|board-item-status|--repo|o/r|--pr|7|--issue|7")]
+    [InlineData("--issue must be an issue or pull request number", "github|board-item-status|--repo|o/r|--issue|0")]
+    [InlineData("--pr must be a pull request number", "github|board-item-status|--repo|o/r|--pr|7x")]
     public static void AnInvalidCommandIsRefused(string expectedError, string args)
     {
         // The arguments are given joined with '|', so an empty one can be given too

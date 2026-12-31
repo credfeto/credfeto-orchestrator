@@ -265,6 +265,48 @@ public sealed class GitHubCommandRunnerTests : TestBase
     }
 
     [Fact]
+    public async Task TheBoardItemsArePrintedOneALineAsync()
+    {
+        Result result = await RunAsync(
+            tools: new(
+                result: """
+                {"repository":"org/repo","total":3,"items":[
+                 {"kind":"Issue","repository":"org/repo","number":7,"state":"Approved"},
+                 {"kind":"Issue","repository":"org/repo","number":8,"state":null},
+                 {"kind":"PullRequest","repository":"org/repo","number":12,"state":"AI Review"}]}
+                """,
+                error: null
+            ),
+            args: ["github", "board-items", "--repo", "org/repo"],
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(
+            expected: new(
+                ExitCode: ExitCodes.Success,
+                Output: "Issue\torg/repo/7\tApproved\nPullRequest\torg/repo/12\tAI Review\n",
+                Error: string.Empty
+            ),
+            actual: result
+        );
+    }
+
+    [Theory]
+    [InlineData("""{"outcome":"Found","state":"Approved"}""", "present\tApproved\n")]
+    [InlineData("""{"outcome":"Unset","state":null}""", "present\t\n")]
+    [InlineData("""{"outcome":"NotOnBoard","state":null}""", "absent\n")]
+    public async Task TheBoardItemStatusIsPrintedOnOneLineAsync(string answer, string output)
+    {
+        Result result = await RunAsync(
+            tools: new(result: answer, error: null),
+            args: ["github", "board-item-status", "--repo", "org/repo", "--issue", "7"],
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: new(ExitCode: ExitCodes.Success, Output: output, Error: string.Empty), actual: result);
+    }
+
+    [Fact]
     public async Task ClosingIssueLabelsArePrintedOnceEachInCodePointOrderAsync()
     {
         Result result = await RunAsync(
