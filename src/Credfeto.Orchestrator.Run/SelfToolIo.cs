@@ -16,4 +16,9 @@ public sealed record SelfToolIo(
     Stream Errors,
     Func<string, string?> Variable,
     IReadOnlyList<ReadOnlyMemory<byte>> Environment
-);
+)
+{
+    // stdin is this process's own (slice 134 of 140: a step that ran the tool with its stdin as it was): the command
+    // reads it as the child would have, and a program the command starts inherits it; Input is then empty
+    public bool InputInherited { get; init; }
+}

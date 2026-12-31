@@ -20,6 +20,7 @@ public sealed class TickRunner
     private const string CGROUP_PARENT = "PODMAN_CGROUP_PARENT";
 
     private readonly Func<ulong?, ulong?, string?>? _childDefaults;
+    private readonly ISelfTool? _self;
     private readonly Func<TickSettings, TickRunState, TickComponents> _components;
     private readonly Func<string, bool> _isExecutable;
     private readonly ITickLog _log;
@@ -40,10 +41,16 @@ public sealed class TickRunner
         this._useEnvironment = parts.UseEnvironment;
         this._components = components;
         this._childDefaults = parts.ChildDefaults;
+        this._self = parts.Self;
     }
 
     public async ValueTask<int> RunAsync(IReadOnlyList<string> args, CancellationToken cancellationToken)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            SelfCommands.Use(self: this._self, cancellationToken: cancellationToken);
+        }
+
         TickCommand command = TickCommand.Parse(args);
         TickSettings initial = this.Settings(command: command, env: EnvSettings.None);
         StartUpValues values = Values(settings: initial, command: command, variable: this._variable);

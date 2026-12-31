@@ -58,6 +58,7 @@ public static class TickFactory
             )
             {
                 ChildDefaults = ChildDefaults.Apply,
+                Self = self,
             },
             components: (settings, run) => Components(settings: settings, run: run, log: log, self: self)
         );

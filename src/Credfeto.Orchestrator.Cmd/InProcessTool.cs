@@ -31,7 +31,9 @@ internal sealed class InProcessTool : ISelfTool
         await using StreamWriter text = new(stream: io.Output, encoding: Utf8, leaveOpen: true) { AutoFlush = true };
         byte[] input = io.Input.ToArray();
         ToolIo own = new(
-            Input: () => new MemoryStream(buffer: input, writable: false),
+            Input: io.InputInherited
+                ? Console.OpenStandardInput
+                : () => new MemoryStream(buffer: input, writable: false),
             Output: () => new KeptOpen(io.Output),
             Text: text,
             Error: io.Error,
@@ -39,7 +41,7 @@ internal sealed class InProcessTool : ISelfTool
             Variable: io.Variable,
             Arguments: () => CommandLine(arguments),
             Children: new(
-                Input: input,
+                Input: io.InputInherited ? default(ReadOnlyMemory<byte>?) : input,
                 Environment: SelfToolPrograms.Overrides(
                     variable: io.Variable,
                     blockNames: Names(io.Environment),

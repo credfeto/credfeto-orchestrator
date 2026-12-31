@@ -71,13 +71,14 @@ public sealed class GitProcessRunner : IGitRunner, IGitWriteRunner
 
     // A command the tick runs in its own process (slice 133 of 140 of #252): git starts as that command's own child
     // would have, with the command's environment (entries set, or removed when null, on top of this process's), the
-    // command's stdin bytes as its stdin, and its stdout and stderr copied to the command's
+    // command's stdin bytes as its stdin (this process's stdin, inherited, when null), and its stdout and stderr copied
+    // to the command's
     public GitProcessRunner(
         string executable,
         IReadOnlyDictionary<string, string?> environment,
         Stream output,
         Stream errors,
-        ReadOnlyMemory<byte> standardInput
+        ReadOnlyMemory<byte>? standardInput
     )
         : this(executable: executable, workingDirectory: null, environment: environment, output: output, errors: errors)
     {
