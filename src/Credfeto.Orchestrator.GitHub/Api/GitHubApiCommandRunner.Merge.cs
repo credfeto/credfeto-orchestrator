@@ -39,6 +39,6 @@ public sealed partial class GitHubApiCommandRunner
 
         string message = Message(result);
 
-        return Failed("the pull request was not merged or armed: " + outcome + ": " + message);
+        return Failed($"the pull request was not merged or armed: {outcome}: {message}");
     }
 }
