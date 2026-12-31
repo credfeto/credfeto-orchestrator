@@ -22,6 +22,7 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
     private readonly string _executable;
     private readonly Stream? _input;
     private readonly Stream? _output;
+    private readonly ReadOnlyMemory<byte>? _standardInput;
     private readonly string? _workingDirectory;
 
     public PodmanProcessRunner()
@@ -48,6 +49,7 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
         this._output = null;
         this._errors = null;
         this._input = null;
+        this._standardInput = null;
     }
 
     // The write tests' constructor: what a write's podman prints on stdout and stderr is copied to output and errors
@@ -91,20 +93,44 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
         this._input = input;
     }
 
+    // A command the tick runs in its own process (slice 133 of 140 of #252): podman starts as that command's own child
+    // would have, with the command's environment (entries set, or removed when null, on top of this process's), the
+    // command's stdin bytes as its stdin, a read's stderr and a write's stdout and stderr copied to the command's
+    public PodmanProcessRunner(
+        string executable,
+        IReadOnlyDictionary<string, string?> environment,
+        Stream output,
+        Stream errors,
+        ReadOnlyMemory<byte> standardInput
+    )
+        : this(executable: executable, workingDirectory: null, environment: environment, output: output, errors: errors)
+    {
+        this._standardInput = standardInput;
+    }
+
     public async ValueTask<PodmanResult> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         using Process process = new();
         process.StartInfo = this.StartInfo(arguments);
+        process.StartInfo.RedirectStandardInput = this._standardInput is not null;
         Start(process);
 
         try
         {
             using MemoryStream output = new();
-            Task errors = this._discardErrors
-                ? process.StandardError.BaseStream.CopyToAsync(
-                    destination: Stream.Null,
+            Task fed = this._standardInput is { } bytes
+                ? WriteInputAsync(
+                    stdin: process.StandardInput.BaseStream,
+                    input: bytes,
+                    cancellationToken: cancellationToken
+                )
+                : Task.CompletedTask;
+            // podman's stderr is redirected only when it is copied (ReadErrorSink)
+            Task errorsCopied = process.StartInfo.RedirectStandardError
+                ? this.CopyReadErrorsAsync(
+                    errors: process.StandardError.BaseStream,
                     cancellationToken: cancellationToken
                 )
                 : Task.CompletedTask;
@@ -112,7 +138,8 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
                 destination: output,
                 cancellationToken: cancellationToken
             );
-            await errors;
+            await errorsCopied;
+            await fed;
             await process.WaitForExitAsync(cancellationToken);
 
             return new(ExitCode: process.ExitCode, Output: output.ToArray());
@@ -142,7 +169,7 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
             redirectOutput: outputSink is not null,
             redirectErrors: errorSink is not null
         );
-        process.StartInfo.RedirectStandardInput = this._input is not null;
+        process.StartInfo.RedirectStandardInput = this._input is not null || this._standardInput is not null;
         Start(process);
 
         try
@@ -172,7 +199,7 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
     // Copies the test input to podman's stdin and closes it; podman exiting before it has read everything ends the copy
     private async Task FeedInputAsync(Process process, CancellationToken cancellationToken)
     {
-        if (this._input is null)
+        if (this._input is null && this._standardInput is null)
         {
             return;
         }
@@ -180,7 +207,46 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
         try
         {
             await using Stream stdin = process.StandardInput.BaseStream;
-            await this._input.CopyToAsync(destination: stdin, cancellationToken: cancellationToken);
+
+            if (this._standardInput is { } bytes)
+            {
+                await stdin.WriteAsync(buffer: bytes, cancellationToken: cancellationToken);
+            }
+            else if (this._input is not null)
+            {
+                await this._input.CopyToAsync(destination: stdin, cancellationToken: cancellationToken);
+            }
+        }
+        catch (IOException)
+        {
+            // podman closed its stdin without reading all of it
+        }
+    }
+
+    // A read's stderr copied to where it goes (ReadErrorSink); nothing to copy when it goes straight through
+    private Task CopyReadErrorsAsync(Stream errors, CancellationToken cancellationToken)
+    {
+        Stream? sink = this.ReadErrorSink();
+
+        return sink is null
+            ? Task.CompletedTask
+            : errors.CopyToAsync(destination: sink, cancellationToken: cancellationToken);
+    }
+
+    // Writes a command's stdin bytes to a read's podman and closes its stdin; podman exiting before it has read them all
+    // ends the write
+    private static async Task WriteInputAsync(
+        Stream stdin,
+        ReadOnlyMemory<byte> input,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await using (stdin)
+            {
+                await stdin.WriteAsync(buffer: input, cancellationToken: cancellationToken);
+            }
         }
         catch (IOException)
         {
@@ -202,7 +268,23 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
 
     private ProcessStartInfo StartInfo(IReadOnlyList<string> arguments)
     {
-        return this.StartInfo(arguments: arguments, redirectOutput: true, redirectErrors: this._discardErrors);
+        return this.StartInfo(
+            arguments: arguments,
+            redirectOutput: true,
+            redirectErrors: this.ReadErrorSink() is not null
+        );
+    }
+
+    // Where a read's stderr goes: thrown away (the tests' discardErrors), copied to a command run in the tick's process,
+    // or (null) straight through to this process's stderr
+    private Stream? ReadErrorSink()
+    {
+        return (Discarded: this._discardErrors, Copied: this._standardInput is not null) switch
+        {
+            (Discarded: true, _) => Stream.Null,
+            (Discarded: false, Copied: true) => this._errors,
+            _ => null,
+        };
     }
 
     private ProcessStartInfo StartInfo(IReadOnlyList<string> arguments, bool redirectOutput, bool redirectErrors)

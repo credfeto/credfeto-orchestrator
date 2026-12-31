@@ -23,7 +23,7 @@ using Credfeto.Orchestrator.State;
 namespace Credfeto.Orchestrator.Cmd;
 
 // The tool's commands, other than run's: each verb to its runner, with the standard files and environment io gives
-// (this process's, or a command's the tick runs in this process, slice 133 of 142 of #252)
+// (this process's, or a command's the tick runs in this process, slice 133 of 140 of #252)
 internal static class ToolCommands
 {
     // The verbs in the order they are matched: the first whose test holds runs; any other command is the main runner's
@@ -51,16 +51,13 @@ internal static class ToolCommands
         return run(args, io, cancellationToken);
     }
 
-    // Whether a command starts no process of its own and reads nothing of this process's but the environment io
-    // gives, so the tick can run it in this process: not run's commands, --version and --self-test, git, agent
-    // (which reads this process's own arguments) or podman
+    // Whether the tick can run a command in this process: every command but run's, which is the tick itself (the
+    // tick never starts it as a child; the self-install hands over to a new version by exec, which replaces this
+    // process). git and podman start the git, podman and timeout programs as the command's child would have
+    // (io.Children), and agent reads its command line from io
     public static bool RunsInProcess(string[] args)
     {
-        return !RunCommandParser.IsVerb(args)
-            && !SelfCommandParser.IsVerb(args)
-            && !GitCommandParser.IsVerb(args)
-            && !AgentCommandParser.IsVerb(args)
-            && !PodmanCommandParser.IsVerb(args);
+        return !RunCommandParser.IsVerb(args);
     }
 
     private static bool IsTextVerb(IReadOnlyList<string> args)
@@ -80,7 +77,7 @@ internal static class ToolCommands
     private static Task<int> RunAgentAsync(string[] args, ToolIo io, CancellationToken cancellationToken)
     {
         return AgentCommandRunner
-            .CreateDefault(rawArguments: ProcessArguments.ReadOwn)
+            .CreateDefault(rawArguments: io.Arguments)
             .RunAsync(args: args, error: io.Error, cancellationToken: cancellationToken)
             .AsTask();
     }
@@ -146,7 +143,14 @@ internal static class ToolCommands
 
     // git has its own runner: it writes the bytes git printed to stdout untouched, not through Console.Out; a write
     // runs git with this process's stdout and stderr, so git writes there itself
-    private static async Task<int> RunGitAsync(string[] args, ToolIo io, CancellationToken cancellationToken)
+    private static Task<int> RunGitAsync(string[] args, ToolIo io, CancellationToken cancellationToken)
+    {
+        return io.Children is { } children
+            ? RunOwnGitAsync(args: args, io: io, children: children, cancellationToken: cancellationToken)
+            : RunConsoleGitAsync(args: args, io: io, cancellationToken: cancellationToken);
+    }
+
+    private static async Task<int> RunConsoleGitAsync(string[] args, ToolIo io, CancellationToken cancellationToken)
     {
         if (GitWriteCommandParser.IsWrite(args))
         {
@@ -164,7 +168,46 @@ internal static class ToolCommands
 
     // podman has its own runner: it writes the bytes podman printed to stdout untouched, not through Console.Out; a
     // write runs podman with this process's stdout and stderr, so podman writes there itself
-    private static async Task<int> RunPodmanAsync(string[] args, ToolIo io, CancellationToken cancellationToken)
+    // git run in the tick's process: git starts as the command's child would have, its stdout and stderr the command's
+    private static async Task<int> RunOwnGitAsync(
+        string[] args,
+        ToolIo io,
+        ToolChildren children,
+        CancellationToken cancellationToken
+    )
+    {
+        await using Stream output = io.Output();
+        await using Stream errors = io.Errors();
+        GitProcessRunner git = new(
+            executable: children.Program("git"),
+            environment: children.Environment,
+            output: output,
+            errors: errors,
+            standardInput: children.Input
+        );
+
+        return GitWriteCommandParser.IsWrite(args)
+            ? await new GitWriteCommandRunner(git).RunAsync(
+                args: args,
+                error: io.Error,
+                cancellationToken: cancellationToken
+            )
+            : await new GitCommandRunner(new GitQueries(git)).RunAsync(
+                args: args,
+                output: output,
+                error: io.Error,
+                cancellationToken: cancellationToken
+            );
+    }
+
+    private static Task<int> RunPodmanAsync(string[] args, ToolIo io, CancellationToken cancellationToken)
+    {
+        return io.Children is { } children
+            ? RunOwnPodmanAsync(args: args, io: io, children: children, cancellationToken: cancellationToken)
+            : RunConsolePodmanAsync(args: args, io: io, cancellationToken: cancellationToken);
+    }
+
+    private static async Task<int> RunConsolePodmanAsync(string[] args, ToolIo io, CancellationToken cancellationToken)
     {
         if (PodmanWriteCommandParser.IsWrite(args))
         {
@@ -178,6 +221,52 @@ internal static class ToolCommands
         return await PodmanCommandRunner
             .CreateDefault()
             .RunAsync(args: args, output: output, error: io.Error, cancellationToken: cancellationToken);
+    }
+
+    // podman run in the tick's process: podman (and timeout, around a container run) starts as the command's child
+    // would have, its stdout and stderr the command's; a text query reads the command's stdin and environment
+    private static async Task<int> RunOwnPodmanAsync(
+        string[] args,
+        ToolIo io,
+        ToolChildren children,
+        CancellationToken cancellationToken
+    )
+    {
+        await using Stream output = io.Output();
+        await using Stream errors = io.Errors();
+        PodmanProcessRunner podman = new(
+            executable: children.Program("podman"),
+            environment: children.Environment,
+            output: output,
+            errors: errors,
+            standardInput: children.Input
+        );
+
+        if (!PodmanWriteCommandParser.IsWrite(args))
+        {
+            return await new PodmanCommandRunner(
+                queries: new PodmanQueries(podman),
+                results: new ClaudeResultQueries(),
+                input: io.Input,
+                environment: io.Variable
+            ).RunAsync(args: args, output: output, error: io.Error, cancellationToken: cancellationToken);
+        }
+
+        PodmanWriteCommandRunner writes = OperatingSystem.IsLinux()
+            ? new(
+                podman: podman,
+                session: new TimeoutProcessRunner(
+                    executable: children.Program("timeout"),
+                    environment: children.Environment,
+                    output: output,
+                    errors: errors,
+                    endedInput: true
+                ),
+                input: io.Input
+            )
+            : new(podman);
+
+        return await writes.RunAsync(args: args, error: io.Error, cancellationToken: cancellationToken);
     }
 
     // prompt has its own runner: it reads none of the files or GitHub data the other commands read, and it writes
