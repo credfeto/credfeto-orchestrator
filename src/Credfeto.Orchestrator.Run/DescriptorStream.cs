@@ -5,9 +5,9 @@ using System.Runtime.Versioning;
 
 namespace Credfeto.Orchestrator.Run;
 
-// A descriptor read or written as a child read or wrote it, with read(2) and write(2) at the descriptor's own offset
-// (slice 134 of 140 of #252, SelfCommands): a here-string's stdin, a file bash opened for a command's stdout, or a file
-// opened for one. Closed on dispose only when this stream opened it
+// A descriptor written as a child wrote it, with write(2) at the descriptor's own offset (slice 134 of 140 of #252,
+// SelfCommands): a file bash opened for a command's stdout, or one opened for a redirection. Closed on dispose only
+// when this stream opened it
 [SupportedOSPlatform("linux")]
 internal sealed class DescriptorStream : Stream
 {
@@ -15,21 +15,19 @@ internal sealed class DescriptorStream : Stream
     private const int INTERRUPTED = 4;
 
     private readonly bool _owned;
-    private readonly bool _reads;
     private int _descriptor;
 
-    public DescriptorStream(int descriptor, bool reads, bool owned)
+    public DescriptorStream(int descriptor, bool owned)
     {
         this._descriptor = descriptor;
-        this._reads = reads;
         this._owned = owned;
     }
 
-    public override bool CanRead => this._reads;
+    public override bool CanRead => false;
 
     public override bool CanSeek => false;
 
-    public override bool CanWrite => !this._reads;
+    public override bool CanWrite => true;
 
     public override long Length => throw new NotSupportedException();
 
@@ -46,36 +44,7 @@ internal sealed class DescriptorStream : Stream
 
     public override int Read(byte[] buffer, int offset, int count)
     {
-        Span<byte> span = buffer.AsSpan(start: offset, length: count);
-
-        return this.Read(span);
-    }
-
-    public override int Read(Span<byte> buffer)
-    {
-        if (!this._reads || buffer.IsEmpty)
-        {
-            return 0;
-        }
-
-        byte[] chunk = new byte[buffer.Length];
-
-        while (true)
-        {
-            nint read = NativeMethods.Read(descriptor: this._descriptor, buffer: chunk, count: chunk.Length);
-
-            if (read >= 0)
-            {
-                chunk.AsSpan(start: 0, length: (int)read).CopyTo(buffer);
-
-                return (int)read;
-            }
-
-            if (Marshal.GetLastPInvokeError() != INTERRUPTED)
-            {
-                throw new IOException("The command's input could not be read");
-            }
-        }
+        throw new NotSupportedException();
     }
 
     public override void Write(byte[] buffer, int offset, int count)

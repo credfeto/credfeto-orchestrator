@@ -8,7 +8,7 @@ using Credfeto.Orchestrator.State;
 namespace Credfeto.Orchestrator.Run;
 
 // The standard files of a tool command run in this process (slice 134 of 140 of #252, SelfCommands), as bash set them
-// up for the child: stdin a pipe of bytes, /dev/null, this process's own or a descriptor already open; stdout a pipe
+// up for the child: stdin a pipe of bytes, /dev/null, this process's own or a here-string's descriptor; stdout a pipe
 // read to its end, /dev/null, this process's own, a descriptor already open or a file opened for it; stderr this
 // process's, /dev/null, stdout's or a file opened for it. Opened for the command, closed after it
 [SupportedOSPlatform("linux")]
@@ -30,18 +30,18 @@ internal sealed class OwnFiles : IDisposable
     private readonly Stream? _outputFile;
     private readonly Stream? _ownErrors;
     private readonly Stream? _ownOutput;
-    private readonly Func<Stream>? _reader;
+    private readonly bool _inputInherited;
     private readonly StreamWriter? _writer;
 
     public OwnFiles(ShellIo io, int outputDescriptor)
     {
-        this._input = io.Input == ShellInput.Bytes ? io.Bytes : ReadOnlyMemory<byte>.Empty;
-        this._reader = ReaderOf(io);
+        this._input = InputOf(io);
+        this._inputInherited = io.Input == ShellInput.Inherit;
         this.Opened = true;
 
         if (outputDescriptor >= 0)
         {
-            this._outputFile = new DescriptorStream(descriptor: outputDescriptor, reads: false, owned: false);
+            this._outputFile = new DescriptorStream(descriptor: outputDescriptor, owned: false);
         }
         else if (io.Output == ShellOutput.Capture)
         {
@@ -105,7 +105,7 @@ internal sealed class OwnFiles : IDisposable
             Environment: environment
         )
         {
-            Reader = this._reader,
+            InputInherited = this._inputInherited,
         };
     }
 
@@ -126,18 +126,20 @@ internal sealed class OwnFiles : IDisposable
         this._ownErrors?.Dispose();
     }
 
-    // stdin, when it is not a pipe of bytes (given as the input) or /dev/null (nothing): this process's own or a
-    // descriptor already open, each read as the child read it
-    private static Func<Stream>? ReaderOf(ShellIo io)
+    // stdin's bytes: a pipe's, nothing for /dev/null (and for this process's own stdin, which the command reads
+    // itself), and a descriptor already open (a here-string: a pipe or an unlinked file holding all of its text) read
+    // to its end, as the child would have read it
+    private static ReadOnlyMemory<byte> InputOf(ShellIo io)
     {
-        int descriptor = io.Descriptor;
-
-        return io.Input switch
+        switch (io.Input)
         {
-            ShellInput.Inherit => Console.OpenStandardInput,
-            ShellInput.Descriptor => () => new DescriptorStream(descriptor: descriptor, reads: true, owned: false),
-            _ => null,
-        };
+            case ShellInput.Bytes:
+                return io.Bytes;
+            case ShellInput.Descriptor:
+                return ChildProcess.ReadToEnd(io.Descriptor);
+            default:
+                return ReadOnlyMemory<byte>.Empty;
+        }
     }
 
     // A redirection's file opened as bash opened it; the path is NUL-terminated
@@ -158,6 +160,6 @@ internal sealed class OwnFiles : IDisposable
             error: out _
         );
 
-        return descriptor < 0 ? null : new DescriptorStream(descriptor: descriptor, reads: false, owned: true);
+        return descriptor < 0 ? null : new DescriptorStream(descriptor: descriptor, owned: true);
     }
 }

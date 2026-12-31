@@ -126,11 +126,8 @@ public sealed class SelfCommandsTests : TestBase
         FakeSelfTool self = new(
             async (_, io) =>
             {
-                Assert.NotNull(io.Reader);
-                await using Stream input = io.Reader();
-                using MemoryStream read = new();
-                await input.CopyToAsync(read, TestContext.Current.CancellationToken);
-                await io.Output.WriteAsync(read.ToArray(), TestContext.Current.CancellationToken);
+                Assert.False(condition: io.InputInherited, userMessage: "A here-string is not this process's stdin");
+                await io.Output.WriteAsync(io.Input, TestContext.Current.CancellationToken);
 
                 return 0;
             }
@@ -146,6 +143,33 @@ public sealed class SelfCommandsTests : TestBase
 
         Assert.Equal(expected: 0, actual: output.Status);
         Assert.Equal(expected: "hello\n", actual: Encoding.UTF8.GetString(output.Output.Span));
+    }
+
+    [Fact]
+    public void ACommandWithStdinAsItWasInheritsThisProcesssStdin()
+    {
+        bool? inherited = null;
+        int length = -1;
+        FakeSelfTool self = new(
+            (_, io) =>
+            {
+                inherited = io.InputInherited;
+                length = io.Input.Length;
+
+                return ValueTask.FromResult(0);
+            }
+        );
+        Use(self);
+
+        ChildOutput output = new PullRequestBlockedTools(0).ReadQuietly(
+            path: Own,
+            arguments: Arguments("state", "invocations"),
+            environment: Environment
+        );
+
+        Assert.Equal(expected: 0, actual: output.Status);
+        Assert.True(condition: inherited, userMessage: "The command's stdin is this process's");
+        Assert.Equal(expected: 0, actual: length);
     }
 
     [Fact]

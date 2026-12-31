@@ -18,7 +18,7 @@ public sealed record SelfToolIo(
     IReadOnlyList<ReadOnlyMemory<byte>> Environment
 )
 {
-    // stdin read as the child read it, when it is not a pipe of Input's bytes: this process's own stdin or a
-    // descriptor already open (slice 134 of 140); null when stdin is Input
-    public Func<Stream>? Reader { get; init; }
+    // stdin is this process's own (slice 134 of 140: a step that ran the tool with its stdin as it was): the command
+    // reads it as the child would have, and a program the command starts inherits it; Input is then empty
+    public bool InputInherited { get; init; }
 }
