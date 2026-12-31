@@ -203,6 +203,36 @@ public sealed class PodmanProcessRunnerTests : TestBase, IDisposable
         Assert.Equal(expected: 0, actual: output.Length);
     }
 
+    // A command run in the tick's own process with this process's stdin: a read's podman still has its stderr copied
+    // to the command's
+    [Fact]
+    public async Task ACommandsReadWithInheritedInputCopiesPodmansErrorsAsync()
+    {
+        string script = await this.ScriptAsync(
+            name: "reads-inherited-stdin",
+            body: "#!/usr/bin/env bash\nprintf '[%s]' \"$*\"\nprintf 'err\\n' >&2\nexit 2\n"
+        );
+        await using MemoryStream output = new();
+        await using MemoryStream errors = new();
+        PodmanProcessRunner podman = new(
+            executable: script,
+            environment: new Dictionary<string, string?>(StringComparer.Ordinal),
+            output: output,
+            errors: errors,
+            standardInput: null
+        );
+
+        PodmanResult result = await podman.RunAsync(
+            arguments: ["inspect", "x"],
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(expected: 2, actual: result.ExitCode);
+        Assert.Equal(expected: "[inspect x]", actual: Encoding.UTF8.GetString(result.Output.Span));
+        Assert.Equal(expected: "err\n", actual: Encoding.UTF8.GetString(errors.ToArray()));
+        Assert.Equal(expected: 0, actual: output.Length);
+    }
+
     // A command run in the tick's own process: a write's podman gets the command's stdin bytes, and its stdout and
     // stderr are copied to the command's
     [Fact]

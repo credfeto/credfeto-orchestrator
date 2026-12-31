@@ -22,6 +22,9 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
     private readonly string _executable;
     private readonly Stream? _input;
     private readonly Stream? _output;
+
+    // Whether a command the tick runs in its own process started this podman: a read's stderr is then copied to it
+    private readonly bool _ownCommand;
     private readonly ReadOnlyMemory<byte>? _standardInput;
     private readonly string? _workingDirectory;
 
@@ -107,6 +110,7 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
         : this(executable: executable, workingDirectory: null, environment: environment, output: output, errors: errors)
     {
         this._standardInput = standardInput;
+        this._ownCommand = true;
     }
 
     public async ValueTask<PodmanResult> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
@@ -280,7 +284,7 @@ public sealed class PodmanProcessRunner : IPodmanRunner, IPodmanWriteRunner
     // or (null) straight through to this process's stderr
     private Stream? ReadErrorSink()
     {
-        return (Discarded: this._discardErrors, Copied: this._standardInput is not null) switch
+        return (Discarded: this._discardErrors, Copied: this._ownCommand) switch
         {
             (Discarded: true, _) => Stream.Null,
             (Discarded: false, Copied: true) => this._errors,

@@ -41,7 +41,7 @@ internal sealed class InProcessTool : ISelfTool
             Variable: io.Variable,
             Arguments: () => CommandLine(arguments),
             Children: new(
-                Input: io.InputInherited ? null : input,
+                Input: io.InputInherited ? default(ReadOnlyMemory<byte>?) : input,
                 Environment: SelfToolPrograms.Overrides(
                     variable: io.Variable,
                     blockNames: Names(io.Environment),
