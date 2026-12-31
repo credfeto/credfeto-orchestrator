@@ -271,46 +271,34 @@ public sealed class GitHubApiCommandRunnerTests : TestBase
         Assert.Equal(expected: ["repo_invitation_accept owner=acme id=11"], actual: mcp.Calls);
     }
 
-    // gh pr merge --auto: a pull request GitHub can merge now is merged, any other gets auto-merge, both pinned to the
-    // head; a merged one is left alone
+    // gh pr merge --auto: the cfwf MCP server merges, queues or arms the pull request pinned to the head; any other
+    // outcome fails with the server's message, and no GraphQL is sent
     [Theory]
-    [InlineData("OPEN", "CLEAN", "mergePullRequest")]
-    [InlineData("OPEN", "BLOCKED", "enablePullRequestAutoMerge")]
-    [InlineData("MERGED", "CLEAN", "")]
-    public async Task AMergeIsArmedOrDoneAsGhDidItAsync(string state, string mergeState, string mutation)
+    [InlineData("{\"outcome\":\"Merged\"}", 0)]
+    [InlineData("{\"outcome\":\"Queued\"}", 0)]
+    [InlineData("{\"outcome\":\"AutoMergeOn\"}", 0)]
+    [InlineData("{\"outcome\":\"Refused\",\"message\":\"o/r#5 has a Blocked label\"}", 1)]
+    [InlineData("{\"outcome\":\"NotArmed\",\"message\":\"o/r#5 was not armed\"}", 1)]
+    [InlineData("{\"outcome\":\"MayHaveBeenWritten\",\"message\":\"o/r#5 may have been written\"}", 1)]
+    [InlineData("{\"outcome\":\"NotFound\"}", 1)]
+    public async Task AMergeGoesThroughTheMcpAutoMergeToolAsync(string result, int expected)
     {
-        FakeGitHubApiClient api = new FakeGitHubApiClient()
-            .GraphQl(
-                "{\"data\":{\"repository\":{\"pullRequest\":{\"id\":\"PR_1\",\"state\":\""
-                    + state
-                    + "\",\"mergeStateStatus\":\""
-                    + mergeState
-                    + "\",\"isInMergeQueue\":false,\"isMergeQueueEnabled\":false}}}}"
-            )
-            .GraphQl("{\"data\":{}}");
+        FakeGitHubApiClient api = new();
+        ScriptedMcpToolCaller mcp = new ScriptedMcpToolCaller().Answer(tool: "pr_auto_merge", result: result);
 
-        (int status, _, _) = await this.RunAsync(
+        (int status, _, string error) = await this.RunAsync(
             api: api,
-            mcp: new(),
+            mcp: mcp,
             args: ["pr", "merge", "5", "--repo", "o/r", "--auto", "--merge", "--match-head-commit", "abc123"]
         );
 
-        Assert.Equal(expected: 0, actual: status);
-        Assert.Equal(expected: mutation.Length == 0 ? 1 : 2, actual: api.Requests.Count);
-
-        if (mutation.Length > 0)
-        {
-            Assert.Contains(
-                expectedSubstring: mutation,
-                actualString: api.Requests[1],
-                comparisonType: StringComparison.Ordinal
-            );
-            Assert.Contains(
-                expectedSubstring: "\"head\":\"abc123\"",
-                actualString: api.Requests[1],
-                comparisonType: StringComparison.Ordinal
-            );
-        }
+        Assert.Equal(expected: expected, actual: status);
+        Assert.Equal(expected: ["pr_auto_merge repo=o/r pr=5 headSha=abc123"], actual: mcp.Calls);
+        Assert.Empty(api.Requests);
+        Assert.Equal(
+            expected: expected != 0,
+            actual: error.Contains(value: "not merged or armed", comparisonType: StringComparison.Ordinal)
+        );
     }
 
     [Fact]

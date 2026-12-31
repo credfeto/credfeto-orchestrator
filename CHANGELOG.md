@@ -169,6 +169,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - cfwf-mcp-headers no longer falls back to gh auth token; it fails when no token is set (#2364)
 - The tool's git, podman and agent commands run in-process too; only git and podman start (#252)
 - The tick's other steps run the tool's own commands in-process too, not as children (#252)
+- The tool arms or makes a merge through the cfwf MCP server's pr_auto_merge, not GraphQL (#252)
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): the bash tick, pinned exec and the .NET test-bed switch are deleted

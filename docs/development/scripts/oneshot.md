@@ -8,7 +8,7 @@ Back to the [development guide](../README.md).
 
 Since slice 128 of 128 of #252 nothing of the tick is left in bash. `oneshot` checks its arguments, moves a legacy state directory, self-installs the tool and then replaces itself (`exec`) with the tool's `run tick`. The tick itself (the work queue, the PR and Issue paths, the Work block, the agent session, the board, Discord and the state files) is `TickCommand` and the classes around it in `src/Credfeto.Orchestrator.Run`.
 
-The tick runs no `gh` (#2348): each GitHub read or write is the tool's own `github-api` call, which keeps the argument shapes of the `gh` call it replaced and prints what `gh` printed. It goes through the cfwf MCP server where a cfwf tool does exactly what `gh` did (labels, comments, label create, invitations, the auto-merge setting), and otherwise through GitHub's REST or GraphQL API (`src/Credfeto.Orchestrator.GitHub/Api`), with the host and token `gh` used: `GH_HOST`, `GH_ENTERPRISE_TOKEN` or `GH_TOKEN`, then `hosts.yml`. The start-up check no longer requires `gh`.
+The tick runs no `gh` (#2348): each GitHub read or write is the tool's own `github-api` call, which keeps the argument shapes of the `gh` call it replaced and prints what `gh` printed. It goes through the cfwf MCP server where a cfwf tool does exactly what `gh` did (labels, comments, label create, invitations, the auto-merge setting, arming auto-merge or merging), and otherwise through GitHub's REST or GraphQL API (`src/Credfeto.Orchestrator.GitHub/Api`), with the host and token `gh` used: `GH_HOST`, `GH_ENTERPRISE_TOKEN` or `GH_TOKEN`, then `hosts.yml`. The start-up check no longer requires `gh`.
 
 ## Running it
 
