@@ -31,7 +31,7 @@ internal sealed class InProcessTool : ISelfTool
         await using StreamWriter text = new(stream: io.Output, encoding: Utf8, leaveOpen: true) { AutoFlush = true };
         byte[] input = io.Input.ToArray();
         ToolIo own = new(
-            Input: () => new MemoryStream(buffer: input, writable: false),
+            Input: io.Reader ?? (() => new MemoryStream(buffer: input, writable: false)),
             Output: () => new KeptOpen(io.Output),
             Text: text,
             Error: io.Error,

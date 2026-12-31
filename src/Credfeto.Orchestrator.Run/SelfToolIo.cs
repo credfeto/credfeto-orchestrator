@@ -16,4 +16,9 @@ public sealed record SelfToolIo(
     Stream Errors,
     Func<string, string?> Variable,
     IReadOnlyList<ReadOnlyMemory<byte>> Environment
-);
+)
+{
+    // stdin read as the child read it, when it is not a pipe of Input's bytes: this process's own stdin or a
+    // descriptor already open (slice 134 of 140); null when stdin is Input
+    public Func<Stream>? Reader { get; init; }
+}

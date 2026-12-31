@@ -122,36 +122,52 @@ public static class SelfToolRun
 
     private static async ValueTask<ChildOutput> CollectedAsync(OwnRun run, CancellationToken cancellationToken)
     {
+        int status = await RunWithAsync(
+            self: run.Self,
+            arguments: run.Arguments,
+            io: new(
+                Input: run.Input,
+                Output: run.Output,
+                Error: run.Error,
+                Errors: run.Errors,
+                Variable: Variables(run.Environment),
+                Environment: run.Environment
+            ),
+            cancellationToken: cancellationToken
+        );
+
+        return new(Status: status, Started: true, Output: run.Collected.ToArray());
+    }
+
+    // The command run in this process with the standard files io gives it: the status bash would have given the
+    // child, an exception the command did not handle reported on its stderr as the runtime reports one that ends a
+    // process (slice 134 of 140: SelfCommands runs the other steps' tool calls with it)
+    public static async ValueTask<int> RunWithAsync(
+        ISelfTool self,
+        IReadOnlyList<string> arguments,
+        SelfToolIo io,
+        CancellationToken cancellationToken
+    )
+    {
         int status;
 
         try
         {
-            status = await run.Self.RunAsync(
-                arguments: run.Arguments,
-                io: new(
-                    Input: run.Input,
-                    Output: run.Output,
-                    Error: run.Error,
-                    Errors: run.Errors,
-                    Variable: Variables(run.Environment),
-                    Environment: run.Environment
-                ),
-                cancellationToken: cancellationToken
-            );
+            status = await self.RunAsync(arguments: arguments, io: io, cancellationToken: cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            await run.Error.WriteAsync(
+            await io.Error.WriteAsync(
                 buffer: ("Unhandled exception. " + exception + "\n").AsMemory(),
                 cancellationToken: CancellationToken.None
             );
             status = ABORTED;
         }
 
-        await run.Error.FlushAsync(CancellationToken.None);
-        await run.Errors.FlushAsync(CancellationToken.None);
+        await io.Error.FlushAsync(CancellationToken.None);
+        await io.Errors.FlushAsync(CancellationToken.None);
 
-        return new(Status: status & STATUS_BITS, Started: true, Output: run.Collected.ToArray());
+        return status & STATUS_BITS;
     }
 
     [DebuggerDisplay("Arguments={Arguments.Count}")]

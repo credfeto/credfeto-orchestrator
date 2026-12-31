@@ -20,4 +20,8 @@ public sealed record TickRunnerParts(
 )
 {
     public Func<ulong?, ulong?, string?>? ChildDefaults { get; init; }
+
+    // Runs the tool's own commands in this process for every step of the tick that ran the tool (slice 134 of 140,
+    // SelfCommands); null leaves them children
+    public ISelfTool? Self { get; init; }
 }
