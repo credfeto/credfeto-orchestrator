@@ -20,7 +20,8 @@ using Credfeto.Orchestrator.State;
 namespace Credfeto.Orchestrator.Run;
 
 // The start-up checks' commands, run in this process by the runners the tool's config, git, discord and agent verbs
-// use, git, gpg and ssh-add as processes, webhooks posted in this process (WebhookSender), so each answers exactly as the tool or the command run from bash answered
+// use, git and gpg as processes, the ssh-add preload in this process (SshKeyPreloader), webhooks posted in this process
+// (WebhookSender), so each answers exactly as the tool or the command run from bash answered
 public sealed class StartUpTools : IStartUpTools
 {
     // bash's status for a command it could not find
@@ -555,6 +556,61 @@ public sealed class StartUpTools : IStartUpTools
         {
             return ABORTED;
         }
+    }
+
+    // In this process, as ssh-add -q preloaded the default keys: an exception the preload does not handle is the
+    // status an aborted process gives
+    public async ValueTask<int> PreloadSshKeysAsync(EnvSettings settings, CancellationToken cancellationToken)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return NOT_FOUND;
+        }
+
+        IReadOnlyList<ReadOnlyMemory<byte>> environment = ChildEnvironment.For(
+            inherited: this.Inherited(),
+            settings: settings,
+            commandPath: ReadOnlyMemory<byte>.Empty
+        );
+
+        ReadOnlyMemory<byte> socket = Variable(environment: environment, name: "SSH_AUTH_SOCK"u8)
+            ?? ReadOnlyMemory<byte>.Empty;
+        ReadOnlyMemory<byte> provider = Variable(environment: environment, name: "SSH_SK_PROVIDER"u8)
+            ?? "internal"u8.ToArray();
+
+        try
+        {
+            SshKeyPreloader preloader = new(new UnixSshKeyFiles(this._time));
+
+            return await preloader.PreloadAsync(
+                socket: socket,
+                provider: provider,
+                cancellationToken: cancellationToken
+            );
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return ABORTED;
+        }
+    }
+
+    // getenv: the value of the first entry with the name
+    private static ReadOnlyMemory<byte>? Variable(
+        IReadOnlyList<ReadOnlyMemory<byte>> environment,
+        ReadOnlySpan<byte> name
+    )
+    {
+        foreach (ReadOnlyMemory<byte> entry in environment)
+        {
+            ReadOnlySpan<byte> span = entry.Span;
+
+            if (span.Length > name.Length && span[name.Length] == (byte)'=' && span.StartsWith(name))
+            {
+                return entry[(name.Length + 1)..];
+            }
+        }
+
+        return null;
     }
 
     public bool IsSocket(ReadOnlyMemory<byte> path)

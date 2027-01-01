@@ -6,7 +6,7 @@
     <AnalysisMode>AllEnabledByDefault</AnalysisMode>
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
     <DebuggerSupport>true</DebuggerSupport>
-    <Description>Credfeto Orchestrator agents: the read-only ssh-agent query, answered over the ssh-agent protocol as ssh-add would answer it, and stopping the run's ssh-agent as pkill would</Description>
+    <Description>Credfeto Orchestrator agents: the read-only ssh-agent query and the default keys preload, done over the ssh-agent protocol as ssh-add would do them, and stopping the run's ssh-agent as pkill would</Description>
     <DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>

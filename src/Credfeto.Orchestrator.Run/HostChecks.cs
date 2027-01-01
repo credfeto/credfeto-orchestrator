@@ -11,14 +11,12 @@ namespace Credfeto.Orchestrator.Run;
 // The start-up checks main ran after the stale-checkout check (slice 112 of ~120 of #252), in its order and with its
 // messages: validate_config (the tool's config validate, its error and hint lines printed as bash printed them), the
 // signing key check (gpg --list-secret-keys of GIT_SIGNING_KEY) and preload_ssh_keys (the agent's keys asked over the
-// ssh-agent protocol, the host-health Discord notices, ssh-add -q). A check that died prints die's line and returns
-// false; one whose notice found a recorded time bash's arithmetic failed on returns false having warned, since that
-// ended main without die's line.
+// ssh-agent protocol, the host-health Discord notices, and ssh-add -q, run in this process since slice 138 of 140). A
+// check that died prints die's line and returns false; one whose notice found a recorded time bash's arithmetic failed
+// on returns false having warned, since that ended main without die's line.
 public sealed class HostChecks
 {
     private const string GPG = "gpg";
-
-    private const string SSH_ADD = "ssh-add";
 
     private const string HOST_HEALTH = "host-health";
 
@@ -312,7 +310,7 @@ public sealed class HostChecks
         return NO_ANSWER;
     }
 
-    // ssh-add -q 2>/dev/null, its stdout this process's
+    // ssh-add -q 2>/dev/null, which prints nothing to its stdout: the default keys preloaded in this process
     private async ValueTask<bool> AddKeysAsync(
         StartUpValues values,
         EnvSettings settings,
@@ -320,16 +318,7 @@ public sealed class HostChecks
         CancellationToken cancellationToken
     )
     {
-        int status = await this._tools.CommandAsync(
-            command: new(
-                Name: SSH_ADD,
-                Arguments: ["-q"u8.ToArray()],
-                DiscardOutput: false,
-                Values: values,
-                Settings: settings
-            ),
-            cancellationToken: cancellationToken
-        );
+        int status = await this._tools.PreloadSshKeysAsync(settings: settings, cancellationToken: cancellationToken);
 
         return status == 0
             || await this.HostHealthDieAsync(

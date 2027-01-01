@@ -69,6 +69,9 @@ internal sealed class SshEcdsaCurve
 
     public BigInteger Order { get; }
 
+    // The curve's name as a key holds it (nistp256, nistp384 or nistp521)
+    public ReadOnlySpan<byte> Name => this._name;
+
     public SshEcdsaPoint Generator { get; }
 
     public bool IsNamed(ReadOnlySpan<byte> name)
