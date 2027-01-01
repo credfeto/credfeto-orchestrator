@@ -13,6 +13,7 @@ namespace Credfeto.Orchestrator.Run.Tests;
 // script standing in for the tool answers github board-items and github board-item-status as the tool prints them,
 // and logs the words it was run with
 [SupportedOSPlatform("linux")]
+[Collection(ScriptSerial.Name)]
 public sealed class IssuePathToolsBoardTests : TestBase, IDisposable
 {
     private const string LISTING =
