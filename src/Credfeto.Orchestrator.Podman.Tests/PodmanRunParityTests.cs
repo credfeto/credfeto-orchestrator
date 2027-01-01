@@ -13,12 +13,12 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Podman.Tests;
 
-// Every podman run fixture case, run through the tool's run-container with the real timeout and the fixture's podman
-// stand-in: the run must return what bash's run returned, pass podman's and timeout's output through as bash left it
+// Every podman run fixture case, run through the tool's run-container with its in-process timeout and the fixture's
+// podman stand-in: the run must return what bash's run returned, pass podman's and timeout's output through as bash left it
 // in the files, give podman the same arguments and write "started" and the status to the status file, or refuse the
 // cases marked "refuses" before anything starts; asked with --dry-run, it must log the case's dry_run line and start
-// nothing. A case marked timeout_dependent is compared only where timeout --version prints the version the fixture was
-// recorded with.
+// nothing. A case marked timeout_dependent holds what the coreutils timeout the fixture was recorded with did, which the
+// in-process timeout matches everywhere (slice 137 of 140 of #252).
 [SupportedOSPlatform("linux")]
 public sealed class PodmanRunParityTests : TestBase, IClassFixture<PodmanRunParityStub>
 {
@@ -52,11 +52,6 @@ public sealed class PodmanRunParityTests : TestBase, IClassFixture<PodmanRunPari
             Assert.Equal(expected: string.Empty, actual: run.ArgvSha256);
             Assert.Equal(expected: string.Empty, actual: run.StatusFile);
 
-            return;
-        }
-
-        if (parity.TimeoutDependent && !await SameTimeoutAsync(cancellationToken))
-        {
             return;
         }
 
@@ -116,20 +111,8 @@ public sealed class PodmanRunParityTests : TestBase, IClassFixture<PodmanRunPari
         return $"{name}: status {status.ToString(CultureInfo.InvariantCulture)}, left {Convert.ToHexString(output)}";
     }
 
-    private static async Task<bool> SameTimeoutAsync(CancellationToken cancellationToken)
-    {
-        string recorded = await PodmanRunParityFixture.TimeoutVersionAsync(cancellationToken);
-        using Process process = new();
-        process.StartInfo = new("timeout", "--version") { RedirectStandardOutput = true, UseShellExecute = false };
-        process.Start();
-        string version = await process.StandardOutput.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
-
-        return StringComparer.Ordinal.Equals(x: version.Split('\n')[0], y: recorded);
-    }
-
     // Runs the case through the command runner: the arguments on its stdin as bash's printf '%s\0' writes them, the
-    // stand-in first on timeout's PATH, and timeout's stdout and stderr copied to two streams
+    // stand-in first on the run's PATH, and podman's stdout and stderr copied to two streams
     private async Task<RunResult> RunAsync(PodmanRunParityCase parity, bool dryRun, CancellationToken cancellationToken)
     {
         string directory = await this.ScriptAsync(parity: parity, cancellationToken: cancellationToken);
@@ -144,12 +127,7 @@ public sealed class PodmanRunParityTests : TestBase, IClassFixture<PodmanRunPari
             ["PATH"] = this._stub.BinDirectory + ":" + Environment.GetEnvironmentVariable("PATH"),
             ["LC_ALL"] = "C.UTF-8",
         };
-        TimeoutProcessRunner session = new(
-            executable: "timeout",
-            environment: environment,
-            output: output,
-            errors: errors
-        );
+        InProcessTimeoutRunner session = new(environment: environment, output: output, errors: errors);
 
         await using StringWriter error = new();
         int status = await new PodmanWriteCommandRunner(

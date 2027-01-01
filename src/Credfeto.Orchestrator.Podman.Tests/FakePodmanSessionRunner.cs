@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace Credfeto.Orchestrator.Podman.Tests;
 
 // Records the timeout arguments of each run it is asked for and returns Status, or throws Failure when set, as
-// TimeoutProcessRunner throws when timeout cannot be started
+// InProcessTimeoutRunner throws when the run cannot be set up or waited for
 internal sealed class FakePodmanSessionRunner : IPodmanSessionRunner
 {
     private readonly List<IReadOnlyList<string>> _ran = [];

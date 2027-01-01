@@ -36,13 +36,6 @@ internal static class PodmanRunParityFixture
         return Text(item: document.RootElement, name: "stub");
     }
 
-    public static async Task<string> TimeoutVersionAsync(CancellationToken cancellationToken)
-    {
-        using JsonDocument document = await LoadAsync(cancellationToken);
-
-        return Text(item: document.RootElement, name: "timeout_version");
-    }
-
     public static async Task<PodmanRunParityCase> CaseAsync(int index, CancellationToken cancellationToken)
     {
         using JsonDocument document = await LoadAsync(cancellationToken);
