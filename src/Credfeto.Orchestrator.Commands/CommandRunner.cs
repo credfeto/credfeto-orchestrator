@@ -53,9 +53,6 @@ public sealed class CommandRunner
                credfeto-orchestrator discovery issue-fields [--me <login>]
                credfeto-orchestrator discovery issue-standoff --me <login>
                credfeto-orchestrator discovery queued-items --repo <owner/repo>
-               credfeto-orchestrator discovery board-approved-items --option-id <id>
-               credfeto-orchestrator discovery board-item-statuses
-               credfeto-orchestrator discovery board-item-card --project-id <id>
                credfeto-orchestrator discovery board-response-field --field node-id|added-item-id|status-option-id
                credfeto-orchestrator discovery board-setup-issue --title <title>
                credfeto-orchestrator discovery board-collaborator-lookup
@@ -148,13 +145,7 @@ public sealed class CommandRunner
         jq -e test decides it, else none (exit 3, refusing, for JSON issue-fields refuses); queued-items reads the
         priorities list on stdin and prints, one a line, the itemType, id and whether it is on hold (true or false),
         tab-separated, of each item in --repo, in order (exit 3, refusing, for a list the shell must read itself);
-        board-approved-items and
-        board-item-statuses read one page of the Workflow board's items listing on stdin and print whether another
-        page follows and its cursor, as the shell's head -1 and tail -1 of its jq pagination read give them, then
-        (board-item-statuses) empty or listed, then each Issue's owner/repo/number with a field holding the
-        --option-id option, or each item's owner/repo/number and Status option id, tab-separated, one a line;
-        board-item-card reads an Issue's or pull request's project cards on stdin and prints present, absent or
-        unknown for the --project-id board, then the card's Status option id, one a line; board-response-field
+        board-response-field
         reads the response of the gh call a board write makes and prints the --field (the item's node_id, the board
         item id addProjectV2ItemById gave, or the card's Status option id) as gh's --jq filter prints it;
         board-setup-issue reads gh issue list's open issues and prints the number of the first titled --title;
@@ -450,8 +441,6 @@ public sealed class CommandRunner
                 items: items,
                 repository: command.Repository
             ),
-            DiscoveryRead.BOARD_APPROVED_ITEMS or DiscoveryRead.BOARD_ITEM_STATUSES or DiscoveryRead.BOARD_ITEM_CARD =>
-                DiscoveryCommandRunner.BoardRead(read: command.Read, response: items, boardId: command.BoardId),
             DiscoveryRead.BOARD_RESPONSE_FIELD
             or DiscoveryRead.BOARD_SETUP_ISSUE
             or DiscoveryRead.BOARD_COLLABORATOR_LOOKUP
@@ -530,9 +519,6 @@ public sealed class CommandRunner
                 or DiscoveryRead.ISSUE_FIELDS
                 or DiscoveryRead.ISSUE_STANDOFF
                 or DiscoveryRead.QUEUED_ITEMS
-                or DiscoveryRead.BOARD_APPROVED_ITEMS
-                or DiscoveryRead.BOARD_ITEM_STATUSES
-                or DiscoveryRead.BOARD_ITEM_CARD
                 or DiscoveryRead.BOARD_RESPONSE_FIELD
                 or DiscoveryRead.BOARD_SETUP_ISSUE
                 or DiscoveryRead.BOARD_COLLABORATOR_LOOKUP
