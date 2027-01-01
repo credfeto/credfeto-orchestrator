@@ -178,7 +178,11 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
     {
         FakeTickBoardTools tools = new();
         tools.Caches[TickBoards.RepoFull] = FakeTickBoardTools.CacheHit();
-        tools.OnGitHub("items(first:100", TickBoards.Answer(TickBoards.ListingPage((7, "o2"), (8, "o1"))));
+        tools.OnTool(
+            words: "github board-items",
+            status: 0,
+            output: TickBoards.Items((false, 7, "o2"), (false, 8, "o1"))
+        );
         TickWorkflowBoard board = await this.DiscoveredAsync(tools);
 
         bool seven = await board.PlanApprovedAsync(
@@ -196,7 +200,50 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
 
         Assert.True(condition: seven, userMessage: "7 is Approved");
         Assert.False(condition: eight, userMessage: "8 is Planning");
-        Assert.Single(tools.Calls);
+        Assert.Equal(expected: "github board-items --repo octo/widgets", actual: Assert.Single(tools.ToolCalls));
+    }
+
+    [Fact]
+    public async Task AnApprovedPullRequestIsNoPlanApprovalAsync()
+    {
+        FakeTickBoardTools tools = new();
+        tools.Caches[TickBoards.RepoFull] = FakeTickBoardTools.CacheHit();
+        tools.OnTool(words: "github board-items", status: 0, output: TickBoards.Items((true, 7, "o2")));
+        TickWorkflowBoard board = await this.DiscoveredAsync(tools);
+
+        bool approved = await board.PlanApprovedAsync(
+            repository: TickBoards.Repository(),
+            itemRepo: TickBoards.RepoFull,
+            itemId: "7",
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.False(condition: approved, userMessage: "only an issue carries a plan");
+    }
+
+    [Theory]
+    [InlineData(1, "", "fetch_board_approved_items: board read failed for octo/widgets")]
+    [InlineData(
+        0,
+        "Issue octo/widgets/7\n",
+        "fetch_board_approved_items: the board read for octo/widgets printed an answer that cannot be read"
+    )]
+    public async Task AFailedBoardListingApprovesNothingAndWarnsAsync(int status, string output, string warning)
+    {
+        FakeTickBoardTools tools = new();
+        tools.Caches[TickBoards.RepoFull] = FakeTickBoardTools.CacheHit();
+        tools.OnTool(words: "github board-items", status: status, output: output);
+        TickWorkflowBoard board = await this.DiscoveredAsync(tools);
+
+        bool approved = await board.PlanApprovedAsync(
+            repository: TickBoards.Repository(),
+            itemRepo: TickBoards.RepoFull,
+            itemId: "7",
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.False(condition: approved, userMessage: "the listing was not read");
+        Assert.Contains(expected: warning, collection: tools.Warnings, comparer: StringComparer.Ordinal);
     }
 
     [Fact]
@@ -215,6 +262,7 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
 
         Assert.False(condition: approved, userMessage: "there is no board");
         Assert.Empty(tools.Calls);
+        Assert.Empty(tools.ToolCalls);
     }
 
     [Fact]
@@ -235,6 +283,7 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
 
         Assert.False(condition: approved, userMessage: "there is no board");
         Assert.Equal(expected: discovered, actual: tools.Calls.Count);
+        Assert.Empty(tools.ToolCalls);
     }
 
     [Fact]
@@ -259,8 +308,8 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
     {
         FakeTickBoardTools tools = new();
         tools.Caches[TickBoards.RepoFull] = FakeTickBoardTools.CacheHit();
-        tools.OnGitHub("issueOrPullRequest", TickBoards.Answer(TickBoards.Card("o4")));
-        tools.OnGitHub("items(first:100", TickBoards.Answer(TickBoards.ListingPage((8, "o1"))));
+        tools.OnTool(words: "github board-item-status", status: 0, output: TickBoards.Card("o4"));
+        tools.OnTool(words: "github board-items", status: 0, output: TickBoards.Items((false, 8, "o1")));
         TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
 
         string seven = await board.SubstatusAsync(
@@ -278,7 +327,14 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
 
         Assert.Equal(expected: "AI Simplify", actual: seven);
         Assert.Equal(expected: "Planning", actual: eight);
-        Assert.Equal(expected: 2, actual: tools.Calls.Count);
+        Assert.Equal(
+            expected:
+            [
+                "github board-items --repo octo/widgets",
+                "github board-item-status --repo octo/widgets --issue 7",
+            ],
+            actual: tools.ToolCalls
+        );
         Assert.Equal(expected: "present", actual: board.State.ItemBoardPresence["octo/widgets/7"]);
         Assert.Equal(expected: "1", actual: board.State.ItemStatusFetched[TickBoards.RepoFull]);
     }
@@ -296,9 +352,10 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
     {
         FakeTickBoardTools tools = BoardTools();
         tools.OnTool(words: "github pr-closing-issues", status: 0, output: "7\n");
-        tools.OnGitHub(
-            "items(first:100",
-            TickBoards.Answer(TickBoards.ListingPage((7, issueOption), (12, pullRequestOption)))
+        tools.OnTool(
+            words: "github board-items",
+            status: 0,
+            output: TickBoards.Items((false, 7, issueOption), (true, 12, pullRequestOption))
         );
         TickWorkflowBoard board = await this.DiscoveredAsync(tools);
 
@@ -309,10 +366,7 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
             cancellationToken: this.CancellationToken()
         );
 
-        Assert.Equal(
-            expected: "github pr-closing-issues --repo octo/widgets --pr 12",
-            actual: tools.ToolCalls.Single()
-        );
+        Assert.Equal(expected: "github pr-closing-issues --repo octo/widgets --pr 12", actual: tools.ToolCalls[0]);
         AssertWritten(tools: tools, option: written);
     }
 
@@ -361,10 +415,11 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
     {
         FakeTickBoardTools tools = BoardTools();
         tools.OnTool(words: "github pr-closing-issues", status: 0, output: "7\n");
-        tools.OnGitHub("items(first:100", TickBoards.Answer(TickBoards.ListingPage((7, "o1"))));
-        tools.OnGitHub(
-            "issueOrPullRequest",
-            cardRead ? TickBoards.Answer(TickBoards.Card(null)) : TickBoards.Failure("HTTP 502\n")
+        tools.OnTool(words: "github board-items", status: 0, output: TickBoards.Items((false, 7, "o1")));
+        tools.OnTool(
+            words: "github board-item-status",
+            status: cardRead ? 0 : 1,
+            output: cardRead ? TickBoards.Card(null) : string.Empty
         );
         TickWorkflowBoard board = await this.DiscoveredAsync(tools);
 

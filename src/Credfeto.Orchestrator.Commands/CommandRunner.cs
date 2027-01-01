@@ -29,6 +29,8 @@ public sealed class CommandRunner
                credfeto-orchestrator github pr-review-comments|pr-issue-comments --repo <owner/repo> --pr <number>
                credfeto-orchestrator github pr-closing-issues|closing-issue-labels --repo <owner/repo> --pr <number>
                credfeto-orchestrator github repo-invitations --owner <owner>
+               credfeto-orchestrator github board-items --repo <owner/repo>
+               credfeto-orchestrator github board-item-status --repo <owner/repo> --pr <number> | --issue <number>
                credfeto-orchestrator prompt issue-claude-md|pr-claude-md|issue-launch|pr-launch|precheck-section
                credfeto-orchestrator prompt check-length --max <n>
                credfeto-orchestrator discovery priorities --url <url> [--user <login>] [--attempts <n>] [--delay-secs <n>]
@@ -86,7 +88,10 @@ public sealed class CommandRunner
         closing-issue-labels the labels of those issues, leaving out Blocked, On Hold and On-Hold,
         sorted, one a line; repo-invitations the id, repository and expired flag (true or false) of
         each repository invitation the token's account holds for a repository of --owner, tab-separated,
-        sorted by repository, one a line.
+        sorted by repository, one a line; board-items each card on the repository's Workflow board that
+        has a Status, as its kind (Issue or PullRequest), owner/repo/number and Status name, tab-separated,
+        one a line; board-item-status the item's own card: present and its Status name (empty when it
+        has none), tab-separated, or absent.
 
         discovery prints what the lib/github and lib/github-health function it replaces prints:
         priorities the priorities feed's open and draft items that are not on hold, as compact JSON,
@@ -644,6 +649,11 @@ public sealed class CommandRunner
                 command: command,
                 cancellationToken: cancellationToken
             ),
+            GitHubRead.BOARD_ITEMS => this.BoardItemsAsync(command: command, cancellationToken: cancellationToken),
+            GitHubRead.BOARD_ITEM_STATUS => this.BoardItemStatusAsync(
+                command: command,
+                cancellationToken: cancellationToken
+            ),
             _ => this.OpenPullRequestsOnHeadAsync(command: command, cancellationToken: cancellationToken),
         };
     }
@@ -793,6 +803,40 @@ public sealed class CommandRunner
         return string.Concat(
             labels.Distinct(StringComparer.Ordinal).Order(JqStringComparer.Instance).Select(label => label + "\n")
         );
+    }
+
+    private async ValueTask<string> BoardItemsAsync(GitHubCommand command, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<BoardItem> items = await this._github.BoardItemsAsync(
+            repository: command.Repository,
+            cancellationToken: cancellationToken
+        );
+
+        return string.Concat(
+            items.Select(item =>
+                (item.PullRequest ? "PullRequest\t" : "Issue\t")
+                + item.Repository
+                + "/"
+                + item.Number.ToString(CultureInfo.InvariantCulture)
+                + "\t"
+                + item.State
+                + "\n"
+            )
+        );
+    }
+
+    private async ValueTask<string> BoardItemStatusAsync(GitHubCommand command, CancellationToken cancellationToken)
+    {
+        bool pullRequest = command.PullRequest > 0;
+        int number = pullRequest ? command.PullRequest : command.Issue;
+        BoardItemStatus status = await this._github.BoardItemStatusAsync(
+            repository: command.Repository,
+            pullRequest: pullRequest,
+            number: number,
+            cancellationToken: cancellationToken
+        );
+
+        return status.OnBoard ? "present\t" + status.State + "\n" : "absent\n";
     }
 
     private static string Line(int value)

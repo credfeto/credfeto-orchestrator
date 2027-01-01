@@ -92,32 +92,32 @@ internal static class TickBoards
             + "\"color\":\"GRAY\",\"description\":\"\"}]}";
     }
 
-    // A page of the board's items listing: each item's number and Status option id
-    public static string ListingPage(params (int Number, string OptionId)[] items)
+    // The tool's board-items answer: each item's kind, number and the name of its Status option id
+    public static string Items(params (bool PullRequest, int Number, string OptionId)[] items)
     {
-        IEnumerable<string> nodes = items.Select(static item =>
-            "{\"content\":{\"number\":"
-            + item.Number.ToString(CultureInfo.InvariantCulture)
-            + ",\"repository\":{\"nameWithOwner\":\""
-            + RepoFull
-            + "\"}},\"fieldValues\":{\"nodes\":[{\"optionId\":\""
-            + item.OptionId
-            + "\",\"field\":{\"name\":\"Status\"}}]}}"
+        return string.Concat(
+            items.Select(static item =>
+                (item.PullRequest ? "PullRequest" : "Issue")
+                + "\t"
+                + RepoFull
+                + "/"
+                + item.Number.ToString(CultureInfo.InvariantCulture)
+                + "\t"
+                + StateOf(item.OptionId)
+                + "\n"
+            )
         );
-
-        return "{\"data\":{\"node\":{\"items\":{\"pageInfo\":{\"endCursor\":null,\"hasNextPage\":false},\"nodes\":["
-            + string.Join(separator: ',', values: nodes)
-            + "]}}}}";
     }
 
-    // An item's own cards: on the board P1 with the option id, or on no board when it is null
+    // The tool's board-item-status answer: on the board with the option id's name, or on no board when it is null
     public static string Card(string? optionId)
     {
-        string nodes = optionId is null
-            ? string.Empty
-            : "{\"project\":{\"id\":\"P1\"},\"fieldValueByName\":{\"optionId\":\"" + optionId + "\"}}";
+        return optionId is null ? "absent\n" : "present\t" + StateOf(optionId) + "\n";
+    }
 
-        return "{\"data\":{\"repository\":{\"issueOrPullRequest\":{\"projectItems\":{\"nodes\":[" + nodes + "]}}}}}";
+    private static string StateOf(string optionId)
+    {
+        return States[int.Parse(optionId[1..], CultureInfo.InvariantCulture)];
     }
 
     public static SessionOutput Answer(string output)

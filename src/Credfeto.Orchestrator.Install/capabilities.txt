@@ -88,6 +88,8 @@ git stash-drop
 git stash-head
 git stash-push
 git uncommitted-changes
+github board-item-status
+github board-items
 github branch-behind-by
 github branch-requires-status-checks
 github closing-issue-labels

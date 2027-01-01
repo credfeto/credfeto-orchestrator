@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Orchestrator.Discovery;
@@ -8,7 +9,9 @@ namespace Credfeto.Orchestrator.Run;
 
 // The board's reads (slice 128 of 128 of #252): fetch_board_approved_items and issue_plan_approved,
 // fetch_board_item_statuses, _wf_lookup_item_on_board, board_substatus_for_item and
-// workflow_status_name_for_option_id, then sync_pr_workflow_status_from_linked_issues with _wf_status_ordinal
+// workflow_status_name_for_option_id, then sync_pr_workflow_status_from_linked_issues with _wf_status_ordinal.
+// The listing and the item's own card are read through the cfwf MCP server (slice 135 of 140): the tool's github
+// board-items and board-item-status reads, whose Status names map back to the board's option ids
 public sealed partial class TickWorkflowBoard
 {
     private const string APPROVED = "Approved";
@@ -22,22 +25,13 @@ public sealed partial class TickWorkflowBoard
 
     private const string FETCHED = "1";
 
-    private const string APPROVED_QUERY =
-        "query=query($p:ID!,$cursor:String){node(id:$p){...on ProjectV2{items(first:100,after:$cursor){pageInfo{"
-        + "endCursor hasNextPage}nodes{content{...on Issue{number repository{nameWithOwner}}}fieldValues(first:50){"
-        + "nodes{...on ProjectV2ItemFieldSingleSelectValue{optionId}}}}}}}}";
+    private const string ISSUE = "Issue";
 
-    private const string LISTING_QUERY =
-        "query=query($p:ID!,$cursor:String){node(id:$p){...on ProjectV2{items(first:100,after:$cursor){pageInfo{"
-        + "endCursor hasNextPage}nodes{content{...on Issue{number repository{nameWithOwner}}...on PullRequest{number "
-        + "repository{nameWithOwner}}}fieldValues(first:50){nodes{...on ProjectV2ItemFieldSingleSelectValue{optionId "
-        + "field{...on ProjectV2SingleSelectField{name}}}}}}}}}}";
+    private const string PULL_REQUEST = "PullRequest";
 
-    private const string CARD_QUERY =
-        "query=query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){issueOrPullRequest(number:$i){...on "
-        + "Issue{projectItems(first:50){nodes{project{id} fieldValueByName(name:\"Status\"){...on "
-        + "ProjectV2ItemFieldSingleSelectValue{optionId}}}}}...on PullRequest{projectItems(first:50){nodes{project{id} "
-        + "fieldValueByName(name:\"Status\"){...on ProjectV2ItemFieldSingleSelectValue{optionId}}}}}}}}";
+    private const string PRESENT = "present";
+
+    private const string ABSENT = "absent";
 
     public ValueTask<bool> PlanApprovedAsync(
         TickRepository repository,
@@ -67,7 +61,7 @@ public sealed partial class TickWorkflowBoard
     {
         await this.DiscoverAsync(repository: repository, cancellationToken: cancellationToken);
 
-        return this.Substatus(repository: repository, itemId: itemId) ?? UNKNOWN_SUBSTATUS;
+        return this.ReadSubstatus(repository: repository, itemType: itemType, itemId: itemId) ?? UNKNOWN_SUBSTATUS;
     }
 
     public async ValueTask SyncPullRequestFromLinkedIssuesAsync(
@@ -138,10 +132,7 @@ public sealed partial class TickWorkflowBoard
     // status), since an unreadable card may be further along
     private void RaisePullRequest(TickRepository repository, string pullRequest, int ordinal, int best)
     {
-        if (
-            ordinal < 0
-            && StringComparer.Ordinal.Equals(x: this.Card(repository: repository, itemId: pullRequest), y: UNKNOWN)
-        )
+        if (ordinal < 0 && this.CardUnreadable(repository: repository, pullRequest: pullRequest))
         {
             this._tools.Info(
                 "Workflow: could not read PullRequest #"
@@ -201,7 +192,7 @@ public sealed partial class TickWorkflowBoard
     }
 
     // The item's status name from the listing, or its own card on a miss; null when neither names one
-    private string? Substatus(TickRepository repository, string itemId)
+    private string? ReadSubstatus(TickRepository repository, string itemType, string itemId)
     {
         this.FetchItemStatuses(repository);
         string key = repository.RepoFull + "/" + itemId;
@@ -213,7 +204,7 @@ public sealed partial class TickWorkflowBoard
                 return null;
             }
 
-            _ = this.Card(repository: repository, itemId: itemId);
+            _ = this.Card(repository: repository, itemType: itemType, itemId: itemId);
             optionId = this.State.ItemStatusOptionId.GetValueOrDefault(key: key, defaultValue: string.Empty);
         }
 
@@ -252,48 +243,28 @@ public sealed partial class TickWorkflowBoard
             return;
         }
 
-        string cursor = string.Empty;
+        IReadOnlyList<string[]>? items = this.BoardItems(
+            repository: repository,
+            function: "fetch_board_approved_items"
+        );
 
-        while (true)
+        foreach (string[] item in (items ?? []).Where(IsApprovedIssue))
         {
-            SessionOutput page = this._tools.GitHub(
-                arguments: this.PageArguments(query: APPROVED_QUERY, cursor: cursor),
-                input: null
-            );
-
-            if (page.Status != 0)
-            {
-                this._tools.Warn("fetch_board_approved_items: GraphQL request failed for " + repository.RepoFull);
-
-                return;
-            }
-
-            string? answer = this.Answer(
-                answer: BoardPages.ApprovedItems(page: page.Text, optionId: approvedId, problem: out string problem),
-                problem: problem,
-                read: "board-approved-items",
-                pattern: ApprovedAnswer
-            );
-
-            if (answer is null)
-            {
-                return;
-            }
-
-            string[] lines = answer.TrimEnd('\n').Split('\n');
-
-            for (int index = 2; index < lines.Length; ++index)
-            {
-                _ = this._approved.Add(lines[index]);
-            }
-
-            cursor = lines.Length > 1 ? lines[1] : string.Empty;
-
-            if (!StringComparer.Ordinal.Equals(x: lines[0], y: "true") || cursor.Length == 0)
-            {
-                return;
-            }
+            _ = this._approved.Add(item[1]);
         }
+    }
+
+    private bool CardUnreadable(TickRepository repository, string pullRequest)
+    {
+        string presence = this.Card(repository: repository, itemType: PULL_REQUEST, itemId: pullRequest);
+
+        return StringComparer.Ordinal.Equals(x: presence, y: UNKNOWN);
+    }
+
+    private static bool IsApprovedIssue(string[] item)
+    {
+        return StringComparer.Ordinal.Equals(x: item[0], y: ISSUE)
+            && StringComparer.Ordinal.Equals(x: item[2], y: APPROVED);
     }
 
     // fetch_board_item_statuses: once per repository per run, every card's Status option id into State
@@ -310,71 +281,57 @@ public sealed partial class TickWorkflowBoard
         }
 
         this.State.ItemStatusFetched[repoFull] = FETCHED;
-        string cursor = string.Empty;
+        IReadOnlyList<string[]>? items = this.BoardItems(repository: repository, function: "fetch_board_item_statuses");
 
-        while (true)
+        foreach (string[] item in items ?? [])
         {
-            SessionOutput page = this._tools.GitHub(
-                arguments: this.PageArguments(query: LISTING_QUERY, cursor: cursor),
-                input: null
-            );
-
-            if (page.Status != 0)
+            // A Status the board's options do not name sets nothing, as an option id no name matches reads as none
+            if (this.State.OptionIds.TryGetValue(key: item[2], value: out string? optionId))
             {
-                this._tools.Warn("fetch_board_item_statuses: GraphQL request failed for " + repoFull);
-
-                return;
-            }
-
-            string? answer = this.Answer(
-                answer: BoardPages.ItemStatuses(page: page.Text, problem: out string problem),
-                problem: problem,
-                read: "board-item-statuses",
-                pattern: ListingAnswer
-            );
-
-            if (answer is null)
-            {
-                return;
-            }
-
-            string[] lines = answer.TrimEnd('\n').Split('\n');
-            bool more = StringComparer.Ordinal.Equals(x: lines[0], y: "true");
-            this.AddListed(lines);
-
-            if (StringComparer.Ordinal.Equals(x: lines[2], y: "empty") && (cursor.Length > 0 || more))
-            {
-                this._tools.Warn(
-                    "fetch_board_item_statuses: board listing for "
-                        + repoFull
-                        + " returned an empty page - falling back to per-item reads for misses"
-                );
-            }
-
-            cursor = lines[1];
-
-            if (!more || cursor.Length == 0)
-            {
-                return;
+                this.State.ItemStatusOptionId[item[1]] = optionId;
             }
         }
     }
 
-    private void AddListed(string[] lines)
+    // Every card the board-items read lists, as its kind, owner/repo/number key and Status name; null (warned) when
+    // the read fails or prints what cannot be read
+    private IReadOnlyList<string[]>? BoardItems(TickRepository repository, string function)
     {
-        for (int index = 3; index < lines.Length; ++index)
-        {
-            int tab = lines[index].IndexOf('\t', StringComparison.Ordinal);
+        SessionOutput read = this._tools.Tool(["github", "board-items", "--repo", repository.RepoFull]);
 
-            if (tab > 0)
+        if (read.Status != 0)
+        {
+            this._tools.Warn($"{function}: board read failed for {repository.RepoFull}");
+
+            return null;
+        }
+
+        string text = read.Text;
+
+        if (!BoardItemsAnswer.IsMatch(text))
+        {
+            this._tools.Warn(
+                $"{function}: the board read for {repository.RepoFull} printed an answer that cannot be read"
+            );
+
+            return null;
+        }
+
+        List<string[]> items = [];
+
+        foreach (string line in text.Split('\n'))
+        {
+            if (line.Length > 0)
             {
-                this.State.ItemStatusOptionId[lines[index][..tab]] = lines[index][(tab + 1)..];
+                items.Add(line.Split('\t'));
             }
         }
+
+        return items;
     }
 
     // _wf_lookup_item_on_board: the item's own card on this board, present, absent or unknown, read once per item
-    private string Card(TickRepository repository, string itemId)
+    private string Card(TickRepository repository, string itemType, string itemId)
     {
         string key = repository.RepoFull + "/" + itemId;
 
@@ -388,7 +345,7 @@ public sealed partial class TickWorkflowBoard
             return UNKNOWN;
         }
 
-        (string presence, string optionId) = this.ReadCard(repository: repository, itemId: itemId);
+        (string presence, string optionId) = this.ReadCard(repository: repository, itemType: itemType, itemId: itemId);
         this.State.ItemBoardPresence[key] = presence;
 
         if (optionId.Length > 0)
@@ -399,60 +356,42 @@ public sealed partial class TickWorkflowBoard
         return presence;
     }
 
-    private (string Presence, string OptionId) ReadCard(TickRepository repository, string itemId)
+    // The item's own card through the board-item-status read: present with the option id of its Status (none when it
+    // has no Status or one the board's options do not name), absent, or unknown when it cannot be read
+    private (string Presence, string OptionId) ReadCard(TickRepository repository, string itemType, string itemId)
     {
-        SessionOutput response = this._tools.GitHub(
-            arguments:
-            [
-                "api",
-                "graphql",
-                "-f",
-                CARD_QUERY,
-                "-f",
-                "o=" + repository.Owner,
-                "-f",
-                "n=" + repository.Repo,
-                "-F",
-                "i=" + itemId,
-            ],
-            input: null
-        );
+        SessionOutput read = this._tools.Tool([
+            "github",
+            "board-item-status",
+            "--repo",
+            repository.RepoFull,
+            StringComparer.Ordinal.Equals(x: itemType, y: PULL_REQUEST) ? "--pr" : "--issue",
+            itemId,
+        ]);
 
-        if (response.Status != 0)
+        if (read.Status != 0)
         {
             return (UNKNOWN, string.Empty);
         }
 
-        string? card = this.Answer(
-            answer: BoardPages.ItemCard(
-                response: response.Text,
-                projectId: this.State.ProjectId,
-                problem: out string problem
-            ),
-            problem: problem,
-            read: "board-item-card",
-            pattern: CardAnswer
-        );
+        string text = read.Text;
 
-        if (card is null)
+        if (!CardStatusAnswer.IsMatch(text))
         {
+            this._tools.Warn(
+                $"board-item-status: the card read for {repository.RepoFull} printed an answer that cannot be read"
+            );
+
             return (UNKNOWN, string.Empty);
         }
 
-        string[] lines = card.Split('\n');
+        string[] fields = text.TrimEnd('\n').Split('\t');
 
-        return (lines[0], lines.Length > 1 ? lines[1] : string.Empty);
-    }
-
-    private List<string> PageArguments(string query, string cursor)
-    {
-        List<string> arguments = ["api", "graphql", "-f", query, "-f", "p=" + this.State.ProjectId];
-
-        if (cursor.Length > 0)
+        if (!StringComparer.Ordinal.Equals(x: fields[0], y: PRESENT))
         {
-            arguments.AddRange(["-f", "cursor=" + cursor]);
+            return (ABSENT, string.Empty);
         }
 
-        return arguments;
+        return (PRESENT, this.State.OptionIds.GetValueOrDefault(key: fields[1], defaultValue: string.Empty));
     }
 }

@@ -150,4 +150,19 @@ internal sealed class FakeGitHubReader : IGitHubReader
     {
         throw new NotSupportedException();
     }
+
+    public ValueTask<IReadOnlyList<BoardItem>> BoardItemsAsync(string repository, CancellationToken cancellationToken)
+    {
+        throw new NotSupportedException();
+    }
+
+    public ValueTask<BoardItemStatus> BoardItemStatusAsync(
+        string repository,
+        bool pullRequest,
+        int number,
+        CancellationToken cancellationToken
+    )
+    {
+        throw new NotSupportedException();
+    }
 }

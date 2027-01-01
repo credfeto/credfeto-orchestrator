@@ -22,6 +22,8 @@ public sealed class GitHubReader : IGitHubReader
     private const string BOT_SUFFIX = "[bot]";
     private const string REPO_COLLABORATORS = "repo_collaborators";
     private const string REPO_INVITATION_LIST = "repo_invitation_list";
+    private const string WORKFLOW_BOARD_ITEMS = "workflow_board_items";
+    private const string WORKFLOW_STATUS_CHECK = "workflow_status_check";
 
     private readonly IMcpToolCaller _tools;
 
@@ -563,6 +565,84 @@ public sealed class GitHubReader : IGitHubReader
         );
 
         return result.RunningCheckRuns is { } running and >= 0 ? running : throw Unexpected(PR_CHECKS);
+    }
+
+    public async ValueTask<IReadOnlyList<BoardItem>> BoardItemsAsync(
+        string repository,
+        CancellationToken cancellationToken
+    )
+    {
+        BoardItemsResult result = await this.CallAsync(
+            tool: WORKFLOW_BOARD_ITEMS,
+            arguments: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["repo"] = McpArgument.Of(repository),
+            },
+            typeInfo: GitHubJsonContext.Default.BoardItemsResult,
+            cancellationToken: cancellationToken
+        );
+
+        IReadOnlyList<BoardItemsResultEntry?> entries = result.Items ?? throw Unexpected(WORKFLOW_BOARD_ITEMS);
+        List<BoardItem> items = [];
+
+        foreach (BoardItemsResultEntry? entry in entries)
+        {
+            BoardItem? item = Item(entry);
+
+            if (item is not null)
+            {
+                items.Add(item);
+            }
+        }
+
+        return items;
+    }
+
+    // A card with no Status is left out; a card in any other shape fails the read
+    private static BoardItem? Item(BoardItemsResultEntry? entry)
+    {
+        if (entry is not { Kind: { } kind, Repository: { Length: > 0 } repository, Number: > 0 })
+        {
+            throw Unexpected(WORKFLOW_BOARD_ITEMS);
+        }
+
+        bool pullRequest = kind switch
+        {
+            "PullRequest" => true,
+            "Issue" => false,
+            _ => throw Unexpected(WORKFLOW_BOARD_ITEMS),
+        };
+
+        return string.IsNullOrEmpty(entry.State)
+            ? null
+            : new(PullRequest: pullRequest, Repository: repository, Number: entry.Number.Value, State: entry.State);
+    }
+
+    public async ValueTask<BoardItemStatus> BoardItemStatusAsync(
+        string repository,
+        bool pullRequest,
+        int number,
+        CancellationToken cancellationToken
+    )
+    {
+        BoardStatusResult result = await this.CallAsync(
+            tool: WORKFLOW_STATUS_CHECK,
+            arguments: new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["repo"] = McpArgument.Of(repository),
+                [pullRequest ? "pr" : "issue"] = McpArgument.Of(number),
+            },
+            typeInfo: GitHubJsonContext.Default.BoardStatusResult,
+            cancellationToken: cancellationToken
+        );
+
+        return result switch
+        {
+            { Outcome: "Found", State: { Length: > 0 } state } => new(OnBoard: true, State: state),
+            { Outcome: "Unset" } => new(OnBoard: true, State: string.Empty),
+            { Outcome: "NotOnBoard" } => new(OnBoard: false, State: string.Empty),
+            _ => throw Unexpected(WORKFLOW_STATUS_CHECK),
+        };
     }
 
     private async ValueTask<T> CallAsync<T>(
