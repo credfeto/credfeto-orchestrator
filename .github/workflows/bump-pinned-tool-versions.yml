@@ -20,6 +20,12 @@ name: "Bump pinned tool versions"
 # PR_CREATE_TOKEN-authored (a real PAT, not GITHUB_TOKEN) - required so build-development-tools's
 # pull_request-triggered checks actually run on the resulting PR, which a GITHUB_TOKEN-authored
 # PR would not have gotten either.
+#
+# Every run also retires superseded bumps for its tool: once a newer version has its own bump PR
+# (or is already pinned on main), any still-open bump PR for an older version of the same tool
+# is closed with a comment naming what replaced it, and its depends/<tool>/<version> branch is
+# deleted, along with any older depends/<tool>/ branch left without a PR. Without this, a tool
+# that releases often piles up one open PR per release, each rebuilt and reviewed for nothing.
 
 on:
   schedule:
@@ -140,8 +146,10 @@ jobs:
           skip_dirty_check: false
           create_branch: true
 
+      # Needed by "Open pull request" and by "Close superseded bump pull requests", which runs on
+      # every successful check, so this runs whenever the check found a pinned version at all.
       - name: "Check Required Secrets"
-        if: ${{steps.bump.outputs.changed == 'true' && steps.check-branch.outputs.exists == 'false'}}
+        if: ${{steps.bump.outputs.old-version != ''}}
         uses: ./.github/actions/check-required-secret  # zizmor: ignore[self-repository] actionlint rejects the $/ form
         with:
           secret-name: "PR_CREATE_TOKEN"
@@ -167,3 +175,128 @@ jobs:
             version sanity check + Trivy scan) validates the new pin before merge.
           assignees: "credfeto"
           labels: "docker,dependencies,Changelog Not Required"
+
+      # Keeps one bump PR per tool. The version to keep is the one this run just proposed, or,
+      # when nothing newer was released, the one main already pins (so the older PRs still get
+      # retired after the newest one merges). Only same-repository PRs on depends/<tool>/ branches
+      # for this matrix tool are touched, and only when their version parses and is strictly older
+      # than the one kept: an unparseable or newer branch is left alone with a warning. The PRs
+      # are closed with PR_CREATE_TOKEN (a real account, so the close shows who and why and fires
+      # the usual closed-PR workflows); the branches are deleted by the next step with the job's
+      # own contents: write token. A branch with no open PR is deleted only when no open PR from
+      # any repository (a fork included) uses that branch name as its head.
+      - name: "Close superseded bump pull requests"
+        id: supersede
+        if: ${{steps.bump.outputs.old-version != ''}}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          TOOL: "${{matrix.tool}}"
+          KEEP_VERSION: "${{steps.bump.outputs.new-version || steps.bump.outputs.old-version}}"
+        with:
+          github-token: "${{secrets.PR_CREATE_TOKEN}}"
+          script: |
+            const tool = process.env.TOOL;
+            const keepVersion = process.env.KEEP_VERSION;
+            const prefix = `depends/${tool}/`;
+            const keepBranch = `${prefix}${keepVersion}`;
+            const { owner, repo } = context.repo;
+            const thisRepo = `${owner}/${repo}`;
+            const versionPattern = /^v?[0-9]+(\.[0-9]+)*$/;
+
+            // The same plain numeric compare as the bump action's own guard: every pinned tool
+            // publishes bare X.Y[.Z] tags (optionally v-prefixed).
+            function compareVersions(a, b) {
+              const partsA = a.replace(/^v/, "").split(".").map(Number);
+              const partsB = b.replace(/^v/, "").split(".").map(Number);
+              for (let i = 0; i < Math.max(partsA.length, partsB.length); i += 1) {
+                const diff = (partsA[i] || 0) - (partsB[i] || 0);
+                if (diff !== 0) {
+                  return diff;
+                }
+              }
+              return 0;
+            }
+
+            function isOlder(branch) {
+              if (!branch.startsWith(prefix) || branch === keepBranch) {
+                return false;
+              }
+              const version = branch.slice(prefix.length);
+              if (!versionPattern.test(version)) {
+                core.warning(`Leaving ${branch}: "${version}" is not a plain version number`);
+                return false;
+              }
+              return compareVersions(version, keepVersion) < 0;
+            }
+
+            const openPulls = await github.paginate(github.rest.pulls.list, {
+              owner,
+              repo,
+              state: "open",
+              per_page: 100,
+            });
+            const keepPull = openPulls.find(
+              (pull) => pull.head.ref === keepBranch && pull.head.repo && pull.head.repo.full_name === thisRepo,
+            );
+            const replacement = keepPull
+              ? `#${keepPull.number} (${tool} ${keepVersion})`
+              : `${tool} ${keepVersion}, which main already pins or a newer bump proposes`;
+
+            const toDelete = new Set();
+            for (const pull of openPulls) {
+              const sameRepo = pull.head.repo && pull.head.repo.full_name === thisRepo;
+              if (!sameRepo || !isOlder(pull.head.ref)) {
+                continue;
+              }
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: pull.number,
+                body: `Superseded by ${replacement}. Closing this older ${tool} bump and deleting its branch.`,
+              });
+              await github.rest.pulls.update({ owner, repo, pull_number: pull.number, state: "closed" });
+              core.info(`Closed #${pull.number} (${pull.head.ref}), superseded by ${replacement}`);
+              toDelete.add(pull.head.ref);
+            }
+
+            // Branch names any remaining open PR uses as its head, from this repository or a fork.
+            const heldBranches = new Set(
+              openPulls.filter((pull) => !toDelete.has(pull.head.ref)).map((pull) => pull.head.ref),
+            );
+            const refs = await github.paginate(github.rest.git.listMatchingRefs, {
+              owner,
+              repo,
+              ref: `heads/${prefix}`,
+              per_page: 100,
+            });
+            for (const ref of refs) {
+              const branch = ref.ref.replace(/^refs\/heads\//, "");
+              if (isOlder(branch) && !heldBranches.has(branch)) {
+                toDelete.add(branch);
+              }
+            }
+
+            core.info(`${toDelete.size} superseded ${tool} branch(es) to delete`);
+            core.setOutput("branches", JSON.stringify([...toDelete]));
+
+      - name: "Delete superseded bump branches"
+        if: ${{steps.supersede.outputs.branches != '' && steps.supersede.outputs.branches != '[]'}}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BRANCHES: "${{steps.supersede.outputs.branches}}"
+        with:
+          github-token: "${{github.token}}"
+          script: |
+            const { owner, repo } = context.repo;
+            for (const branch of JSON.parse(process.env.BRANCHES)) {
+              try {
+                await github.rest.git.deleteRef({ owner, repo, ref: `heads/${branch}` });
+                core.info(`Deleted branch: ${branch}`);
+              } catch (err) {
+                // 422/404: already gone, e.g. removed by the closed-PR workflow the close fired.
+                if (err.status !== 422 && err.status !== 404) {
+                  throw err;
+                }
+                core.info(`Branch ${branch} already deleted - skipping`);
+              }
+            }
