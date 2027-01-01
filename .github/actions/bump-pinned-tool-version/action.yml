@@ -22,7 +22,8 @@ outputs:
     description: "Whether a newer release was found and the Dockerfile was rewritten"
     value: "${{steps.bump.outputs.changed}}"
   old-version:
-    description: "Previously pinned version"
+    description: "Previously pinned version; also set when no newer release was found, so a caller
+      can still tell which version main pins"
     value: "${{steps.bump.outputs.old-version}}"
   new-version:
     description: "Newly pinned version"
@@ -167,6 +168,7 @@ runs:
           if (compareVersions(newVersion, currentVersion) <= 0) {
             core.info(`✅ ${toolKey} is already on the latest release (${currentVersion})`);
             core.setOutput("changed", "false");
+            core.setOutput("old-version", currentVersion);
             return;
           }
 
