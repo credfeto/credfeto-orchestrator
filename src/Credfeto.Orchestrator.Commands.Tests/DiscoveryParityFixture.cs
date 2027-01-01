@@ -10,8 +10,7 @@ using Xunit;
 namespace Credfeto.Orchestrator.Commands.Tests;
 
 // test/fixtures/discovery-parity.json, embedded: the golden cases the shell parity tests (deleted) checked the shell
-// version against. Each case holds what the shell function reads and what it must print and return. The Workflow board
-// reads' cases (BoardApprovedPages, BoardStatusPages and BoardItemCards) are test/fixtures/board-reads-parity.json; the
+// version against. Each case holds what the shell function reads and what it must print and return. The
 // reads around the board writes (BoardResponseFields, BoardSetupIssues, BoardCollaboratorLookups and
 // BoardCollaboratorInvites) are test/fixtures/board-writes-parity.json; the reads of the GitHub responses outside the
 // board (GitHubResponseFields and GitHubResponseNames) are test/fixtures/github-responses-parity.json. Since slice 72 of
@@ -45,9 +44,6 @@ internal static class DiscoveryParityFixture
     public const string PrRoutingFields = "prRoutingFields";
     public const string PrLabelFields = "prLabelFields";
     public const string QueuedItems = "queuedItems";
-    public const string BoardApprovedPages = "approvedPages";
-    public const string BoardStatusPages = "statusPages";
-    public const string BoardItemCards = "itemCards";
     public const string BoardResponseFields = "responseFields";
     public const string BoardSetupIssues = "setupIssues";
     public const string BoardCollaboratorLookups = "collaboratorLookups";
@@ -59,7 +55,6 @@ internal static class DiscoveryParityFixture
     public const string ProjectStatusConversion = "projectStatusConversion";
 
     private const string RESOURCE_NAME = "discovery-parity.json";
-    private const string BOARD_RESOURCE_NAME = "board-reads-parity.json";
     private const string BOARD_WRITES_RESOURCE_NAME = "board-writes-parity.json";
     private const string GITHUB_RESPONSES_RESOURCE_NAME = "github-responses-parity.json";
     private const string FEED_RESPONSES_RESOURCE_NAME = "feed-responses-parity.json";
@@ -67,11 +62,6 @@ internal static class DiscoveryParityFixture
     private const string PROJECT_STATUS_CONVERSION_RESOURCE_NAME = "project-status-conversion-parity.json";
     private const string PR_CI_GATE_RESOURCE_NAME = "pr-ci-gate-parity.json";
     private const string ISSUE_STANDOFF_RESOURCE_NAME = "issue-standoff-parity.json";
-
-    private static readonly IReadOnlySet<string> BoardCollections = new HashSet<string>(
-        collection: [BoardApprovedPages, BoardStatusPages, BoardItemCards],
-        comparer: StringComparer.Ordinal
-    );
 
     private static readonly IReadOnlySet<string> BoardWriteCollections = new HashSet<string>(
         collection: [BoardResponseFields, BoardSetupIssues, BoardCollaboratorLookups, BoardCollaboratorInvites],
@@ -190,12 +180,7 @@ internal static class DiscoveryParityFixture
             return GITHUB_RESPONSES_RESOURCE_NAME;
         }
 
-        if (BoardWriteCollections.Contains(collection))
-        {
-            return BOARD_WRITES_RESOURCE_NAME;
-        }
-
-        return BoardCollections.Contains(collection) ? BOARD_RESOURCE_NAME : RESOURCE_NAME;
+        return BoardWriteCollections.Contains(collection) ? BOARD_WRITES_RESOURCE_NAME : RESOURCE_NAME;
     }
 
     private static async Task<JsonElement> LoadAsync(string resource, CancellationToken cancellationToken)

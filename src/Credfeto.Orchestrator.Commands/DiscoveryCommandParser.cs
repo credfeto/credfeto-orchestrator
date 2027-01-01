@@ -27,9 +27,6 @@ namespace Credfeto.Orchestrator.Commands;
 // discovery issue-fields [--me <login>] (the Issue on stdin)
 // discovery issue-standoff --me <login> (the Issue on stdin)
 // discovery queued-items --repo <owner/repo> (the priorities list on stdin)
-// discovery board-approved-items --option-id <id> (a page of the Workflow board's items on stdin)
-// discovery board-item-statuses (a page of the Workflow board's items on stdin)
-// discovery board-item-card --project-id <id> (an Issue's or pull request's project cards on stdin)
 // discovery board-response-field --field node-id|added-item-id|status-option-id (gh's response on stdin)
 // discovery github-response-field --field allow-auto-merge|auto-merge-armed|issue-texts (gh's response on stdin)
 // discovery github-response-names --field label-names (the pull request on stdin)
@@ -60,7 +57,6 @@ public static class DiscoveryCommandParser
     private const string ISSUE = "--issue";
     private const string ME = "--me";
     private const string TRUSTED = "--trusted";
-    private const string OPTION_ID = "--option-id";
     private const string PROJECT_ID = "--project-id";
     private const string FIELD = "--field";
     private const string TITLE = "--title";
@@ -76,7 +72,7 @@ public static class DiscoveryCommandParser
     private const int DEFAULT_DELAY_SECS = 2;
 
     private const string READS =
-        "priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, pr-standoff, pr-ci-gate, issue-fields, issue-standoff, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, "
+        "priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, pr-standoff, pr-ci-gate, issue-fields, issue-standoff, queued-items, board-response-field, "
         + "board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, "
         + "github-response-names, feed-response-field or "
         + "issue-number-by-title";
@@ -102,9 +98,6 @@ public static class DiscoveryCommandParser
         ["issue-fields"] = DiscoveryRead.ISSUE_FIELDS,
         ["issue-standoff"] = DiscoveryRead.ISSUE_STANDOFF,
         ["queued-items"] = DiscoveryRead.QUEUED_ITEMS,
-        ["board-approved-items"] = DiscoveryRead.BOARD_APPROVED_ITEMS,
-        ["board-item-statuses"] = DiscoveryRead.BOARD_ITEM_STATUSES,
-        ["board-item-card"] = DiscoveryRead.BOARD_ITEM_CARD,
         ["board-response-field"] = DiscoveryRead.BOARD_RESPONSE_FIELD,
         ["board-setup-issue"] = DiscoveryRead.BOARD_SETUP_ISSUE,
         ["github-response-field"] = DiscoveryRead.GITHUB_RESPONSE_FIELD,
@@ -122,7 +115,7 @@ public static class DiscoveryCommandParser
         if (args.Count < 2 || !StringComparer.Ordinal.Equals(x: args[0], y: Verb))
         {
             error =
-                "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|issue-standoff|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field"
+                "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|issue-standoff|queued-items|board-response-field"
                 + "|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field"
                 + "|github-response-names|feed-response-field"
                 + "|issue-number-by-title [options]";
@@ -181,10 +174,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.ISSUE_FIELDS => IssueFields(options),
             DiscoveryRead.ISSUE_STANDOFF => IssueStandOff(options: options, error: out error),
             DiscoveryRead.QUEUED_ITEMS => QueuedItems(options: options, error: out error),
-            DiscoveryRead.BOARD_APPROVED_ITEMS
-            or DiscoveryRead.BOARD_ITEM_STATUSES
-            or DiscoveryRead.BOARD_ITEM_CARD
-            or DiscoveryRead.BOARD_RESPONSE_FIELD
+            DiscoveryRead.BOARD_RESPONSE_FIELD
             or DiscoveryRead.BOARD_SETUP_ISSUE
             or DiscoveryRead.BOARD_COLLABORATOR_LOOKUP
             or DiscoveryRead.BOARD_COLLABORATOR_INVITE
@@ -208,18 +198,6 @@ public static class DiscoveryCommandParser
 
         return read switch
         {
-            DiscoveryRead.BOARD_APPROVED_ITEMS => BoardRead(
-                options: options,
-                read: read,
-                option: OPTION_ID,
-                error: out error
-            ),
-            DiscoveryRead.BOARD_ITEM_CARD => BoardRead(
-                options: options,
-                read: read,
-                option: PROJECT_ID,
-                error: out error
-            ),
             DiscoveryRead.BOARD_RESPONSE_FIELD => BoardResponseField(options: options, error: out error),
             DiscoveryRead.BOARD_SETUP_ISSUE => BoardRead(options: options, read: read, option: TITLE, error: out error),
             DiscoveryRead.BOARD_COLLABORATOR_LOOKUP => BoardCollaboratorLookup,
@@ -227,13 +205,7 @@ public static class DiscoveryCommandParser
             DiscoveryRead.GITHUB_RESPONSE_FIELD => GitHubResponseField(options: options, error: out error),
             DiscoveryRead.GITHUB_RESPONSE_NAMES => GitHubResponseNames(options: options, error: out error),
             DiscoveryRead.FEED_RESPONSE_FIELD => FeedResponseField(options: options, error: out error),
-            DiscoveryRead.ISSUE_NUMBER_BY_TITLE => BoardRead(
-                options: options,
-                read: read,
-                option: TITLE,
-                error: out error
-            ),
-            _ => BoardItemStatuses,
+            _ => BoardRead(options: options, read: read, option: TITLE, error: out error),
         };
     }
 
@@ -260,9 +232,6 @@ public static class DiscoveryCommandParser
             DiscoveryRead.ISSUE_FIELDS => [ME],
             DiscoveryRead.ISSUE_STANDOFF => [ME],
             DiscoveryRead.QUEUED_ITEMS => [REPO],
-            DiscoveryRead.BOARD_APPROVED_ITEMS => [OPTION_ID],
-            DiscoveryRead.BOARD_ITEM_STATUSES => [],
-            DiscoveryRead.BOARD_ITEM_CARD => [PROJECT_ID],
             DiscoveryRead.BOARD_RESPONSE_FIELD => [FIELD],
             DiscoveryRead.BOARD_SETUP_ISSUE => [TITLE],
             DiscoveryRead.BOARD_COLLABORATOR_LOOKUP => [],
@@ -521,15 +490,8 @@ public static class DiscoveryCommandParser
         return me is null ? null : WorkItems with { Read = DiscoveryRead.ISSUE_STANDOFF, User = me };
     }
 
-    // The page of the board's items comes on stdin; there are no options
-    private static DiscoveryCommand BoardItemStatuses { get; } =
-        WorkItems with
-        {
-            Read = DiscoveryRead.BOARD_ITEM_STATUSES,
-        };
-
-    // The board response comes on stdin; option, required, is the Approved option id (board-approved-items) or the
-    // board's project id (board-item-card), kept as BoardId
+    // The GitHub response comes on stdin; option, required, is the --title (board-setup-issue, issue-number-by-title),
+    // kept as BoardId
     private static DiscoveryCommand? BoardRead(
         Dictionary<string, List<string>> options,
         DiscoveryRead read,

@@ -43,7 +43,6 @@
     <!-- The golden cases the shell parity tests (deleted) checked the shell version against -->
     <EmbeddedResource Include="../../test/fixtures/discovery-parity.json" LogicalName="discovery-parity.json" />
     <!-- The golden cases of the Workflow board reads, recorded from real jq -->
-    <EmbeddedResource Include="../../test/fixtures/board-reads-parity.json" LogicalName="board-reads-parity.json" />
     <!-- The golden cases of the reads around the board writes, recorded from real gh and jq -->
     <EmbeddedResource Include="../../test/fixtures/board-writes-parity.json" LogicalName="board-writes-parity.json" />
     <!-- The golden cases of the GitHub response reads, recorded from real gh -->

@@ -204,93 +204,6 @@ public sealed class DiscoveryParityTests : TestBase
         Assert.Equal(expected: name + ": " + expected, actual: name + ": " + result.Output);
     }
 
-    public static Task<TheoryData<int, string>> BoardApprovedPagesCasesAsync()
-    {
-        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.BoardApprovedPages);
-    }
-
-    [Theory]
-    [MemberData(nameof(BoardApprovedPagesCasesAsync))]
-    public async Task TheBoardApprovedItemsMatchTheShellVersionAsync(int index, string name)
-    {
-        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
-            collection: DiscoveryParityFixture.BoardApprovedPages,
-            index: index,
-            cancellationToken: this.CancellationToken()
-        );
-
-        await this.AssertBoardReadAsync(
-            name: name,
-            parity: parity,
-            args:
-            [
-                "discovery",
-                "board-approved-items",
-                "--option-id",
-                DiscoveryParityFixture.Text(element: parity, name: "optionId"),
-            ],
-            stdin: DiscoveryParityFixture.Text(element: parity, name: "page"),
-            expected: GoldenLines(parity)
-        );
-    }
-
-    public static Task<TheoryData<int, string>> BoardStatusPagesCasesAsync()
-    {
-        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.BoardStatusPages);
-    }
-
-    [Theory]
-    [MemberData(nameof(BoardStatusPagesCasesAsync))]
-    public async Task TheBoardItemStatusesMatchTheShellVersionAsync(int index, string name)
-    {
-        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
-            collection: DiscoveryParityFixture.BoardStatusPages,
-            index: index,
-            cancellationToken: this.CancellationToken()
-        );
-
-        await this.AssertBoardReadAsync(
-            name: name,
-            parity: parity,
-            args: ["discovery", "board-item-statuses"],
-            stdin: DiscoveryParityFixture.Text(element: parity, name: "page"),
-            expected: GoldenLines(parity)
-        );
-    }
-
-    public static Task<TheoryData<int, string>> BoardItemCardsCasesAsync()
-    {
-        return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.BoardItemCards);
-    }
-
-    [Theory]
-    [MemberData(nameof(BoardItemCardsCasesAsync))]
-    public async Task TheBoardItemCardMatchesTheShellVersionAsync(int index, string name)
-    {
-        JsonElement parity = await DiscoveryParityFixture.CaseAsync(
-            collection: DiscoveryParityFixture.BoardItemCards,
-            index: index,
-            cancellationToken: this.CancellationToken()
-        );
-
-        await this.AssertBoardReadAsync(
-            name: name,
-            parity: parity,
-            args:
-            [
-                "discovery",
-                "board-item-card",
-                "--project-id",
-                DiscoveryParityFixture.Text(element: parity, name: "projectId"),
-            ],
-            stdin: DiscoveryParityFixture.Text(element: parity, name: "response"),
-            expected: DiscoveryParityFixture.Text(element: parity, name: "presence")
-                + "\n"
-                + DiscoveryParityFixture.Text(element: parity, name: "optionId")
-                + "\n"
-        );
-    }
-
     public static Task<TheoryData<int, string>> BoardResponseFieldsCasesAsync()
     {
         return DiscoveryParityFixture.CaseNamesAsync(DiscoveryParityFixture.BoardResponseFields);
@@ -554,14 +467,6 @@ public sealed class DiscoveryParityTests : TestBase
             ],
             stdin: DiscoveryParityFixture.Text(element: parity, name: "lookup"),
             expected: DiscoveryParityFixture.Text(element: parity, name: "output")
-        );
-    }
-
-    // What the jq read printed, each line ended by a newline
-    private static string GoldenLines(JsonElement parity)
-    {
-        return string.Concat(
-            DiscoveryParityFixture.Texts(parity.GetProperty("lines")).Select(static line => line + "\n")
         );
     }
 

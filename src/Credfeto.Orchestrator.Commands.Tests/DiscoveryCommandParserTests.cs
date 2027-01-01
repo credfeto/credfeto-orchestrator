@@ -431,10 +431,9 @@ public sealed class DiscoveryCommandParserTests : TestBase
     }
 
     [Theory]
-    [InlineData(DiscoveryRead.BOARD_APPROVED_ITEMS, "opt", "discovery|board-approved-items|--option-id|opt")]
-    [InlineData(DiscoveryRead.BOARD_APPROVED_ITEMS, "b", "discovery|board-approved-items|--option-id|a|--option-id|b")]
-    [InlineData(DiscoveryRead.BOARD_ITEM_STATUSES, "", "discovery|board-item-statuses")]
-    [InlineData(DiscoveryRead.BOARD_ITEM_CARD, "PVT_x", "discovery|board-item-card|--project-id|PVT_x")]
+    [InlineData(DiscoveryRead.BOARD_SETUP_ISSUE, "t", "discovery|board-setup-issue|--title|t")]
+    [InlineData(DiscoveryRead.BOARD_SETUP_ISSUE, "b", "discovery|board-setup-issue|--title|a|--title|b")]
+    [InlineData(DiscoveryRead.ISSUE_NUMBER_BY_TITLE, "x y", "discovery|issue-number-by-title|--title|x y")]
     public static void BoardReadsTakeTheirBoardId(DiscoveryRead expectedRead, string expectedId, string args)
     {
         DiscoveryCommand? command = DiscoveryCommandParser.Parse(args: args.Split('|'), error: out string error);
@@ -446,12 +445,6 @@ public sealed class DiscoveryCommandParserTests : TestBase
     }
 
     [Theory]
-    [InlineData("--option-id is required", "discovery|board-approved-items")]
-    [InlineData("--option-id needs a value", "discovery|board-approved-items|--option-id")]
-    [InlineData("unknown option '--project-id'", "discovery|board-approved-items|--option-id|o|--project-id|p")]
-    [InlineData("unknown option '--option-id'", "discovery|board-item-statuses|--option-id|o")]
-    [InlineData("--project-id is required", "discovery|board-item-card")]
-    [InlineData("unknown option '--repo'", "discovery|board-item-card|--project-id|p|--repo|o/r")]
     [InlineData("--field is required", "discovery|board-response-field")]
     [InlineData(
         "unknown --field 'id': expected added-item-id, node-id, status-option-id",
@@ -494,6 +487,23 @@ public sealed class DiscoveryCommandParserTests : TestBase
 
         Assert.Null(command);
         Assert.Equal(expected: expected, actual: error);
+    }
+
+    [Theory]
+    [InlineData("discovery|board-approved-items|--option-id|o")]
+    [InlineData("discovery|board-item-statuses")]
+    [InlineData("discovery|board-item-card|--project-id|p")]
+    public static void TheRemovedBoardPageReadsAreUnknown(string args)
+    {
+        string[] words = args.Split('|');
+        DiscoveryCommand? command = DiscoveryCommandParser.Parse(args: words, error: out string error);
+
+        Assert.Null(command);
+        Assert.StartsWith(
+            expectedStartString: "unknown discovery read '" + words[1] + "': expected ",
+            actualString: error,
+            comparisonType: StringComparison.Ordinal
+        );
     }
 
     [Theory]
@@ -571,15 +581,15 @@ public sealed class DiscoveryCommandParserTests : TestBase
 
     [Theory]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|issue-standoff|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|issue-number-by-title [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|issue-standoff|queued-items|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|issue-number-by-title [options]",
         "discovery"
     )]
     [InlineData(
-        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|issue-standoff|queued-items|board-approved-items|board-item-statuses|board-item-card|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|issue-number-by-title [options]",
+        "expected: discovery priorities|trusted-logins|github-incident|github-gate|work-queue|work-items|work-list|item-gates|standoff-candidates|pr-fields|pr-fields-for|pr-standoff|pr-ci-gate|issue-fields|issue-standoff|queued-items|board-response-field|board-setup-issue|board-collaborator-lookup|board-collaborator-invite|github-response-field|github-response-names|feed-response-field|issue-number-by-title [options]",
         "github|priorities"
     )]
     [InlineData(
-        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, pr-standoff, pr-ci-gate, issue-fields, issue-standoff, queued-items, board-approved-items, board-item-statuses, board-item-card, board-response-field, board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, github-response-names, feed-response-field or issue-number-by-title",
+        "unknown discovery read 'feed': expected priorities, trusted-logins, github-incident, github-gate, work-queue, work-items, work-list, item-gates, standoff-candidates, pr-fields, pr-fields-for, pr-standoff, pr-ci-gate, issue-fields, issue-standoff, queued-items, board-response-field, board-setup-issue, board-collaborator-lookup, board-collaborator-invite, github-response-field, github-response-names, feed-response-field or issue-number-by-title",
         "discovery|feed"
     )]
     [InlineData("--url is required", "discovery|priorities")]
