@@ -21,7 +21,7 @@ public sealed partial class WorkTools
 
     public WorkStateAnswer? StateRead(WorkContext context, string query, IReadOnlyList<string> arguments)
     {
-        ChildOutput output = ChildProcess.Read(
+        ChildOutput output = ToolProcess.Read(
             path: Bytes(context.Command),
             arguments: Words([context.Command, "state", query, .. arguments]),
             environment: ProcessEnvironment.ReadOwn(),
@@ -44,7 +44,7 @@ public sealed partial class WorkTools
 
     public bool StateWrite(WorkContext context, string command, IReadOnlyList<string> arguments)
     {
-        int status = ChildProcess.RunFromNull(
+        int status = ToolProcess.RunFromNull(
             path: Bytes(context.Command),
             arguments: Words([context.Command, "state", command, .. arguments]),
             environment: ProcessEnvironment.ReadOwn(),
@@ -70,12 +70,22 @@ public sealed partial class WorkTools
 
     public string? LabelNames(WorkContext context, string pullRequestJson)
     {
-        ChildOutput output = ChildProcess.ReadFromInputQuietly(
-            path: Bytes(context.Command),
-            arguments: Words(context.Command, "discovery", "github-response-names", "--field", "label-names"),
-            environment: ProcessEnvironment.ReadOwn(),
+        byte[] toolPath = Bytes(context.Command);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = ProcessEnvironment.ReadOwn();
+        IReadOnlyList<ReadOnlyMemory<byte>> toolArguments = Words(
+            context.Command,
+            "discovery",
+            "github-response-names",
+            "--field",
+            "label-names"
+        );
+        ReadOnlyMemory<byte> toolInput = Bytes(pullRequestJson);
+        ChildOutput output = ToolProcess.ReadFromInputQuietly(
+            path: toolPath,
+            arguments: toolArguments,
+            environment: toolEnvironment,
             blockedSignals: 0,
-            input: Bytes(pullRequestJson)
+            input: toolInput
         );
         int status = Status(output);
 
@@ -105,12 +115,22 @@ public sealed partial class WorkTools
 
     public string? QueuedItems(WorkContext context, string itemsJson)
     {
-        ChildOutput output = ChildProcess.ReadFromInput(
-            path: Bytes(context.Command),
-            arguments: Words(context.Command, "discovery", "queued-items", "--repo", context.Repository),
-            environment: ProcessEnvironment.ReadOwn(),
+        byte[] toolPath = Bytes(context.Command);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = ProcessEnvironment.ReadOwn();
+        IReadOnlyList<ReadOnlyMemory<byte>> toolArguments = Words(
+            context.Command,
+            "discovery",
+            "queued-items",
+            "--repo",
+            context.Repository
+        );
+        ReadOnlyMemory<byte> toolInput = Bytes(itemsJson);
+        ChildOutput output = ToolProcess.ReadFromInput(
+            path: toolPath,
+            arguments: toolArguments,
+            environment: toolEnvironment,
             blockedSignals: 0,
-            input: Bytes(itemsJson)
+            input: toolInput
         );
         int status = Status(output);
         string cannot = " - cannot read the queue for " + context.Repository;
@@ -143,28 +163,32 @@ public sealed partial class WorkTools
             files.Add(TemporaryFile(query.TrustedLogins));
             files.Add(TemporaryFile(query.ReviewComments));
             files.Add(TemporaryFile(query.IssueComments));
-            ChildOutput output = ChildProcess.ReadFromInput(
-                path: Bytes(context.Command),
-                arguments: Words(
-                    context.Command,
-                    "predicate",
-                    "pr-unaddressed-trusted-comments",
-                    "--trusted-file",
-                    files[0],
-                    "--review-comments-file",
-                    files[1],
-                    "--issue-comments-file",
-                    files[2],
-                    "--exclude-login",
-                    query.ExcludeLogin,
-                    "--last-seen",
-                    query.LastSeen,
-                    "--per-comment-max",
-                    query.PerCommentMax
-                ),
-                environment: ProcessEnvironment.ReadOwn(),
+            byte[] toolPath = Bytes(context.Command);
+            IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = ProcessEnvironment.ReadOwn();
+            IReadOnlyList<ReadOnlyMemory<byte>> toolArguments = Words(
+                context.Command,
+                "predicate",
+                "pr-unaddressed-trusted-comments",
+                "--trusted-file",
+                files[0],
+                "--review-comments-file",
+                files[1],
+                "--issue-comments-file",
+                files[2],
+                "--exclude-login",
+                query.ExcludeLogin,
+                "--last-seen",
+                query.LastSeen,
+                "--per-comment-max",
+                query.PerCommentMax
+            );
+            ReadOnlyMemory<byte> toolInput = Bytes(query.PullRequestJson);
+            ChildOutput output = ToolProcess.ReadFromInput(
+                path: toolPath,
+                arguments: toolArguments,
+                environment: toolEnvironment,
                 blockedSignals: 0,
-                input: Bytes(query.PullRequestJson)
+                input: toolInput
             );
 
             return output is { Started: true, Status: 0 } ? Text(output.Output.Span) : null;
@@ -191,12 +215,16 @@ public sealed partial class WorkTools
             input.Append(record).Append('\0');
         }
 
-        ChildOutput output = ChildProcess.ReadFromInput(
-            path: Bytes(context.Command),
-            arguments: Words(context.Command, "prompt", kind),
-            environment: ProcessEnvironment.ReadOwn(),
+        byte[] toolPath = Bytes(context.Command);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = ProcessEnvironment.ReadOwn();
+        IReadOnlyList<ReadOnlyMemory<byte>> toolArguments = Words(context.Command, "prompt", kind);
+        ReadOnlyMemory<byte> toolInput = Bytes(input.ToString());
+        ChildOutput output = ToolProcess.ReadFromInput(
+            path: toolPath,
+            arguments: toolArguments,
+            environment: toolEnvironment,
             blockedSignals: 0,
-            input: Bytes(input.ToString())
+            input: toolInput
         );
         int status = Status(output);
 
@@ -245,20 +273,23 @@ public sealed partial class WorkTools
     // The tool's github-api pr view --json <fields>, its errors thrown away; null when it failed
     private static string? PullRequestFields(WorkContext context, string number, string fields)
     {
-        ChildOutput output = ChildProcess.Capture(
-            path: Bytes(context.Command),
-            arguments: Words(
-                context.Command,
-                "github-api",
-                "pr",
-                "view",
-                number,
-                "--repo",
-                context.Repository,
-                "--json",
-                fields
-            ),
-            environment: McpEnvironment(context),
+        byte[] toolPath = Bytes(context.Command);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = McpEnvironment(context);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolArguments = Words(
+            context.Command,
+            "github-api",
+            "pr",
+            "view",
+            number,
+            "--repo",
+            context.Repository,
+            "--json",
+            fields
+        );
+        ChildOutput output = ToolProcess.Capture(
+            path: toolPath,
+            arguments: toolArguments,
+            environment: toolEnvironment,
             blockedSignals: 0
         );
 
@@ -294,7 +325,7 @@ public sealed partial class WorkTools
     // kept
     private static (int Status, string Text) ReadWithMcp(WorkContext context, IReadOnlyList<string> arguments)
     {
-        ChildOutput output = ChildProcess.Read(
+        ChildOutput output = ToolProcess.Read(
             path: Bytes(context.Command),
             arguments: Words([context.Command, .. arguments]),
             environment: McpEnvironment(context),
@@ -307,7 +338,7 @@ public sealed partial class WorkTools
     // The tool's github-api command; a tool that did not start is no answer, as gh not found was
     private static int GitHubCli(WorkContext context, IReadOnlyList<string> arguments, bool discardOutput)
     {
-        return ChildProcess.Run(
+        return ToolProcess.Run(
             path: Bytes(context.Command),
             arguments: Words([context.Command, "github-api", .. arguments]),
             environment: McpEnvironment(context),

@@ -265,13 +265,13 @@ public sealed class StartUpTools : IStartUpTools
 
         return ValueTask.FromResult(
             command.AsIs
-                ? ChildProcess.RunAsIs(
+                ? ToolProcess.RunAsIs(
                     path: found,
                     arguments: arguments,
                     environment: environment,
                     blockedSignals: command.Values.BlockedSignals
                 )
-                : ChildProcess.Run(
+                : ToolProcess.Run(
                     path: found,
                     arguments: arguments,
                     environment: environment,
@@ -312,7 +312,7 @@ public sealed class StartUpTools : IStartUpTools
 
         // What this process printed goes out before what the command prints
         await this._error.FlushAsync(cancellationToken);
-        ChildOutput output = ChildProcess.Read(
+        ChildOutput output = ToolProcess.Read(
             path: found,
             arguments: [values.Command, .. arguments],
             environment: environment,
@@ -368,7 +368,7 @@ public sealed class StartUpTools : IStartUpTools
 
             await this._error.FlushAsync(cancellationToken);
 
-            return ChildProcess.RunToOutput(
+            return ToolProcess.RunToOutput(
                 path: found,
                 arguments: [values.Command, .. arguments],
                 environment: environment,

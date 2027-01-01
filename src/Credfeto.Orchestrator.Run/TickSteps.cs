@@ -211,12 +211,22 @@ public sealed class TickSteps : ITickSteps
 
     public string? LowestClosingIssue(string command, string pullRequestJson, string repository)
     {
-        ChildOutput output = ChildProcess.ReadFromInputQuietly(
-            path: Encoding.UTF8.GetBytes(command),
-            arguments: Words(command, "predicate", "pr-lowest-closing-issue", "--repo", repository),
-            environment: ProcessEnvironment.ReadOwn(),
+        byte[] toolPath = Encoding.UTF8.GetBytes(command);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = ProcessEnvironment.ReadOwn();
+        IReadOnlyList<ReadOnlyMemory<byte>> toolArguments = Words(
+            command,
+            "predicate",
+            "pr-lowest-closing-issue",
+            "--repo",
+            repository
+        );
+        ReadOnlyMemory<byte> toolInput = Encoding.UTF8.GetBytes(pullRequestJson);
+        ChildOutput output = ToolProcess.ReadFromInputQuietly(
+            path: toolPath,
+            arguments: toolArguments,
+            environment: toolEnvironment,
             blockedSignals: 0,
-            input: Encoding.UTF8.GetBytes(pullRequestJson)
+            input: toolInput
         );
 
         if (output is not { Started: true, Status: 0 })
@@ -236,20 +246,23 @@ public sealed class TickSteps : ITickSteps
         string activity
     )
     {
-        ChildOutput output = ChildProcess.Read(
-            path: Encoding.UTF8.GetBytes(command),
-            arguments: Words(
-                command,
-                "state",
-                "link-pivot-dir",
-                "--issue-dir",
-                issueDirectory,
-                "--pr-dir",
-                pullRequestDirectory,
-                "--activity",
-                activity
-            ),
-            environment: ProcessEnvironment.ReadOwn(),
+        byte[] toolPath = Encoding.UTF8.GetBytes(command);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = ProcessEnvironment.ReadOwn();
+        IReadOnlyList<ReadOnlyMemory<byte>> toolArguments = Words(
+            command,
+            "state",
+            "link-pivot-dir",
+            "--issue-dir",
+            issueDirectory,
+            "--pr-dir",
+            pullRequestDirectory,
+            "--activity",
+            activity
+        );
+        ChildOutput output = ToolProcess.Read(
+            path: toolPath,
+            arguments: toolArguments,
+            environment: toolEnvironment,
             blockedSignals: 0
         );
         string text = Text(output.Output.Span);
@@ -293,20 +306,23 @@ public sealed class TickSteps : ITickSteps
 
     public int RemoveSecrets(string command, string container)
     {
-        return ChildProcess.RunFromNull(
-            path: Encoding.UTF8.GetBytes(command),
-            arguments: Words(
-                command,
-                "podman",
-                "remove-secrets",
-                "--name",
-                "claude-oauth-" + container,
-                "--name",
-                "gh-enterprise-token-" + container,
-                "--name",
-                "kb-mcp-token-" + container
-            ),
-            environment: ProcessEnvironment.ReadOwn(),
+        byte[] toolPath = Encoding.UTF8.GetBytes(command);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = ProcessEnvironment.ReadOwn();
+        IReadOnlyList<ReadOnlyMemory<byte>> toolArguments = Words(
+            command,
+            "podman",
+            "remove-secrets",
+            "--name",
+            "claude-oauth-" + container,
+            "--name",
+            "gh-enterprise-token-" + container,
+            "--name",
+            "kb-mcp-token-" + container
+        );
+        return ToolProcess.RunFromNull(
+            path: toolPath,
+            arguments: toolArguments,
+            environment: toolEnvironment,
             blockedSignals: 0
         );
     }

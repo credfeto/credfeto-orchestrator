@@ -130,13 +130,13 @@ public sealed partial class WorkTools
             .. arguments.Skip(1),
         ];
         ChildOutput output = quiet
-            ? ChildProcess.ReadQuietly(
+            ? ToolProcess.ReadQuietly(
                 path: Bytes(context.Command),
                 arguments: Words(words),
                 environment: ProcessEnvironment.ReadOwn(),
                 blockedSignals: 0
             )
-            : ChildProcess.Read(
+            : ToolProcess.Read(
                 path: Bytes(context.Command),
                 arguments: Words(words),
                 environment: ProcessEnvironment.ReadOwn(),
@@ -241,7 +241,7 @@ public sealed partial class WorkTools
     // _git_tool_did: whether git succeeded; a status that is not git's answer warns that the write was not done
     private bool GitWrite(WorkContext context, IReadOnlyList<string> arguments, string what)
     {
-        int status = ChildProcess.RunFromNull(
+        int status = ToolProcess.RunFromNull(
             path: Bytes(context.Command),
             arguments: Words([context.Command, "git", .. arguments]),
             environment: ProcessEnvironment.ReadOwn(),

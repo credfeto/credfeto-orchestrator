@@ -76,20 +76,22 @@ public sealed partial class PullRequestPathSteps
         _ = PullRequestRead.Plain(text: request.FetchDelay.Span, value: out int delay);
         for (int attempt = 1; attempt <= attempts; ++attempt)
         {
-            ChildOutput output = ChildProcess.Capture(
+            IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = this.WithMcp(request);
+            IReadOnlyList<ReadOnlyMemory<byte>> toolArguments = Words(
+                Text(request.Command),
+                "github-api",
+                "issue",
+                "view",
+                request.NumberText,
+                "--repo",
+                Text(request.RepositoryFull),
+                "--json",
+                "title,body,state,labels,comments,assignees,milestone"
+            );
+            ChildOutput output = ToolProcess.Capture(
                 path: request.Command.Span,
-                arguments: Words(
-                    Text(request.Command),
-                    "github-api",
-                    "issue",
-                    "view",
-                    request.NumberText,
-                    "--repo",
-                    Text(request.RepositoryFull),
-                    "--json",
-                    "title,body,state,labels,comments,assignees,milestone"
-                ),
-                environment: this.WithMcp(request),
+                arguments: toolArguments,
+                environment: toolEnvironment,
                 blockedSignals: 0
             );
 
@@ -110,12 +112,15 @@ public sealed partial class PullRequestPathSteps
     public (string State, bool Blocked)? IssueFields(PullRequestPathRequest request, ReadOnlyMemory<byte> issueJson)
     {
         string command = Text(request.Command);
-        ChildOutput output = ChildProcess.ReadFromInput(
+        IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = this.WithMcp(request);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolArguments = Words(command, "discovery", "issue-fields");
+        ReadOnlyMemory<byte> toolInput = issueJson.ToArray();
+        ChildOutput output = ToolProcess.ReadFromInput(
             path: request.Command.Span,
-            arguments: Words(command, "discovery", "issue-fields"),
-            environment: this.WithMcp(request),
+            arguments: toolArguments,
+            environment: toolEnvironment,
             blockedSignals: 0,
-            input: issueJson.ToArray()
+            input: toolInput
         );
         string cannot = ": cannot read the Issue's fields";
 
@@ -284,7 +289,7 @@ public sealed partial class PullRequestPathSteps
     // The tool, stdin /dev/null, stderr this process's and its stdout read, the MCP URL assigned
     private ChildOutput Tool(PullRequestPathRequest request, IReadOnlyList<string> arguments)
     {
-        return ChildProcess.Read(
+        return ToolProcess.Read(
             path: request.Command.Span,
             arguments: Words([Text(request.Command), .. arguments]),
             environment: this.WithMcp(request),
@@ -296,7 +301,7 @@ public sealed partial class PullRequestPathSteps
     // whether it exited 0
     private bool GitHubCli(PullRequestPathRequest request, IReadOnlyList<string> arguments)
     {
-        ChildOutput output = ChildProcess.Capture(
+        ChildOutput output = ToolProcess.Capture(
             path: request.Command.Span,
             arguments: Words([Text(request.Command), "github-api", .. arguments]),
             environment: this.WithMcp(request),

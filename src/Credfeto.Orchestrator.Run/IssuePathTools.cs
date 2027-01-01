@@ -222,7 +222,7 @@ public sealed partial class IssuePathTools : IIssuePathTools
         );
         IReadOnlyList<ReadOnlyMemory<byte>> environment = ProcessEnvironment.ReadOwn();
         byte[] input = Bytes(text + "\n");
-        ChildOutput output = ChildProcess.ReadFromInputQuietly(
+        ChildOutput output = ToolProcess.ReadFromInputQuietly(
             path: command,
             arguments: arguments,
             environment: environment,
@@ -268,7 +268,7 @@ public sealed partial class IssuePathTools : IIssuePathTools
             "--jq",
             "[.labels[].name] | index(\"Blocked\") != null"
         );
-        ChildOutput output = ChildProcess.Capture(
+        ChildOutput output = ToolProcess.Capture(
             path: Bytes(request.Command),
             arguments: arguments,
             environment: WithMcp(request),
@@ -310,7 +310,7 @@ public sealed partial class IssuePathTools : IIssuePathTools
             "--body",
             body
         );
-        _ = ChildProcess.Run(
+        _ = ToolProcess.Run(
             path: Bytes(request.Command),
             arguments: arguments,
             environment: WithMcp(request),
@@ -322,7 +322,7 @@ public sealed partial class IssuePathTools : IIssuePathTools
     // The GitHub write bash made with gh (the tool's github-api since #2348), its stdout and stderr thrown away
     private static void GitHubCli(IssuePathRequest request, IReadOnlyList<string> arguments)
     {
-        _ = ChildProcess.Run(
+        _ = ToolProcess.Run(
             path: Bytes(request.Command),
             arguments: Words([request.Command, "github-api", .. arguments]),
             environment: WithMcp(request),

@@ -57,14 +57,16 @@ public sealed class TickBoardTools : ITickBoardTools
     public SessionOutput Tool(IReadOnlyList<string> arguments)
     {
         string command = this._settings.OrchestratorCmd;
-        ChildOutput output = ChildProcess.Read(
-            path: Bytes(command),
+        byte[] toolPath = Bytes(command);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = ChildEnvironment.WithTemporaryAssignment(
+            environment: ProcessEnvironment.ReadOwn(),
+            name: MCP_URL_VARIABLE,
+            value: Bytes(this._settings.OrchestratorCfwfMcpEndpoint)
+        );
+        ChildOutput output = ToolProcess.Read(
+            path: toolPath,
             arguments: Words([command, .. arguments]),
-            environment: ChildEnvironment.WithTemporaryAssignment(
-                environment: ProcessEnvironment.ReadOwn(),
-                name: MCP_URL_VARIABLE,
-                value: Bytes(this._settings.OrchestratorCfwfMcpEndpoint)
-            ),
+            environment: toolEnvironment,
             blockedSignals: 0
         );
 
