@@ -14,40 +14,7 @@ namespace Credfeto.Orchestrator.Commands.Tests;
 // --jq output refuse such a response, which gh itself fails on, while answering one that holds U+FFFD as a character
 public sealed class DiscoveryResponseBytesTests : TestBase
 {
-    private const string OPTION_ID = "f75ad846";
     private const string REPLACEMENT = "�";
-
-    // The bytes put in a repository name, and the text jq 1.8.2 printed for them
-    [Theory]
-    [InlineData("c0af", REPLACEMENT + REPLACEMENT)]
-    [InlineData("eda080", REPLACEMENT)]
-    [InlineData("f4908080", REPLACEMENT)]
-    [InlineData("e080af", REPLACEMENT)]
-    [InlineData("8080", REPLACEMENT + REPLACEMENT)]
-    [InlineData("f888808080", REPLACEMENT + REPLACEMENT + REPLACEMENT + REPLACEMENT + REPLACEMENT)]
-    [InlineData("e282", REPLACEMENT)]
-    [InlineData("f09f98", REPLACEMENT)]
-    [InlineData("fffe", REPLACEMENT + REPLACEMENT)]
-    [InlineData("e282e282ac", REPLACEMENT + "€")]
-    [InlineData("c3", REPLACEMENT)]
-    [InlineData("efbfbd", REPLACEMENT)]
-    public async Task TheApprovedItemsReadBytesAsJqDoesAsync(string sequence, string printed)
-    {
-        byte[] page = Concat(
-            "{\"data\":{\"node\":{\"items\":{\"pageInfo\":{\"endCursor\":null,\"hasNextPage\":false},\"nodes\":"
-                + "[{\"content\":{\"number\":7,\"repository\":{\"nameWithOwner\":\"o/r",
-            Convert.FromHexString(sequence),
-            "x\"}},\"fieldValues\":{\"nodes\":[{\"optionId\":\"" + OPTION_ID + "\"}]}}]}}}}"
-        );
-
-        Result result = await this.RunAsync(
-            args: ["discovery", "board-approved-items", "--option-id", OPTION_ID],
-            stdin: page
-        );
-
-        Assert.Equal(expected: 0, actual: result.ExitCode);
-        Assert.Equal(expected: "false\nfalse\no/r" + printed + "x/7\n", actual: result.Output);
-    }
 
     [Theory]
     [InlineData("board-response-field", "--field", "node-id")]

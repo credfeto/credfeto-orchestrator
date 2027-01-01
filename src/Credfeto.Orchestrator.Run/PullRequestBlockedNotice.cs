@@ -12,8 +12,8 @@ namespace Credfeto.Orchestrator.Run;
 // drives, as that oneshot's bash ran notify_discord_blocked_item "PullRequest" <number> (lib/discord): the webhook list
 // bash resolved, the marker's [ -f ], gh's pr view of the title, labels and comments, the tool's discord item-field and
 // slice reads of them and its checks priority-for-labels, the Workflow-board sub-status as board_substatus_for_item
-// (lib/workflow-board) gives it from bash's per-tick board caches (the paged board listing, gh's and the tool's
-// board-item-statuses reads, and the item's own card, gh's and the tool's board-item-card read), the tool's discord
+// (lib/workflow-board) gives it from the tool's board listing and the item's own card (its github board-items and
+// board-item-status reads through the cfwf MCP, since slice 135), the tool's discord
 // payload blocked-item, a post to each webhook (in this process since slice 132), mkdir -p of the session directory and the marker. Each command runs with
 // the child's environment, in its working directory, with the signal mask and dispositions bash's children got, its
 // output going where bash's went, and lib's warning lines are printed here, in bash's order: those before the payload
