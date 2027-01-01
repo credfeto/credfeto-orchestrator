@@ -221,7 +221,7 @@ public sealed class RunCommandRunner
 
         if (startUp is not null)
         {
-            // The commands the checks run (gpg, ssh-add) get the signal dispositions and open-files limit bash's
+            // The commands the checks run (gpg) get the signal dispositions and open-files limit bash's
             // children got, so they are put back before the checks, not only before the exec
             string? notRestored = this.Restore(command);
 

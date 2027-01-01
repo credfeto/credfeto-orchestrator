@@ -55,10 +55,15 @@ public interface IStartUpTools
     );
 
     // The exit status bash gave the command (ChildCommand): gpg for the
-    // signing key check and ssh-add for preload_ssh_keys, found in PATH as bash finds a command, run with the
+    // signing key check, found in PATH as bash finds a command, run with the
     // environment bash gave it after load_env_config (ChildEnvironment) and the signal mask bash's children had
     // (ChildProcess)
     ValueTask<int> CommandAsync(ChildCommand command, CancellationToken cancellationToken);
+
+    // The exit status of preload_ssh_keys' ssh-add -q, which runs in this process (SshKeyPreloader, slice 138 of 140):
+    // the agent's socket and the security key provider are SSH_AUTH_SOCK and SSH_SK_PROVIDER (else "internal") as the
+    // environment bash gave ssh-add held them (ChildEnvironment)
+    ValueTask<int> PreloadSshKeysAsync(EnvSettings settings, CancellationToken cancellationToken);
 
     // The exit status of credfeto-orchestrator agent ssh-key-state --socket <socket>, which prints nothing (bash sent
     // its output and errors to /dev/null)

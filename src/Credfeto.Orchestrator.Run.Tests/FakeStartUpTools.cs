@@ -10,8 +10,8 @@ using Credfeto.Orchestrator.State;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // Answers the start-up checks' commands from tables and records each call: "config <args>", "git <dir> <args>",
-// "stop <socket> <user>", "behind <dir>", "discord <args>" (the arguments), "post <payload> <url>", "<command> <args> >null|2>null" (gpg,
-// ssh-add and how their output went), "keys <socket>", "record <dir> <path> <content>", "mkdir <dir>",
+// "stop <socket> <user>", "behind <dir>", "discord <args>" (the arguments), "post <payload> <url>", "<command> <args> >null|2>null" (gpg
+// and how its output went), "preload" (the ssh-add -q preload), "keys <socket>", "record <dir> <path> <content>", "mkdir <dir>",
 // "write <path> <content>" (files read are not recorded), "tool <args>" (the tool run as a process, slice 115 of ~122;
 // a command run with a here-string on its stdin ends " <here")
 internal sealed class FakeStartUpTools : IStartUpTools
@@ -35,11 +35,14 @@ internal sealed class FakeStartUpTools : IStartUpTools
 
     public HashSet<string> Unwritable { get; } = [with(StringComparer.Ordinal)];
 
-    // Each command's status (gpg, ssh-add), 0 when not given
+    // Each command's status (gpg), 0 when not given
     public Dictionary<string, int> CommandStatuses { get; } = [with(StringComparer.Ordinal)];
 
     // agent ssh-key-state's status
     public int KeyState { get; init; }
+
+    // The ssh-add -q preload's status
+    public int PreloadStatus { get; init; }
 
     // The paths [ -S ] takes
     public HashSet<string> Sockets { get; } = [with(StringComparer.Ordinal)];
@@ -346,6 +349,13 @@ internal sealed class FakeStartUpTools : IStartUpTools
         this.Calls.Add("keys " + Encoding.UTF8.GetString(socket.Span));
 
         return ValueTask.FromResult(this.KeyState);
+    }
+
+    public ValueTask<int> PreloadSshKeysAsync(EnvSettings settings, CancellationToken cancellationToken)
+    {
+        this.Calls.Add("preload");
+
+        return ValueTask.FromResult(this.PreloadStatus);
     }
 
     public bool IsSocket(ReadOnlyMemory<byte> path)

@@ -250,16 +250,15 @@ public sealed class HostChecksTests : TestBase
         );
 
         Assert.True(condition: carryOn, userMessage: "the run carries on");
-        Assert.Equal(expected: ["keys " + SOCKET, "ssh-add -q 2>null"], actual: tools.Calls.Skip(2).ToList());
+        Assert.Equal(expected: ["keys " + SOCKET, "preload"], actual: tools.Calls.Skip(2).ToList());
         Assert.Empty(log.Lines);
     }
 
     [Fact]
     public async Task KeysThatCannotBeLoadedAreNoticedAndDieAsync()
     {
-        FakeStartUpTools tools = new() { KeyState = 1 };
+        FakeStartUpTools tools = new() { KeyState = 1, PreloadStatus = 1 };
         tools.Sockets.Add(SOCKET);
-        tools.CommandStatuses["ssh-add"] = 1;
 
         (bool carryOn, FakeBashLog log) = await this.RunAsync(
             tools: tools,

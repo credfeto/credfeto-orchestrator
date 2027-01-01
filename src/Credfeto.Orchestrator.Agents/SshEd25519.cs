@@ -50,6 +50,18 @@ public static class SshEd25519
         return r.SequenceEqual(check.Encode());
     }
 
+    // The public key of a 32-byte seed as RFC 8032 derives it (and OpenSSL with it): the seed's SHA-512, its first
+    // half clamped, times B
+    internal static byte[] PublicKey(ReadOnlySpan<byte> seed)
+    {
+        byte[] hash = SHA512.HashData(seed);
+        hash[0] &= 248;
+        hash[31] &= 127;
+        hash[31] |= 64;
+
+        return Base.Multiply(LittleEndian(hash.AsSpan(start: 0, length: KeyBytes))).Encode();
+    }
+
     private static bool TryDecode(ReadOnlySpan<byte> encoded, [NotNullWhen(true)] out SshEdwardsPoint? point)
     {
         Span<byte> bytes = stackalloc byte[KeyBytes];

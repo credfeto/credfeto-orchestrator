@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace Credfeto.Orchestrator.State;
 
-// What statx(2) says of a file for the shell steps: the type and permission bits, the link count, owner, group, the
+// What statx(2) says of a file for the shell steps: the type and permission bits, the link count, owner, group, size, the
 // inode and device it is (so two names can be told apart from one file), and its access and modification times
 [StructLayout(LayoutKind.Auto)]
 [DebuggerDisplay("Mode={Mode}, Inode={Inode}")]
@@ -35,12 +35,16 @@ public readonly record struct ShellFileStatus(
     private const int OWNER_OFFSET = 20;
     private const int GROUP_OFFSET = 24;
     private const int MODE_OFFSET = 28;
+    private const int SIZE_OFFSET = 40;
     private const int INODE_OFFSET = 32;
     private const int ACCESS_OFFSET = 64;
     private const int MODIFY_OFFSET = 112;
     private const int DEVICE_MAJOR_OFFSET = 136;
     private const int DEVICE_MINOR_OFFSET = 140;
     private const int NANOSECONDS = 8;
+
+    // The size in bytes (stx_size)
+    public ulong Size { get; init; }
 
     public bool IsRegularFile => (this.Mode & TYPE_BITS) == REGULAR_FILE;
 
@@ -81,6 +85,9 @@ public readonly record struct ShellFileStatus(
             AccessNanoseconds: MemoryMarshal.Read<uint>(buffer[(ACCESS_OFFSET + NANOSECONDS)..]),
             ModifySeconds: MemoryMarshal.Read<long>(buffer[MODIFY_OFFSET..]),
             ModifyNanoseconds: MemoryMarshal.Read<uint>(buffer[(MODIFY_OFFSET + NANOSECONDS)..])
-        );
+        )
+        {
+            Size = MemoryMarshal.Read<ulong>(buffer[SIZE_OFFSET..]),
+        };
     }
 }

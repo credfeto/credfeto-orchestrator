@@ -258,6 +258,11 @@ public static partial class UnixFiles
         return EffectiveUserId();
     }
 
+    public static uint RealUser()
+    {
+        return RealUserId();
+    }
+
     public static string Describe(int error)
     {
         return Marshal.GetPInvokeErrorMessage(error);
@@ -817,6 +822,11 @@ public static partial class UnixFiles
     [LibraryImport("libc", EntryPoint = "write", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial nint Write(int descriptor, ReadOnlySpan<byte> buffer, nint length);
+
+    // SetLastError only so the generator writes a stub here rather than a bare DllImport (CA1060); getuid never fails
+    [LibraryImport("libc", EntryPoint = "getuid", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial uint RealUserId();
 
     // SetLastError only so the generator writes a stub here rather than a bare DllImport (CA1060); geteuid never fails
     [LibraryImport("libc", EntryPoint = "geteuid", SetLastError = true)]
