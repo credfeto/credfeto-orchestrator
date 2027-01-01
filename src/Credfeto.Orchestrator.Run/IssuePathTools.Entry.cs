@@ -57,12 +57,16 @@ public sealed partial class IssuePathTools
 
     public IssueFields? IssueFields(IssuePathRequest request, string issueJson)
     {
-        ChildOutput output = ChildProcess.ReadFromInput(
-            path: Bytes(request.Command),
-            arguments: Words(request.Command, "discovery", ISSUE_FIELDS),
-            environment: WithMcp(request),
+        byte[] toolPath = Bytes(request.Command);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = WithMcp(request);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolArguments = Words(request.Command, "discovery", ISSUE_FIELDS);
+        ReadOnlyMemory<byte> toolInput = Bytes(issueJson);
+        ChildOutput output = ToolProcess.ReadFromInput(
+            path: toolPath,
+            arguments: toolArguments,
+            environment: toolEnvironment,
             blockedSignals: 0,
-            input: Bytes(issueJson)
+            input: toolInput
         );
         string prefix = request.Command + " discovery " + ISSUE_FIELDS;
         int status = Status(output);
@@ -104,12 +108,22 @@ public sealed partial class IssuePathTools
 
     public string? IssueStandOff(IssuePathRequest request)
     {
-        ChildOutput output = ChildProcess.ReadFromInput(
-            path: Bytes(request.Command),
-            arguments: Words(request.Command, "discovery", ISSUE_STANDOFF, "--me", request.Me),
-            environment: ProcessEnvironment.ReadOwn(),
+        byte[] toolPath = Bytes(request.Command);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = ProcessEnvironment.ReadOwn();
+        IReadOnlyList<ReadOnlyMemory<byte>> toolArguments = Words(
+            request.Command,
+            "discovery",
+            ISSUE_STANDOFF,
+            "--me",
+            request.Me
+        );
+        ReadOnlyMemory<byte> toolInput = Bytes(request.IssueJson);
+        ChildOutput output = ToolProcess.ReadFromInput(
+            path: toolPath,
+            arguments: toolArguments,
+            environment: toolEnvironment,
             blockedSignals: 0,
-            input: Bytes(request.IssueJson)
+            input: toolInput
         );
         string prefix = request.Command + " discovery " + ISSUE_STANDOFF;
         const string cannotTell = " - cannot tell whether someone else holds the Issue";
@@ -167,7 +181,7 @@ public sealed partial class IssuePathTools
             "--delay-secs",
             entry.CollaboratorDelaySeconds.ToString(CultureInfo.InvariantCulture),
         ]);
-        ChildOutput output = ChildProcess.Read(
+        ChildOutput output = ToolProcess.Read(
             path: Bytes(request.Command),
             arguments: Words(arguments),
             environment: WithMcp(request),
@@ -269,7 +283,7 @@ public sealed partial class IssuePathTools
     // $(gh <arguments> 2>/dev/null), the tool's github-api since #2348: what it printed when it exited 0, else null
     private static string? GitHubQuietly(IssuePathRequest request, IReadOnlyList<string> arguments)
     {
-        ChildOutput output = ChildProcess.Capture(
+        ChildOutput output = ToolProcess.Capture(
             path: Bytes(request.Command),
             arguments: Words([request.Command, "github-api", .. arguments]),
             environment: WithMcp(request),

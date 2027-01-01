@@ -39,7 +39,7 @@ public sealed partial class IssuePathTools
             "--creator",
             request.Creator
         );
-        ChildOutput output = ChildProcess.ReadFromInput(
+        ChildOutput output = ToolProcess.ReadFromInput(
             path: command,
             arguments: arguments,
             environment: environment,
@@ -100,7 +100,7 @@ public sealed partial class IssuePathTools
     // _github_read_with_orchestrator_cmd: the MCP URL assigned, stdin /dev/null, stderr this process's
     private static (int Status, string Text) GitHubRead(IssuePathRequest request, IReadOnlyList<string> arguments)
     {
-        ChildOutput output = ChildProcess.Read(
+        ChildOutput output = ToolProcess.Read(
             path: Bytes(request.Command),
             arguments: Words([request.Command, "github", .. arguments]),
             environment: WithMcp(request),
@@ -148,7 +148,7 @@ public sealed partial class IssuePathTools
     // _state_tool_read for the Issue: the tool's status and what $(...) kept; a status other than 0 or 1 warns
     private (int Status, string Text) StateRead(IssuePathRequest request, string query, IReadOnlyList<string> more)
     {
-        ChildOutput output = ChildProcess.Read(
+        ChildOutput output = ToolProcess.Read(
             path: Bytes(request.Command),
             arguments: Words([
                 request.Command,
@@ -214,7 +214,7 @@ public sealed partial class IssuePathTools
     // The tool, stdin and stderr /dev/null, its stdout read
     private static ChildOutput ToolQuietly(IssuePathRequest request, IReadOnlyList<string> arguments)
     {
-        return ChildProcess.ReadQuietly(
+        return ToolProcess.ReadQuietly(
             path: Bytes(request.Command),
             arguments: Words([request.Command, .. arguments]),
             environment: ProcessEnvironment.ReadOwn(),
@@ -225,7 +225,7 @@ public sealed partial class IssuePathTools
     // The tool with stdin /dev/null, stdout and stderr this process's: its status
     private static int FromNull(IssuePathRequest request, IReadOnlyList<string> arguments)
     {
-        return ChildProcess.RunFromNull(
+        return ToolProcess.RunFromNull(
             path: Bytes(request.Command),
             arguments: Words([request.Command, .. arguments]),
             environment: ProcessEnvironment.ReadOwn(),

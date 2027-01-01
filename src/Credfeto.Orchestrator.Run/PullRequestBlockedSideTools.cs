@@ -58,7 +58,7 @@ public sealed class PullRequestBlockedSideTools : IPullRequestBlockedSideTools
         ReadOnlyMemory<byte> input
     )
     {
-        return ChildProcess.ReadFromInputQuietly(
+        return ToolProcess.ReadFromInputQuietly(
             path: path,
             arguments: arguments,
             environment: environment,
@@ -73,7 +73,7 @@ public sealed class PullRequestBlockedSideTools : IPullRequestBlockedSideTools
         IReadOnlyList<ReadOnlyMemory<byte>> environment
     )
     {
-        return ChildProcess.ReadQuietly(
+        return ToolProcess.ReadQuietly(
             path: path,
             arguments: arguments,
             environment: environment,
@@ -106,7 +106,7 @@ public sealed class PullRequestBlockedSideTools : IPullRequestBlockedSideTools
         bool discardOutput
     )
     {
-        return ChildProcess.Run(
+        return ToolProcess.Run(
             path: path,
             arguments: arguments,
             environment: environment,

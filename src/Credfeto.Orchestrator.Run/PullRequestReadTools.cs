@@ -88,7 +88,7 @@ public sealed class PullRequestReadTools : IPullRequestReadTools
         IReadOnlyList<ReadOnlyMemory<byte>> environment
     )
     {
-        return ChildProcess.Capture(
+        return ToolProcess.Capture(
             path: path,
             arguments: arguments,
             environment: environment,
@@ -119,7 +119,7 @@ public sealed class PullRequestReadTools : IPullRequestReadTools
 
         try
         {
-            return ChildProcess.RunPipedToOutput(
+            return ToolProcess.RunPipedToOutput(
                 path: path,
                 arguments: arguments,
                 environment: environment,

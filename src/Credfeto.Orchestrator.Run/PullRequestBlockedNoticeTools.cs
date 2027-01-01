@@ -71,7 +71,7 @@ public sealed class PullRequestBlockedNoticeTools : IPullRequestBlockedNoticeToo
         IReadOnlyList<ReadOnlyMemory<byte>> environment
     )
     {
-        return ChildProcess.Capture(
+        return ToolProcess.Capture(
             path: path,
             arguments: arguments,
             environment: environment,
@@ -98,7 +98,7 @@ public sealed class PullRequestBlockedNoticeTools : IPullRequestBlockedNoticeToo
 
         try
         {
-            return ChildProcess.ReadFromDescriptorQuietly(
+            return ToolProcess.ReadFromDescriptorQuietly(
                 path: path,
                 arguments: arguments,
                 environment: environment,
@@ -119,7 +119,7 @@ public sealed class PullRequestBlockedNoticeTools : IPullRequestBlockedNoticeToo
         ReadOnlyMemory<byte> input
     )
     {
-        return ChildProcess.ReadFromInputQuietly(
+        return ToolProcess.ReadFromInputQuietly(
             path: path,
             arguments: arguments,
             environment: environment,
@@ -135,7 +135,7 @@ public sealed class PullRequestBlockedNoticeTools : IPullRequestBlockedNoticeToo
         ReadOnlyMemory<byte> input
     )
     {
-        return ChildProcess.ReadFromInputQuietlyAsynchronously(
+        return ToolProcess.ReadFromInputQuietlyAsynchronously(
             path: path,
             arguments: arguments,
             environment: environment,

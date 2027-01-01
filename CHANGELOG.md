@@ -196,6 +196,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): the tool drops its unused board page reads (slice 136 of 140)
 - .NET rewrite (#252): podman runs under an in-process timeout, not coreutils (slice 137 of 140)
 - .NET rewrite (#252): the tool preloads SSH keys itself, not via ssh-add -q (slice 138 of 140)
+- .NET rewrite (#252): the tool calls its own commands directly (slice 138 of 140, part 2)
 ### Deployment Changes
 
 <!--

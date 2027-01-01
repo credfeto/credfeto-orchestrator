@@ -271,7 +271,7 @@ public sealed partial class SessionTools : ISessionTools
             words.Add(Bytes(argument));
         }
 
-        ChildOutput output = ChildProcess.Shell(
+        ChildOutput output = ToolProcess.Shell(
             path: path,
             arguments: words,
             environment: environment,
