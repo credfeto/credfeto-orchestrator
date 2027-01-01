@@ -192,6 +192,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - cache-gh-lookups hook, the gh command-blocklist entry and the entrypoint gh lookup (#2363)
 - create-project and lib/project-status: the workflow MCP creates boards on first use (#2327)
 - Agent images no longer ship gh; the token broker serves only MCP headers (#2366)
+- .NET rewrite (#252): the tool drops its unused board page reads (slice 136 of 140)
 ### Deployment Changes
 
 <!--
