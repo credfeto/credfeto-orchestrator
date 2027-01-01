@@ -32,15 +32,9 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
 
     private const string REASON_SLICE = "here " + TOOL + "discord slice --max-length 900";
 
-    private const string PAGE = "capture " + TOOL + "github-api api graphql -f query=query($p:ID!,$cursor:String)";
+    private const string LISTING = "capture " + TOOL + "github board-items --repo acme/r1";
 
-    private const string CARD =
-        "capture " + TOOL + "github-api api graphql -f query=query($o:String!,$n:String!,$i:Int!)";
-
-    // started as a command of the process substitution bash reads the listing's page from (SIGINT and SIGQUIT ignored)
-    private const string STATUSES = "async " + TOOL + "discovery board-item-statuses";
-
-    private const string CARD_READ = "input " + TOOL + "discovery board-item-card --project-id P1";
+    private const string CARD = "capture " + TOOL + "github board-item-status --repo acme/r1 --pr 5";
 
     private const string CURL = "post {\"embeds\":[]} ";
 
@@ -389,45 +383,23 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
         );
     }
 
-    // fetch_board_item_statuses: each page from the tool's github-api and its read, the cursor of the one before; the pull request's
-    // last entry gives the option id over bash's cached one
+    // fetch_board_item_statuses: the tool's github board-items read of the board; the pull request's card gives the
+    // option id its Status name has, over bash's cached one, with no card read
     [Fact]
-    public static void TheBoardListingIsReadPageByPage()
+    public static void TheBoardListingGivesThePullRequestsOption()
     {
         FakePullRequestBlockedNoticeTools tools = new();
-        tools.GitHub.Enqueue(FakePullRequestBlockedNoticeTools.Output(0, "{\"p\":1}\n"));
-        tools.GitHub.Enqueue(FakePullRequestBlockedNoticeTools.Output(0, "{\"p\":2}"));
-        tools.Discovery.Enqueue(Answer("true\nC1\nlisted\nacme/r1/5\to9\nacme/r1/6\to1\n"));
-        tools.Discovery.Enqueue(Answer("false\n\nlisted\nacme/r1/5\to2\n"));
+        tools.GitHub.Enqueue(
+            Answer("Issue\tacme/r1/5\tReady\nPullRequest\tacme/r1/5\tAI Review\nIssue\tacme/r1/6\tReady\n")
+        );
 
         Assert.Equal(
             expected: @"blocked-notice\0posted\0",
             actual: Take(tools: tools, request: Board() with { CachedOption = "o1"u8.ToArray() })
         );
-        string[] board =
-        [
-            .. tools.Calls.Where(static call =>
-                call.Contains("graphql", StringComparison.Ordinal)
-                || call.Contains("discovery", StringComparison.Ordinal)
-            ),
-        ];
-        Assert.Equal(expected: 4, actual: board.Length);
-        Assert.StartsWith(expectedStartString: PAGE, actualString: board[0], comparisonType: StringComparison.Ordinal);
-        Assert.EndsWith(
-            expectedEndString: " -f p=P1",
-            actualString: board[0],
-            comparisonType: StringComparison.Ordinal
-        );
-        Assert.Equal(expected: STATUSES, actual: board[1]);
-        Assert.EndsWith(
-            expectedEndString: " -f p=P1 -f cursor=C1",
-            actualString: board[2],
-            comparisonType: StringComparison.Ordinal
-        );
-        int first = tools.Inputs.IndexOf("{\"p\":1}");
         Assert.Equal(
-            expected: ["{\"p\":1}", "{\"p\":2}"],
-            actual: tools.Inputs.Skip(first).Take(2),
+            expected: [LISTING],
+            actual: [.. tools.Calls.Where(static call => call.Contains(" github board-", StringComparison.Ordinal))],
             comparer: StringComparer.Ordinal
         );
         Assert.Contains(
@@ -435,75 +407,43 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
             collection: tools.Calls,
             comparer: StringComparer.Ordinal
         );
+        Assert.DoesNotContain(collection: tools.Calls, filter: static call =>
+            call.StartsWith("warn", StringComparison.Ordinal)
+        );
     }
 
-    // The listing's request failing: the warning (held), then the card read, as the listing gave nothing
+    // The listing's read failing: the warning (held), then the card read, as the listing gave nothing
     [Fact]
     public static void AFailedListingFallsBackToTheCard()
     {
         FakePullRequestBlockedNoticeTools tools = new();
-        tools.GitHub.Enqueue(FakePullRequestBlockedNoticeTools.Output(1, "{}"));
-        tools.GitHub.Enqueue(FakePullRequestBlockedNoticeTools.Output(0, "{\"card\":1}\n"));
-        tools.Discovery.Enqueue(Answer("present\no1\n"));
+        tools.GitHub.Enqueue(FakePullRequestBlockedNoticeTools.Output(1, string.Empty));
+        tools.GitHub.Enqueue(Answer("present\tReady\n"));
 
         Assert.Equal(expected: @"blocked-notice\0posted\0", actual: Take(tools: tools, request: Board()));
         string[] after = [.. tools.Calls.Skip(Checks.Length + Reads.Length)];
-        Assert.StartsWith(expectedStartString: PAGE, actualString: after[0], comparisonType: StringComparison.Ordinal);
-        Assert.StartsWith(expectedStartString: CARD, actualString: after[1], comparisonType: StringComparison.Ordinal);
-        Assert.EndsWith(
-            expectedEndString: " -f o=acme -f n=r1 -F i=5",
-            actualString: after[1],
-            comparisonType: StringComparison.Ordinal
-        );
-        Assert.Equal(expected: CARD_READ, actual: after[2]);
-        Assert.Equal(expected: [REASON, REASON_SLICE], actual: after[3..5]);
-        Assert.Equal(expected: "warn fetch_board_item_statuses: GraphQL request failed for acme/r1", actual: after[5]);
+        Assert.Equal(expected: LISTING, actual: after[0]);
+        Assert.Equal(expected: CARD, actual: after[1]);
+        Assert.Equal(expected: [REASON, REASON_SLICE], actual: after[2..4]);
+        Assert.Equal(expected: "warn fetch_board_item_statuses: board read failed for acme/r1", actual: after[4]);
         Assert.Equal(
             expected: Payload(title: "A title", priority: "High", substatus: "Ready", reason: "why"),
-            actual: after[6]
+            actual: after[5]
         );
     }
 
-    // A page claiming more follow but giving no cursor ends the listing: no second page is asked for
+    // A Status name none of the board's options has sets nothing: bash's cached option id stands, no card is read
     [Fact]
-    public static void APageClaimingMoreWithoutACursorEndsTheListing()
+    public static void AListedStatusNoOptionNamesKeepsTheCachedOne()
     {
         FakePullRequestBlockedNoticeTools tools = new();
-        tools.GitHub.Enqueue(FakePullRequestBlockedNoticeTools.Output(0, "{}"));
-        tools.Discovery.Enqueue(Answer("true\n\nlisted\nacme/r1/5\to2\n"));
-
-        Assert.Equal(expected: @"blocked-notice\0posted\0", actual: Take(tools: tools, request: Board()));
-        Assert.Single(collection: tools.Calls, predicate: static call =>
-            call.StartsWith(value: PAGE, comparisonType: StringComparison.Ordinal)
-        );
-        Assert.Single(collection: tools.Calls, predicate: static call => Is(value: call, name: STATUSES));
-        Assert.DoesNotContain(tools.Calls, static call =>
-            call.StartsWith(value: CARD, comparisonType: StringComparison.Ordinal)
-        );
-        Assert.Contains(
-            expected: Payload(title: "A title", priority: "High", substatus: "AI Review", reason: "why"),
-            collection: tools.Calls,
-            comparer: StringComparer.Ordinal
-        );
-    }
-
-    // The listing giving the item with no option overrides the cached option, so the card is read
-    [Fact]
-    public static void AListedItemWithoutAnOptionOverridesTheCachedOne()
-    {
-        FakePullRequestBlockedNoticeTools tools = new();
-        tools.GitHub.Enqueue(FakePullRequestBlockedNoticeTools.Output(0, "{}"));
-        tools.GitHub.Enqueue(FakePullRequestBlockedNoticeTools.Output(0, "{\"card\":1}\n"));
-        tools.Discovery.Enqueue(Answer("false\n\nlisted\nacme/r1/5\t\n"));
-        tools.Discovery.Enqueue(Answer("present\no2\n"));
+        tools.GitHub.Enqueue(Answer("PullRequest\tacme/r1/5\tNowhere\n"));
 
         Assert.Equal(
             expected: @"blocked-notice\0posted\0",
-            actual: Take(tools: tools, request: Board() with { CachedOption = "o1"u8.ToArray() })
+            actual: Take(tools: tools, request: Board() with { CachedOption = "o2"u8.ToArray() })
         );
-        Assert.Contains(tools.Calls, static call =>
-            call.StartsWith(value: CARD, comparisonType: StringComparison.Ordinal)
-        );
+        Assert.DoesNotContain(collection: tools.Calls, filter: static call => Is(value: call, name: CARD));
         Assert.Contains(
             expected: Payload(title: "A title", priority: "High", substatus: "AI Review", reason: "why"),
             collection: tools.Calls,
@@ -511,106 +451,84 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
         );
     }
 
-    // An empty page after the first, or one claiming more follow, is warned about
-    [Theory]
-    [InlineData("true\nC1\nempty\n", "false\n\nempty\n", 2)]
-    [InlineData("false\n\nempty\n", "", 0)]
-    [InlineData("true\n\nempty\n", "", 1)]
-    public static void AnEmptyPageIsWarnedAbout(string first, string second, int warnings)
+    // An empty board lists no cards and is not warned about
+    [Fact]
+    public static void AnEmptyListingIsNotWarnedAbout()
     {
         FakePullRequestBlockedNoticeTools tools = new();
-        tools.GitHub.Enqueue(FakePullRequestBlockedNoticeTools.Output(0, "{}"));
-        tools.GitHub.Enqueue(FakePullRequestBlockedNoticeTools.Output(0, "{}"));
-        tools.Discovery.Enqueue(Answer(first));
-        tools.Discovery.Enqueue(Answer(second));
+        tools.GitHub.Enqueue(Answer(string.Empty));
 
         _ = Take(tools: tools, request: Board() with { CachedPresence = "absent"u8.ToArray() });
 
-        Assert.Equal(
-            expected: warnings,
-            actual: tools.Calls.Count(static call =>
-                StringComparer.Ordinal.Equals(
-                    x: call,
-                    y: "warn fetch_board_item_statuses: board listing for acme/r1 returned an empty page - falling back "
-                        + "to per-item reads for misses"
-                )
-            )
+        Assert.DoesNotContain(collection: tools.Calls, filter: static call =>
+            call.StartsWith("warn", StringComparison.Ordinal)
+        );
+        Assert.Contains(
+            expected: Payload(title: "A title", priority: "High", substatus: "Unknown", reason: "why"),
+            collection: tools.Calls,
+            comparer: StringComparer.Ordinal
         );
     }
 
-    // _discovery_tool_read: a status other than 0, or an answer its pattern does not match, is warned about and gives
-    // nothing
+    // A listing the tick cannot read (a line without three tab-separated fields, an unknown kind, an empty field) is
+    // warned about and gives nothing
     [Theory]
-    [InlineData(3, "", "warn /opt/tool discovery board-item-statuses could not read the response (exit 3)")]
-    [InlineData(
-        0,
-        "maybe\n\nlisted\n",
-        "warn /opt/tool discovery board-item-statuses printed an answer the shell cannot read"
-    )]
-    [InlineData(
-        0,
-        "true\nC\nlisted\nk\n",
-        "warn /opt/tool discovery board-item-statuses printed an answer the shell cannot read"
-    )]
-    [InlineData(
-        0,
-        "true\nC\nlisted\n\tv\n",
-        "warn /opt/tool discovery board-item-statuses printed an answer the shell cannot read"
-    )]
-    [InlineData(
-        0,
-        "true\nC\nlisted\nk\tv\tw\n",
-        "warn /opt/tool discovery board-item-statuses printed an answer the shell cannot read"
-    )]
-    [InlineData(
-        0,
-        "true\nC\nlisted",
-        "warn /opt/tool discovery board-item-statuses printed an answer the shell cannot read"
-    )]
-    public static void AnAnswerTheShellCannotReadIsWarnedAbout(int status, string answer, string warning)
+    [InlineData("PullRequest\tacme/r1/5\n")]
+    [InlineData("Thing\tacme/r1/5\tReady\n")]
+    [InlineData("PullRequest\t\tReady\n")]
+    [InlineData("PullRequest\tacme/r1/5\t\n")]
+    [InlineData("PullRequest\tacme/r1/5\tReady\tx\n")]
+    [InlineData("\n")]
+    [InlineData("Issue\tacme/r1/6\tReady\n\nPullRequest\tacme/r1/5\tReady\n")]
+    public static void AListingTheTickCannotReadIsWarnedAbout(string answer)
     {
         FakePullRequestBlockedNoticeTools tools = new();
-        tools.GitHub.Enqueue(FakePullRequestBlockedNoticeTools.Output(0, "{}"));
-        tools.Discovery.Enqueue(FakePullRequestBlockedNoticeTools.Output(status, answer));
+        tools.GitHub.Enqueue(Answer(answer));
 
         Assert.Equal(
             expected: @"blocked-notice\0posted\0",
             actual: Take(tools: tools, request: Board() with { CachedPresence = "absent"u8.ToArray() })
         );
         Assert.Equal(
-            expected: [warning],
+            expected:
+            [
+                "warn fetch_board_item_statuses: the board read for acme/r1 printed an answer that cannot be read",
+            ],
             actual: [.. tools.Calls.Where(static call => call.StartsWith("warn", StringComparison.Ordinal))],
             comparer: StringComparer.Ordinal
         );
-        Assert.Equal(
-            expected: 1,
-            actual: tools.Calls.Count(static call => call.StartsWith(PAGE, StringComparison.Ordinal))
+        Assert.Contains(
+            expected: Payload(title: "A title", priority: "High", substatus: "Unknown", reason: "why"),
+            collection: tools.Calls,
+            comparer: StringComparer.Ordinal
         );
     }
 
-    // _wf_read_item_card: the option id after the presence line, none for absent, unknown or a present card without one,
-    // as the tool prints them (present and its id each on a line; absent and unknown with an empty second line); an
-    // answer outside bash's pattern (a newline too many or too few) is warned about and gives none
+    // _wf_lookup_item_on_board: the tool's github board-item-status read of the card, the option id its Status name
+    // has (none for absent, no Status or a name no option has); an answer the tick cannot read is warned about and
+    // gives none, and a failed read gives none quietly
     [Theory]
-    [InlineData("present\no2\n", "AI Review", false)]
-    [InlineData("present\n\n", "Unknown", false)]
-    [InlineData("absent\n\n", "Unknown", false)]
-    [InlineData("unknown\n\n", "Unknown", false)]
-    [InlineData("present\no2\n\n", "Unknown", true)]
-    [InlineData("present\n\n\n", "Unknown", true)]
-    [InlineData("present\no2", "Unknown", true)]
-    [InlineData("present\n", "Unknown", true)]
-    [InlineData("absent\n", "Unknown", true)]
-    public static void TheCardGivesItsOptionId(string answer, string name, bool warned)
+    [InlineData(0, "present\tAI Review\n", "AI Review", false)]
+    [InlineData(0, "present\tAI Review", "AI Review", false)]
+    [InlineData(0, "present\tLater\n", "AI Review", false)]
+    [InlineData(0, "present\t\n", "Unknown", false)]
+    [InlineData(0, "present\tNowhere\n", "Unknown", false)]
+    [InlineData(0, "absent\n", "Unknown", false)]
+    [InlineData(1, "present\tReady\n", "Unknown", false)]
+    [InlineData(0, "present\n", "Unknown", true)]
+    [InlineData(0, "present\tA\tB\n", "Unknown", true)]
+    [InlineData(0, "unknown\n", "Unknown", true)]
+    [InlineData(0, "absent\n\n", "Unknown", true)]
+    public static void TheCardGivesItsOptionId(int status, string answer, string name, bool warned)
     {
         FakePullRequestBlockedNoticeTools tools = new();
-        tools.GitHub.Enqueue(FakePullRequestBlockedNoticeTools.Output(0, "{}"));
-        tools.Discovery.Enqueue(FakePullRequestBlockedNoticeTools.Output(0, answer));
+        tools.GitHub.Enqueue(FakePullRequestBlockedNoticeTools.Output(status, answer));
 
         Assert.Equal(
             expected: @"blocked-notice\0posted\0",
             actual: Take(tools: tools, request: Board() with { Fetched = "1"u8.ToArray() })
         );
+        Assert.Contains(expected: CARD, collection: tools.Calls, comparer: StringComparer.Ordinal);
         Assert.Contains(
             expected: Payload(title: "A title", priority: "High", substatus: name, reason: "why"),
             collection: tools.Calls,
@@ -619,9 +537,9 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
         Assert.Equal(
             expected: warned,
             actual: tools.Calls.Exists(static call =>
-                call.EndsWith(
-                    " discovery board-item-card printed an answer the shell cannot read",
-                    StringComparison.Ordinal
+                StringComparer.Ordinal.Equals(
+                    x: call,
+                    y: "warn board-item-status: the card read for acme/r1 printed an answer that cannot be read"
                 )
             )
         );
@@ -643,25 +561,27 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
 
         Assert.Equal(expected: @"blocked-notice\0posted\0", actual: Take(tools: tools, request: request));
         Assert.DoesNotContain(collection: tools.Calls, filter: static call =>
-            call.Contains("graphql", StringComparison.Ordinal)
+            call.Contains(" github board-", StringComparison.Ordinal)
         );
     }
 
-    // A NUL in a board read: bash's $(...) would warn; nothing printed yet, so bash posts it
+    // A NUL, or text that is not UTF-8, in a board read: bash's $(...) would warn; nothing printed yet: refused
     [Theory]
-    [InlineData("page")]
-    [InlineData("statuses")]
-    [InlineData("card")]
-    public static void ANulInABoardReadIsRefused(string read)
+    [InlineData("listing", "PullRequest\tacme/r1/5\tA\0\n")]
+    [InlineData("listing", "not-utf8")]
+    [InlineData("card", "present\t\0\n")]
+    [InlineData("card", "not-utf8")]
+    public static void AnUnreadableBoardReadIsRefused(string read, string printed)
     {
         FakePullRequestBlockedNoticeTools tools = new();
-        bool card = Is(read, "card");
-        tools.GitHub.Enqueue(
-            FakePullRequestBlockedNoticeTools.Output(Is(read, "page") ? 1 : 0, Is(read, "statuses") ? "{}" : "{\0}")
-        );
-        tools.Discovery.Enqueue(FakePullRequestBlockedNoticeTools.Output(0, "false\n\0\nlisted\n"));
+        tools.GitHub.Enqueue(Invalid(printed));
         tools.Texts["checks priority-for-labels"] = FakePullRequestBlockedNoticeTools.Output(5, "x");
-        PullRequestBlockedNoticeRequest request = card ? Board() with { Fetched = "1"u8.ToArray() } : Board();
+        PullRequestBlockedNoticeRequest request = Is(read, "card")
+            ? Board() with
+            {
+                Fetched = "1"u8.ToArray(),
+            }
+            : Board();
 
         Assert.Equal(expected: @"blocked-notice\0refused\0", actual: Take(tools: tools, request: request));
         Assert.DoesNotContain(collection: tools.Calls, filter: static call =>
@@ -808,6 +728,16 @@ public sealed class PullRequestBlockedNoticeTests : TestBase
             + substatus
             + " --reason "
             + reason;
+    }
+
+    // The text as UTF-8, or the bytes 0xff 0xfe (not UTF-8) for "not-utf8"
+    private static ChildOutput Invalid(string text)
+    {
+        byte[] bytes = StringComparer.Ordinal.Equals(x: text, y: "not-utf8")
+            ? [0xff, 0xfe]
+            : Encoding.UTF8.GetBytes(text);
+
+        return new(Status: 0, Started: true, Output: bytes);
     }
 
     private static ChildOutput Answer(string text)

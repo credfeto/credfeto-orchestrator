@@ -86,62 +86,6 @@ internal sealed class BlockedNoticeRun
         return ShellCommands.Environment(exported: this.Request.Environment, commandPath: path);
     }
 
-    // _discovery_tool_read of the response: the answer, its newlines kept, or null after the warning when the tool
-    // gave none the shell can read; refuse for a NUL or text that is not UTF-8. Asynchronous: bash runs it in a process
-    // substitution, whose commands ignore SIGINT and SIGQUIT
-    public (byte[]? Answer, bool Refuse) DiscoveryRead(
-        string read,
-        byte[] response,
-        IReadOnlyList<ReadOnlyMemory<byte>> options,
-        Func<byte[], bool> readable,
-        bool asynchronous
-    )
-    {
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments =
-        [
-            this.Request.Command,
-            "discovery"u8.ToArray(),
-            Encoding.ASCII.GetBytes(read),
-            .. options,
-        ];
-        IReadOnlyList<ReadOnlyMemory<byte>> environment = this.Environment(this.Plan.Command);
-        ChildOutput output = asynchronous
-            ? this.Tools.ReadFromInputAsynchronously(
-                path: this.Plan.Command,
-                arguments: arguments,
-                environment: environment,
-                input: response
-            )
-            : this.Tools.ReadFromInput(
-                path: this.Plan.Command,
-                arguments: arguments,
-                environment: environment,
-                input: response
-            );
-        byte[] text = output.Output.ToArray();
-
-        if (HasNul(text) || !Utf8.IsValid(text))
-        {
-            return (null, true);
-        }
-
-        if (output.Status != 0)
-        {
-            this.Hold(this.Tool(" discovery " + read + " could not read the response (exit " + Exit(output) + ")"));
-
-            return (null, false);
-        }
-
-        if (!readable(text))
-        {
-            this.Hold(this.Tool(" discovery " + read + " printed an answer the shell cannot read"));
-
-            return (null, false);
-        }
-
-        return (text, false);
-    }
-
     public static bool HasNul(ReadOnlySpan<byte> output)
     {
         return output.Contains((byte)0);

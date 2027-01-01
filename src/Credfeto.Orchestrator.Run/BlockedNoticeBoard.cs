@@ -1,38 +1,20 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Text.Unicode;
 
 namespace Credfeto.Orchestrator.Run;
 
 // board_substatus_for_item (lib/workflow-board) for the notice's pull request, run inside bash's $(...), so nothing it
-// finds is kept (slice 122 of ~128 of #252): its discover_or_create_workflow_project does nothing, as bash asks only
-// once this repository's project was discovered this tick; fetch_board_item_statuses lists the board's items a page at
-// a time (gh's api graphql of the project, the tool's discovery board-item-statuses read of each page, the warnings),
-// unless the project is unset or the listing was fetched this tick; then, when neither the listing nor bash's cache
-// gave the pull request an option id, _wf_lookup_item_on_board reads its own card (gh's api graphql, the tool's
-// discovery board-item-card read), unless bash already knew its presence; the name is the first option of
-// _WF_OPTION_IDS, in bash's order, with that id, else "Unknown"
+// finds is kept (slice 122 of ~128 of #252), read through the cfwf MCP server (slice 135 of 140): its
+// discover_or_create_workflow_project does nothing, as bash asks only once this repository's project was discovered
+// this tick; fetch_board_item_statuses lists the board's cards with the tool's github board-items read, unless the
+// project is unset or the listing was fetched this tick; then, when neither the listing nor bash's cache gave the pull
+// request an option id, _wf_lookup_item_on_board reads its own card with the tool's github board-item-status read,
+// unless bash already knew its presence; a Status name maps to the id of the option with that name, and the name is
+// the first option of _WF_OPTION_IDS, in bash's order, with that id, else "Unknown"
 internal sealed class BlockedNoticeBoard
 {
     private static readonly byte[] ListingWarning = "fetch_board_item_statuses: "u8.ToArray();
-
-    private static readonly byte[] ListingQuery = (
-        "query="u8
-        + "query($p:ID!,$cursor:String){node(id:$p){...on ProjectV2{items(first:100,after:$cursor){"u8
-        + "pageInfo{endCursor hasNextPage}nodes{content{...on Issue{number repository{nameWithOwner"u8
-        + "}}...on PullRequest{number repository{nameWithOwner}}}fieldValues(first:50){nodes{...on "u8
-        + "ProjectV2ItemFieldSingleSelectValue{optionId field{...on ProjectV2SingleSelectField{name"u8
-        + "}}}}}}}}}}"u8
-    ).ToArray();
-
-    private static readonly byte[] CardQuery = (
-        "query="u8
-        + "query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){issueOrPullRequest(num"u8
-        + "ber:$i){...on Issue{projectItems(first:50){nodes{project{id} fieldValueByName(name:\"Stat"u8
-        + "us\"){...on ProjectV2ItemFieldSingleSelectValue{optionId}}}}}...on PullRequest{projectIte"u8
-        + "ms(first:50){nodes{project{id} fieldValueByName(name:\"Status\"){...on ProjectV2ItemFieldS"u8
-        + "ingleSelectValue{optionId}}}}}}}}"u8
-    ).ToArray();
 
     private static readonly byte[] Unknown = "Unknown"u8.ToArray();
 
@@ -98,112 +80,68 @@ internal sealed class BlockedNoticeBoard
         return Unknown;
     }
 
-    // fetch_board_item_statuses: the option id the last page entry for the pull request gave, null when none did; each
-    // page's read in the process substitution bash reads it from
+    // fetch_board_item_statuses: the option id of the pull request's card in the listing, null when it has none; a
+    // warning when the read fails or prints what cannot be read; refuse for a NUL or text that is not UTF-8
     private (byte[]? Option, bool Refuse) Listing()
     {
-        byte[] key = this.Key();
-        byte[] cursor = [];
-        byte[]? found = null;
+        ChildOutput output = this.Read([
+            "board-items"u8.ToArray(),
+            "--repo"u8.ToArray(),
+            this._run.Request.RepositoryFull,
+        ]);
 
-        while (true)
+        if (Refused(output))
         {
-            ChildOutput page = this.Page(cursor);
-
-            if (BlockedNoticeRun.HasNul(page.Output.Span))
-            {
-                return (null, true);
-            }
-
-            if (page.Status != 0)
-            {
-                this._run.Hold([.. ListingWarning, .. "GraphQL request failed for "u8, .. this.Repository()]);
-
-                return (found, false);
-            }
-
-            (byte[]? answer, bool refuse) = this._run.DiscoveryRead(
-                read: "board-item-statuses",
-                response: CommandSubstitution.Text(page.Output.Span),
-                options: [],
-                readable: IsStatusesAnswer,
-                asynchronous: true
-            );
-
-            if (refuse)
-            {
-                return (null, true);
-            }
-
-            (bool more, byte[] next) = this.TakePage(answer: answer ?? [], cursor: cursor, key: key, found: ref found);
-            cursor = next;
-
-            if (!more || cursor.Length == 0)
-            {
-                return (found, false);
-            }
-        }
-    }
-
-    // gh api graphql of the listing's page after cursor (none for the first), stdout read and stderr /dev/null
-    private ChildOutput Page(byte[] cursor)
-    {
-        IReadOnlyList<ReadOnlyMemory<byte>> arguments =
-        [
-            "api"u8.ToArray(),
-            "graphql"u8.ToArray(),
-            "-f"u8.ToArray(),
-            ListingQuery,
-            "-f"u8.ToArray(),
-            (byte[])[.. "p="u8, .. this._run.Request.ProjectId.Span],
-            .. cursor.Length == 0
-                ? []
-                : (ReadOnlyMemory<byte>[])["-f"u8.ToArray(), (byte[])[.. "cursor="u8, .. cursor]],
-        ];
-
-        return this._run.GitHub(arguments);
-    }
-
-    // One page's answer as the group's reads take it: whether more follow, the next cursor; the pull request's entries
-    // into found, and the empty-page warning
-    private (bool More, byte[] Next) TakePage(byte[] answer, byte[] cursor, byte[] key, ref byte[]? found)
-    {
-        List<byte[]> lines = Lines(answer);
-        byte[] more = Line(lines: lines, at: 0);
-        byte[] next = Line(lines: lines, at: 1);
-        byte[] listing = Line(lines: lines, at: 2);
-
-        for (int i = 3; i < lines.Count; ++i)
-        {
-            int tab = lines[i].AsSpan().IndexOf((byte)'\t');
-
-            if (lines[i].AsSpan(start: 0, length: tab).SequenceEqual(key))
-            {
-                found = lines[i][(tab + 1)..];
-            }
+            return (null, true);
         }
 
-        bool hasMore = more.AsSpan().SequenceEqual("true"u8);
+        if (output.Status != 0)
+        {
+            this._run.Hold([.. ListingWarning, .. "board read failed for "u8, .. this.Repository()]);
 
-        if (listing.AsSpan().SequenceEqual("empty"u8) && (cursor.Length > 0 || hasMore))
+            return (null, false);
+        }
+
+        IReadOnlyList<(byte[] Kind, byte[] Key, byte[] Status)>? items = BoardToolAnswers.Items(output.Output.Span);
+
+        if (items is null)
         {
             this._run.Hold([
                 .. ListingWarning,
-                .. "board listing for "u8,
+                .. "the board read for "u8,
                 .. this.Repository(),
-                .. " returned an empty page - falling back to per-item reads for misses"u8,
+                .. " printed an answer that cannot be read"u8,
             ]);
+
+            return (null, false);
         }
 
-        return (hasMore, next);
+        byte[] key = this.Key();
+        byte[]? found = null;
+
+        foreach ((byte[] _, byte[] itemKey, byte[] name) in items)
+        {
+            if (itemKey.AsSpan().SequenceEqual(key))
+            {
+                found = BoardToolAnswers.OptionId(options: this._run.Plan.Options, name: name) ?? found;
+            }
+        }
+
+        return (found, false);
     }
 
     // _wf_lookup_item_on_board's read of the card: its option id, null when it has none or could not be read
     private (byte[]? Option, bool Refuse) Card()
     {
-        ChildOutput output = this._run.GitHub(this.CardArguments());
+        ChildOutput output = this.Read([
+            "board-item-status"u8.ToArray(),
+            "--repo"u8.ToArray(),
+            this._run.Request.RepositoryFull,
+            "--pr"u8.ToArray(),
+            this._run.Request.Number,
+        ]);
 
-        if (BlockedNoticeRun.HasNul(output.Output.Span))
+        if (Refused(output))
         {
             return (null, true);
         }
@@ -213,122 +151,40 @@ internal sealed class BlockedNoticeBoard
             return (null, false);
         }
 
-        (byte[]? answer, bool refuse) = this._run.DiscoveryRead(
-            read: "board-item-card",
-            response: CommandSubstitution.Text(output.Output.Span),
-            options: ["--project-id"u8.ToArray(), this._run.Request.ProjectId],
-            readable: IsCardAnswer,
-            asynchronous: false
+        (bool Present, byte[] Status)? card = BoardToolAnswers.Card(output.Output.Span);
+
+        if (card is null)
+        {
+            this._run.Hold([
+                .. "board-item-status: the card read for "u8,
+                .. this.Repository(),
+                .. " printed an answer that cannot be read"u8,
+            ]);
+
+            return (null, false);
+        }
+
+        return card.Value.Present && card.Value.Status.Length > 0
+            ? (BoardToolAnswers.OptionId(options: this._run.Plan.Options, name: card.Value.Status), false)
+            : (null, false);
+    }
+
+    // The tool's github read with these words, stdin /dev/null
+    private ChildOutput Read(IReadOnlyList<ReadOnlyMemory<byte>> words)
+    {
+        return this._run.Tools.Capture(
+            path: this._run.Plan.Command,
+            arguments: [this._run.Request.Command, "github"u8.ToArray(), .. words],
+            environment: this._run.Environment(this._run.Plan.Command)
         );
-
-        return (answer is null ? null : CardOption(answer), refuse);
     }
 
-    // gh api graphql of the pull request's card: owner "${REPO_FULL%%/*}", name "${REPO_FULL#*/}", the number
-    private IReadOnlyList<ReadOnlyMemory<byte>> CardArguments()
+    // A NUL or text that is not UTF-8 in what the read printed
+    private static bool Refused(ChildOutput output)
     {
-        ReadOnlySpan<byte> repository = this._run.Request.RepositoryFull.Span;
-        int slash = repository.IndexOf((byte)'/');
-        ReadOnlySpan<byte> owner = slash < 0 ? repository : repository[..slash];
-        ReadOnlySpan<byte> name = slash < 0 ? repository : repository[(slash + 1)..];
+        ReadOnlySpan<byte> text = output.Output.Span;
 
-        return
-        [
-            "api"u8.ToArray(),
-            "graphql"u8.ToArray(),
-            "-f"u8.ToArray(),
-            CardQuery,
-            "-f"u8.ToArray(),
-            (byte[])[.. "o="u8, .. owner],
-            "-f"u8.ToArray(),
-            (byte[])[.. "n="u8, .. name],
-            "-F"u8.ToArray(),
-            (byte[])[.. "i="u8, .. this._run.Request.Number.Span],
-        ];
-    }
-
-    // _wf_read_item_card's opt_id of the card=$(...) answer: what follows its first line, null when nothing does
-    private static byte[]? CardOption(byte[] answer)
-    {
-        byte[] card = CommandSubstitution.Text(answer);
-        int newline = card.AsSpan().IndexOf((byte)'\n');
-
-        return newline < 0 || newline == card.Length - 1 ? null : card[(newline + 1)..];
-    }
-
-    // ^(true|false)\n[^\n]*\n(empty|listed)\n([^\t\n]+\t[^\t\n]*\n)*$
-    private static bool IsStatusesAnswer(byte[] text)
-    {
-        List<byte[]> lines = Lines(text);
-
-        if (text.Length == 0 || text[^1] != (byte)'\n' || lines.Count < 3)
-        {
-            return false;
-        }
-
-        bool more = IsOneOf(line: lines[0], first: "true"u8, second: "false"u8);
-        bool listing = IsOneOf(line: lines[2], first: "empty"u8, second: "listed"u8);
-
-        return more && listing && lines.Skip(3).All(IsEntry);
-    }
-
-    // [^\t\n]+\t[^\t\n]*
-    private static bool IsEntry(byte[] line)
-    {
-        int tab = line.AsSpan().IndexOf((byte)'\t');
-
-        return tab > 0 && !line.AsSpan(tab + 1).Contains((byte)'\t');
-    }
-
-    // ^(present\n[^\n]*|absent\n|unknown\n)\n$
-    private static bool IsCardAnswer(byte[] text)
-    {
-        ReadOnlySpan<byte> span = text;
-
-        bool none = span.SequenceEqual("absent\n\n"u8) || span.SequenceEqual("unknown\n\n"u8);
-
-        // present, then its option id (which may be empty) on a line of its own
-        bool present =
-            span.Length >= "present\n\n".Length
-            && span.StartsWith("present\n"u8)
-            && span[^1] == (byte)'\n'
-            && !span["present\n".Length..^1].Contains((byte)'\n');
-
-        return none || present;
-    }
-
-    private static bool IsOneOf(byte[] line, ReadOnlySpan<byte> first, ReadOnlySpan<byte> second)
-    {
-        return line.AsSpan().SequenceEqual(first) || line.AsSpan().SequenceEqual(second);
-    }
-
-    // The lines of text, each without its newline; a last line without one too
-    private static List<byte[]> Lines(byte[] text)
-    {
-        List<byte[]> lines = [];
-        int start = 0;
-
-        for (int i = 0; i < text.Length; ++i)
-        {
-            if (text[i] == (byte)'\n')
-            {
-                lines.Add(text[start..i]);
-                start = i + 1;
-            }
-        }
-
-        if (start < text.Length)
-        {
-            lines.Add(text[start..]);
-        }
-
-        return lines;
-    }
-
-    // IFS= read -r of line at: empty past the end
-    private static byte[] Line(List<byte[]> lines, int at)
-    {
-        return at < lines.Count ? lines[at] : [];
+        return BlockedNoticeRun.HasNul(text) || !Utf8.IsValid(text);
     }
 
     // "${REPO_FULL}/${item_id}"

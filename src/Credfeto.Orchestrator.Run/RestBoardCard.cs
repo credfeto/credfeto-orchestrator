@@ -1,86 +1,41 @@
-using System;
-using System.Collections.Generic;
-
 namespace Credfeto.Orchestrator.Run;
 
-// _wf_lookup_item_on_board's read of the pull request's own card for RestBoard (slice 124 of ~128 of #252), run in
-// board_substatus_for_item's subshell: gh api graphql of the card (owner "${REPO_FULL%%/*}", name "${REPO_FULL#*/}",
-// stderr /dev/null), then _wf_read_item_card's card=$(_discovery_tool_read board-item-card ...)
+// _wf_lookup_item_on_board's read of the pull request's own card for RestBoard (slice 124 of ~128 of #252), read
+// through the cfwf MCP server (slice 135 of 140): the tool's github board-item-status read of the pull request, the
+// option id its Status name has on the board
 internal static class RestBoardCard
 {
-    private const string QUERY =
-        "query=query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){issueOrPullRequest(number:$i){...on "
-        + "Issue{projectItems(first:50){nodes{project{id} fieldValueByName(name:\"Status\"){...on "
-        + "ProjectV2ItemFieldSingleSelectValue{optionId}}}}}...on PullRequest{projectItems(first:50){nodes{project{id} "
-        + "fieldValueByName(name:\"Status\"){...on ProjectV2ItemFieldSingleSelectValue{optionId}}}}}}}}";
-
-    // The card's option id (opt_id), or null when it has none or could not be read
+    // The card's option id (opt_id), or null when it has none, its Status names no option or it could not be read
     public static byte[]? Option(RestRun run)
     {
-        ChildOutput output = run.GitHub(arguments: Arguments(run), io: ShellIo.ReadQuietly);
+        (int status, byte[] text) = run.GitHubRead([
+            RestRun.Ascii("board-item-status"),
+            RestRun.Ascii("--repo"),
+            run.Request.RepositoryFull,
+            RestRun.Ascii("--pr"),
+            run.Request.Number,
+        ]);
 
-        if (output.Status != 0)
+        if (status != 0)
         {
             return null;
         }
 
-        byte[] response = CommandSubstitution.Text(output.Output.Span);
-        byte[]? answer = run.DiscoveryRead(
-            read: "board-item-card",
-            response: response,
-            options: [RestRun.Ascii("--project-id"), run.Request.ProjectId],
-            readable: IsAnswer,
-            asynchronous: false
-        );
+        (bool Present, byte[] Status)? card = BoardToolAnswers.Card(text);
 
-        return answer is null ? null : OptionOf(CommandSubstitution.Text(answer));
-    }
-
-    // ${card#*$'\n'} with its last newline removed, when the card holds a newline
-    private static byte[]? OptionOf(byte[] card)
-    {
-        int newline = Array.IndexOf(array: card, value: (byte)'\n');
-
-        if (newline < 0)
+        if (card is null)
         {
+            run.Warn([
+                .. "board-item-status: the card read for "u8,
+                .. run.Request.RepositoryFull.Span,
+                .. " printed an answer that cannot be read"u8,
+            ]);
+
             return null;
         }
 
-        byte[] rest = card[(newline + 1)..];
-
-        return rest.Length > 0 && rest[^1] == (byte)'\n' ? rest[..^1] : rest;
-    }
-
-    private static IReadOnlyList<ReadOnlyMemory<byte>> Arguments(RestRun run)
-    {
-        ReadOnlyMemory<byte> repository = run.Request.RepositoryFull;
-        int slash = repository.Span.IndexOf((byte)'/');
-        ReadOnlyMemory<byte> owner = slash < 0 ? repository : repository[..slash];
-        ReadOnlyMemory<byte> name = slash < 0 ? repository : repository[(slash + 1)..];
-
-        return
-        [
-            RestRun.Ascii("api"),
-            RestRun.Ascii("graphql"),
-            RestRun.Ascii("-f"),
-            RestRun.Ascii(QUERY),
-            RestRun.Ascii("-f"),
-            (byte[])[.. "o="u8, .. owner.Span],
-            RestRun.Ascii("-f"),
-            (byte[])[.. "n="u8, .. name.Span],
-            RestRun.Ascii("-F"),
-            (byte[])[.. "i="u8, .. run.Request.Number.Span],
-        ];
-    }
-
-    // ^(present\n[^\n]*|absent\n|unknown\n)\n$
-    private static bool IsAnswer(byte[] text)
-    {
-        ReadOnlySpan<byte> span = text;
-
-        bool none = span.SequenceEqual("absent\n\n"u8) || span.SequenceEqual("unknown\n\n"u8);
-        bool shaped = span.StartsWith("present\n"u8) && span.Length >= "present\n\n".Length && span[^1] == (byte)'\n';
-
-        return none || shaped && !span["present\n".Length..^1].Contains((byte)'\n');
+        return card.Value.Present && card.Value.Status.Length > 0
+            ? BoardToolAnswers.OptionId(options: run.Options, name: card.Value.Status)
+            : null;
     }
 }

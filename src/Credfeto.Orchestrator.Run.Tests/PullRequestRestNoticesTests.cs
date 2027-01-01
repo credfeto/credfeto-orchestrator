@@ -27,6 +27,10 @@ public sealed class PullRequestRestNoticesTests : TestBase
 
     private const string WAITING_STATE = "/st/.work_item_waiting_acme_r1_5.state";
 
+    private const string BOARD_ITEMS = "nci " + TOOL + "github board-items --repo acme/r1";
+
+    private const string BOARD_CARD = "nci " + TOOL + "github board-item-status --repo acme/r1 --pr 5";
+
     // A waiting notice posts its payload to each webhook and records what it posted (the SHA-256 of what it shows, as
     // lowercase hex, computed in the tool), keyed by the item
     [Fact]
@@ -276,6 +280,87 @@ public sealed class PullRequestRestNoticesTests : TestBase
         Assert.Equal(expected: "true", actual: records[RestCases.AUTO_MERGE_RECORD]);
     }
 
+    // The board not listed yet this tick: the tool's github board-items read lists the pull request in Human Review
+    // (the Status name mapped to its option id), so it is armed as when the listing was cached
+    [Fact]
+    public async Task TheBoardListingReadThroughTheToolFindsItFinishedAsync()
+    {
+        FakePullRequestRestTools tools = Armable()
+            .Answer(
+                start: "bcn " + TOOL + "discovery github-response-field --field auto-merge-armed",
+                RestCases.Output(status: 0, text: "true\n")
+            )
+            .Answer(
+                start: BOARD_ITEMS,
+                RestCases.Output(status: 0, text: "Issue\tacme/r1/5\tPlanning\nPullRequest\tacme/r1/5\tHuman Review\n")
+            );
+
+        Assert.Equal(
+            expected: RestCases.Answer(PullRequestRest.AutoMergeArmed),
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: Listable(),
+                read: Unarmed(),
+                cancellationToken: this.CancellationToken()
+            )
+        );
+        Assert.Contains(expected: BOARD_ITEMS, collection: tools.Calls, comparer: StringComparer.Ordinal);
+        Assert.DoesNotContain(tools.Calls, static call => call.Contains("graphql", StringComparison.Ordinal));
+        Assert.DoesNotContain(tools.Calls, static call => call.StartsWith("warn", StringComparison.Ordinal));
+    }
+
+    // The listing failing: warned about, then the pull request's own card read through the tool's github
+    // board-item-status read gives its Status
+    [Fact]
+    public async Task AFailedBoardListingFallsBackToTheCardAsync()
+    {
+        FakePullRequestRestTools tools = Armable()
+            .Answer(
+                start: "bcn " + TOOL + "discovery github-response-field --field auto-merge-armed",
+                RestCases.Output(status: 0, text: "true\n")
+            )
+            .Answer(start: BOARD_ITEMS, RestCases.Output(status: 1, text: string.Empty))
+            .Answer(start: BOARD_CARD, RestCases.Output(status: 0, text: "present\tHuman Review\n"));
+
+        Assert.Equal(
+            expected: RestCases.Answer(PullRequestRest.AutoMergeArmed),
+            actual: await RestCases.TakeAsync(
+                tools: tools,
+                request: Listable(),
+                read: Unarmed(),
+                cancellationToken: this.CancellationToken()
+            )
+        );
+        Assert.Contains(
+            expected: "warn fetch_board_item_statuses: board read failed for acme/r1",
+            collection: tools.Calls,
+            comparer: StringComparer.Ordinal
+        );
+        Assert.Contains(expected: BOARD_CARD, collection: tools.Calls, comparer: StringComparer.Ordinal);
+    }
+
+    // A listing the tick cannot read is warned about and lists nothing
+    [Fact]
+    public async Task ABoardListingTheTickCannotReadIsWarnedAboutAsync()
+    {
+        FakePullRequestRestTools tools = Armable()
+            .Answer(start: BOARD_ITEMS, RestCases.Output(status: 0, text: "PullRequest\tacme/r1/5\n"))
+            .Answer(start: BOARD_CARD, RestCases.Output(status: 0, text: "absent\n"));
+
+        _ = await RestCases.TakeAsync(
+            tools: tools,
+            request: Listable(),
+            read: Unarmed(),
+            cancellationToken: this.CancellationToken()
+        );
+        Assert.Contains(
+            expected: "warn fetch_board_item_statuses: the board read for acme/r1 printed an answer that cannot be "
+                + "read",
+            collection: tools.Calls,
+            comparer: StringComparer.Ordinal
+        );
+    }
+
     // The re-read after the merge (a write) answering with a NUL: bash's $(...) dropped it (its warning a known
     // difference after the first write), so the discovery read gets the answer without it
     [Fact]
@@ -439,6 +524,12 @@ public sealed class PullRequestRestNoticesTests : TestBase
             OptionCount = "1"u8.ToArray(),
             Options = "Human Review\u001fOPT_HR\u001e"u8.ToArray(),
         };
+    }
+
+    // A board whose listing is not fetched yet this tick, with the Human Review option
+    private static PullRequestRestRequest Listable()
+    {
+        return Finished() with { Fetched = Array.Empty<byte>(), CachedOptionId = Array.Empty<byte>() };
     }
 
     // No auto-merge request, the review not gated, the head a commit SHA
