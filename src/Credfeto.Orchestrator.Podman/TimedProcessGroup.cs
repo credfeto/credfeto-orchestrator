@@ -159,13 +159,13 @@ internal sealed class TimedProcessGroup : IDisposable
             scheduler: TaskScheduler.Default
         );
 
-        await Task.WhenAll(
-            this.CopyAsync(index: 0, destination: output),
-            this.CopyAsync(index: 1, destination: errors),
-            ended
-        );
+        Task copiedOutput = this.CopyAsync(index: 0, destination: output);
+        Task copiedErrors = this.CopyAsync(index: 1, destination: errors);
+        await copiedOutput;
+        await copiedErrors;
+        int status = await ended;
 
-        return this.StatusOf(await ended);
+        return this.StatusOf(status);
     }
 
     // Everything the pipe gives until its end, whatever happens, so nothing the command printed is lost
@@ -315,13 +315,13 @@ internal sealed class TimedProcessGroup : IDisposable
 
             this.DumpedCore = (status & CORE_DUMPED) != 0;
 
-            if (!this._timedOut)
-            {
-                return SIGNALLED + signal;
-            }
-
-            return signal == SIGKILL ? Killed : TimedOut;
+            return this._timedOut ? TimedOutOn(signal) : SIGNALLED + signal;
         }
+    }
+
+    private static int TimedOutOn(int signal)
+    {
+        return signal == SIGKILL ? Killed : TimedOut;
     }
 
     // The read ends, taken from the pipes so they are closed once, by the group

@@ -17,7 +17,13 @@ internal static partial class NativeMethods
 
     [LibraryImport("libc", EntryPoint = "posix_spawn_file_actions_addopen")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    internal static partial int SpawnActionsOpen(IntPtr actions, int descriptor, byte[] path, int flags, uint mode);
+    internal static partial int SpawnActionsOpen(
+        IntPtr actions,
+        int descriptor,
+        [In] byte[] path,
+        int flags,
+        uint mode
+    );
 
     [LibraryImport("libc", EntryPoint = "posix_spawn_file_actions_adddup2")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
@@ -41,11 +47,11 @@ internal static partial class NativeMethods
 
     [LibraryImport("libc", EntryPoint = "posix_spawnattr_setsigmask")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    internal static partial int SpawnAttributesSignalMask(IntPtr attributes, ulong[] set);
+    internal static partial int SpawnAttributesSignalMask(IntPtr attributes, [In] ulong[] set);
 
     [LibraryImport("libc", EntryPoint = "posix_spawnattr_setsigdefault")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-    internal static partial int SpawnAttributesSignalDefaults(IntPtr attributes, ulong[] set);
+    internal static partial int SpawnAttributesSignalDefaults(IntPtr attributes, [In] ulong[] set);
 
     [LibraryImport("libc", EntryPoint = "posix_spawnattr_destroy")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
@@ -56,11 +62,11 @@ internal static partial class NativeMethods
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     internal static partial int Spawn(
         out int pid,
-        byte[] path,
+        [In] byte[] path,
         IntPtr actions,
         IntPtr attributes,
-        IntPtr[] arguments,
-        IntPtr[] environment
+        [In] IntPtr[] arguments,
+        [In] IntPtr[] environment
     );
 
     // waitid(P_PID, pid, info, options): info is a siginfo_t (128 bytes)

@@ -35,14 +35,14 @@ internal sealed record TimeoutCommand(
             ++index;
         }
 
-        if (arguments.Count - index < 2)
-        {
-            throw new PodmanException("timeout needs a duration and a command");
-        }
+        string interval =
+            arguments.Count - index >= 2
+                ? arguments[index]
+                : throw new PodmanException("timeout needs a duration and a command");
 
-        return TimeoutDuration.TryParse(text: arguments[index], out TimeSpan duration)
+        return TimeoutDuration.TryParse(text: interval, out TimeSpan duration)
             ? new(Duration: duration, KillAfter: grace, [.. arguments.Skip(index + 1)], InvalidInterval: null)
-            : Invalid(arguments[index]);
+            : Invalid(interval);
     }
 
     private static TimeoutCommand Invalid(string text)

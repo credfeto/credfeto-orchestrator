@@ -61,12 +61,9 @@ internal static class ProcessGroupSpawn
     {
         int[] descriptors = new int[2];
 
-        if (NativeMethods.Pipe(descriptors: descriptors, flags: CLOSE_ON_EXEC) != 0)
-        {
-            throw new PodmanException("a pipe for the container run's output could not be made");
-        }
-
-        return descriptors;
+        return NativeMethods.Pipe(descriptors: descriptors, flags: CLOSE_ON_EXEC) == 0
+            ? descriptors
+            : throw new PodmanException("a pipe for the container run's output could not be made");
     }
 
     // The child's pid from the first candidate that starts, or 0 and the error number, as execvp tries a PATH

@@ -30,6 +30,8 @@ public sealed class InProcessTimeoutRunner : IPodmanSessionRunner
 
     private const string PATH = "PATH";
 
+    private const string TRY_HELP = "Try 'timeout --help' for more information.\n";
+
     // glibc's execvp's search when PATH is not set
     private const string DEFAULT_PATH = "/bin:/usr/bin";
 
@@ -64,33 +66,31 @@ public sealed class InProcessTimeoutRunner : IPodmanSessionRunner
 
         if (command.InvalidInterval is { } invalid)
         {
-            await this.ReportAsync(
-                "timeout: invalid time interval \u2018"
-                    + invalid
-                    + "\u2019\nTry 'timeout --help' for more information.\n"
-            );
+            string refused = "timeout: invalid time interval \u2018" + invalid + "\u2019\n" + TRY_HELP;
+            await this.ReportAsync(refused);
 
             return CANCELED;
         }
 
         IReadOnlyDictionary<string, string> environment = this.Environment();
+        string program = command.Command[0];
+        string? path = environment.GetValueOrDefault(PATH);
+        IReadOnlyList<string> candidates = Candidates(name: program, path: path);
+        IReadOnlyList<byte[]> argv = [.. command.Command.Select(Utf8.GetBytes)];
+        IReadOnlyList<byte[]> envp = [.. environment.Select(Entry)];
         using TimedProcessGroup? group = TimedProcessGroup.Start(
-            candidates: Candidates(name: command.Command[0], path: environment.GetValueOrDefault(PATH)),
-            arguments: [.. command.Command.Select(Utf8.GetBytes)],
-            environment: [.. environment.Select(entry => Utf8.GetBytes(entry.Key + "=" + entry.Value))],
+            candidates: candidates,
+            arguments: argv,
+            environment: envp,
             captured: this._output is not null,
             error: out int error
         );
 
         if (group is null)
         {
-            await this.ReportAsync(
-                "timeout: failed to run command \u2018"
-                    + command.Command[0]
-                    + "\u2019: "
-                    + Marshal.GetPInvokeErrorMessage(error)
-                    + "\n"
-            );
+            string reason = Marshal.GetPInvokeErrorMessage(error);
+            string failed = "timeout: failed to run command \u2018" + program + "\u2019: " + reason + "\n";
+            await this.ReportAsync(failed);
 
             return error == NO_SUCH_FILE ? NOT_FOUND : CANNOT_RUN;
         }
@@ -127,22 +127,25 @@ public sealed class InProcessTimeoutRunner : IPodmanSessionRunner
     // empty one the working directory)
     private static IReadOnlyList<string> Candidates(string name, string? path)
     {
-        if (name.Length == 0)
+        return name switch
         {
-            return [];
-        }
+            "" => [],
+            _ when name.Contains('/', StringComparison.Ordinal) => [name],
+            _ => Search(name: name, path: path ?? DEFAULT_PATH),
+        };
+    }
 
-        if (name.Contains('/', StringComparison.Ordinal))
-        {
-            return [name];
-        }
+    private static IReadOnlyList<string> Search(string name, string path)
+    {
+        return [.. path.Split(':').Select(directory => directory.Length == 0 ? name : directory + "/" + name)];
+    }
 
-        return
-        [
-            .. (path ?? DEFAULT_PATH)
-                .Split(':')
-                .Select(directory => directory.Length == 0 ? name : directory + "/" + name),
-        ];
+    // NAME=value, as the environment block holds it
+    private static byte[] Entry(KeyValuePair<string, string> variable)
+    {
+        string entry = variable.Key + "=" + variable.Value;
+
+        return Utf8.GetBytes(entry);
     }
 
     private IReadOnlyDictionary<string, string> Environment()
@@ -158,7 +161,7 @@ public sealed class InProcessTimeoutRunner : IPodmanSessionRunner
         {
             if (value is null)
             {
-                environment.Remove(name);
+                _ = environment.Remove(name);
             }
             else
             {

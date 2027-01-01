@@ -43,7 +43,8 @@ internal static class TimeoutDuration
             return false;
         }
 
-        interval = Interval(Math.Max(val1: scale, val2: 1) * seconds);
+        double factor = Math.Max(val1: scale, val2: 1);
+        interval = Interval(factor * seconds);
 
         return true;
     }
@@ -68,11 +69,9 @@ internal static class TimeoutDuration
             return TimeSpan.Zero;
         }
 
-        if (seconds >= MAX_SECONDS)
-        {
-            return Timeout.InfiniteTimeSpan;
-        }
+        double ticks = Math.Ceiling(seconds * TimeSpan.TicksPerSecond);
+        long whole = Math.Max(val1: 1, val2: (long)ticks);
 
-        return TimeSpan.FromTicks(Math.Max(val1: 1, val2: (long)Math.Ceiling(seconds * TimeSpan.TicksPerSecond)));
+        return seconds >= MAX_SECONDS ? Timeout.InfiniteTimeSpan : TimeSpan.FromTicks(whole);
     }
 }
