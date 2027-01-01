@@ -255,13 +255,7 @@ internal static class ToolCommands
         PodmanWriteCommandRunner writes = OperatingSystem.IsLinux()
             ? new(
                 podman: podman,
-                session: new TimeoutProcessRunner(
-                    executable: children.Program("timeout"),
-                    environment: children.Environment,
-                    output: output,
-                    errors: errors,
-                    endedInput: true
-                ),
+                session: new InProcessTimeoutRunner(environment: children.Environment, output: output, errors: errors),
                 input: io.Input
             )
             : new(podman);

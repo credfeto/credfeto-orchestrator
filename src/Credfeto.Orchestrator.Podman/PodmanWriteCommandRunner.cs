@@ -86,7 +86,7 @@ public sealed class PodmanWriteCommandRunner
         this._input = input;
     }
 
-    // Containers run on Linux only (the session runner puts /dev/null on stdin and signals timeout through libc)
+    // Containers run on Linux only (the session runner starts, signals and waits for podman through libc)
     public static PodmanWriteCommandRunner CreateDefault()
     {
         PodmanProcessRunner podman = new();
@@ -96,7 +96,7 @@ public sealed class PodmanWriteCommandRunner
             return new(podman);
         }
 
-        return new(podman: podman, session: new TimeoutProcessRunner(), input: Console.OpenStandardInput);
+        return new(podman: podman, session: new InProcessTimeoutRunner(), input: Console.OpenStandardInput);
     }
 
     public async ValueTask<int> RunAsync(
