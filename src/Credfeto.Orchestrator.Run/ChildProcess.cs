@@ -87,19 +87,6 @@ internal static class ChildProcess
         int? input = null
     )
     {
-        ShellOutput ownOutput = discardOutput ? ShellOutput.Null : ShellOutput.Inherit;
-        ShellErrors ownErrors = discardOutput ? ShellErrors.Output : ShellErrors.Null;
-        ShellIo ownIo = input is { } ownInput
-            ? ShellIo.FromDescriptor(descriptor: ownInput, output: ownOutput, errors: ownErrors)
-            : ShellIo.Of(input: ShellInput.Inherit, output: ownOutput, errors: ownErrors);
-
-        ChildOutput? own = SelfCommands.Run(path: path, arguments: arguments, environment: environment, io: ownIo);
-
-        if (own is not null)
-        {
-            return own.Status;
-        }
-
         int pid = Spawn(
             path: path,
             arguments: arguments,
@@ -121,21 +108,13 @@ internal static class ChildProcess
         ulong blockedSignals
     )
     {
-        ChildOutput? own = SelfCommands.Run(
+        return Piped(
             path: path,
             arguments: arguments,
             environment: environment,
-            io: ShellIo.ReadQuietly
+            blockedSignals: blockedSignals,
+            redirect: static (actions, writeEnd) => Captured(actions: actions, writeEnd: writeEnd)
         );
-
-        return own
-            ?? Piped(
-                path: path,
-                arguments: arguments,
-                environment: environment,
-                blockedSignals: blockedSignals,
-                redirect: static (actions, writeEnd) => Captured(actions: actions, writeEnd: writeEnd)
-            );
     }
 
     // "$(command < /dev/null)": stdout read through a pipe to its end, then the command waited for; stdin /dev/null and
@@ -148,21 +127,13 @@ internal static class ChildProcess
         ulong blockedSignals
     )
     {
-        ChildOutput? own = SelfCommands.Run(
+        return Piped(
             path: path,
             arguments: arguments,
             environment: environment,
-            io: ShellIo.ReadFromNull
+            blockedSignals: blockedSignals,
+            redirect: static (actions, writeEnd) => ReadFromNull(actions: actions, writeEnd: writeEnd)
         );
-
-        return own
-            ?? Piped(
-                path: path,
-                arguments: arguments,
-                environment: environment,
-                blockedSignals: blockedSignals,
-                redirect: static (actions, writeEnd) => ReadFromNull(actions: actions, writeEnd: writeEnd)
-            );
     }
 
     // "$(command)" (slice 116 of ~122: work_queue's $(mktemp)): stdout read through a pipe to its end, then the command
@@ -174,22 +145,14 @@ internal static class ChildProcess
         ulong blockedSignals
     )
     {
-        ChildOutput? own = SelfCommands.Run(
+        return Piped(
             path: path,
             arguments: arguments,
             environment: environment,
-            io: ShellIo.Read
+            blockedSignals: blockedSignals,
+            redirect: static (actions, writeEnd) =>
+                NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: writeEnd, target: OUTPUT) == 0
         );
-
-        return own
-            ?? Piped(
-                path: path,
-                arguments: arguments,
-                environment: environment,
-                blockedSignals: blockedSignals,
-                redirect: static (actions, writeEnd) =>
-                    NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: writeEnd, target: OUTPUT) == 0
-            );
     }
 
     // "command < /dev/null" run with its stdout on output (slice 116 of ~122: read_work_queue's
@@ -203,19 +166,6 @@ internal static class ChildProcess
         int output
     )
     {
-        ChildOutput? own = SelfCommands.Run(
-            path: path,
-            arguments: arguments,
-            environment: environment,
-            io: ShellIo.FromNull,
-            outputDescriptor: output
-        );
-
-        if (own is not null)
-        {
-            return own.Status;
-        }
-
         int pid = Spawn(
             path: path,
             arguments: arguments,
@@ -248,21 +198,6 @@ internal static class ChildProcess
         int output
     )
     {
-        ShellIo ownIo = ShellIo.Piped(bytes: input, output: ShellOutput.Inherit, errors: ShellErrors.Inherit);
-
-        ChildOutput? own = SelfCommands.Run(
-            path: path,
-            arguments: arguments,
-            environment: environment,
-            io: ownIo,
-            outputDescriptor: output
-        );
-
-        if (own is not null)
-        {
-            return own.Status;
-        }
-
         int[] pipe = new int[2];
 
         if (NativeMethods.Pipe(descriptors: pipe, flags: CLOSE_ON_EXEC) != 0)
@@ -314,18 +249,6 @@ internal static class ChildProcess
         ulong blockedSignals
     )
     {
-        ChildOutput? own = SelfCommands.Run(
-            path: path,
-            arguments: arguments,
-            environment: environment,
-            io: ShellIo.FromNull
-        );
-
-        if (own is not null)
-        {
-            return own.Status;
-        }
-
         int pid = Spawn(
             path: path,
             arguments: arguments,
@@ -349,19 +272,14 @@ internal static class ChildProcess
         ReadOnlyMemory<byte> input
     )
     {
-        ShellIo ownIo = ShellIo.Piped(bytes: input, output: ShellOutput.Capture, errors: ShellErrors.Null);
-
-        ChildOutput? own = SelfCommands.Run(path: path, arguments: arguments, environment: environment, io: ownIo);
-
-        return own
-            ?? FromInput(
-                path: path,
-                arguments: arguments,
-                environment: environment,
-                blockedSignals: blockedSignals,
-                input: input,
-                mode: InputMode.Quiet
-            );
+        return FromInput(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            blockedSignals: blockedSignals,
+            input: input,
+            mode: InputMode.Quiet
+        );
     }
 
     // "$(printf '%s' input | command)" (slice 123 of ~132: lib/github's get_trusted_apps and pr_standoff_verdict, the
@@ -375,19 +293,14 @@ internal static class ChildProcess
         ReadOnlyMemory<byte> input
     )
     {
-        ShellIo ownIo = ShellIo.Piped(bytes: input, output: ShellOutput.Capture, errors: ShellErrors.Inherit);
-
-        ChildOutput? own = SelfCommands.Run(path: path, arguments: arguments, environment: environment, io: ownIo);
-
-        return own
-            ?? FromInput(
-                path: path,
-                arguments: arguments,
-                environment: environment,
-                blockedSignals: blockedSignals,
-                input: input,
-                mode: InputMode.Errors
-            );
+        return FromInput(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            blockedSignals: blockedSignals,
+            input: input,
+            mode: InputMode.Errors
+        );
     }
 
     // ReadFromInputQuietly in an asynchronous list (slice 122 of ~128: lib/workflow-board's board_item_statuses_page,
@@ -401,19 +314,14 @@ internal static class ChildProcess
         ReadOnlyMemory<byte> input
     )
     {
-        ShellIo ownIo = ShellIo.Piped(bytes: input, output: ShellOutput.Capture, errors: ShellErrors.Null);
-
-        ChildOutput? own = SelfCommands.Run(path: path, arguments: arguments, environment: environment, io: ownIo);
-
-        return own
-            ?? FromInput(
-                path: path,
-                arguments: arguments,
-                environment: environment,
-                blockedSignals: blockedSignals,
-                input: input,
-                mode: InputMode.QuietAsynchronous
-            );
+        return FromInput(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            blockedSignals: blockedSignals,
+            input: input,
+            mode: InputMode.QuietAsynchronous
+        );
     }
 
     private static ChildOutput FromInput(
@@ -495,13 +403,6 @@ internal static class ChildProcess
         ShellIo io
     )
     {
-        ChildOutput? own = SelfCommands.Run(path: path, arguments: arguments, environment: environment, io: io);
-
-        if (own is not null)
-        {
-            return own;
-        }
-
         int[]? inputPipe = io.Input == ShellInput.Bytes ? OpenPipe() : null;
 
         if (io.Input == ShellInput.Bytes && inputPipe is null)
@@ -675,22 +576,14 @@ internal static class ChildProcess
         ulong blockedSignals
     )
     {
-        ChildOutput? own = SelfCommands.Run(
+        return Piped(
             path: path,
             arguments: arguments,
             environment: environment,
-            io: ShellIo.ReadFromNullQuietly
+            blockedSignals: blockedSignals,
+            redirect: static (actions, writeEnd) =>
+                ReadFromNull(actions: actions, writeEnd: writeEnd) && DiscardErrors(actions)
         );
-
-        return own
-            ?? Piped(
-                path: path,
-                arguments: arguments,
-                environment: environment,
-                blockedSignals: blockedSignals,
-                redirect: static (actions, writeEnd) =>
-                    ReadFromNull(actions: actions, writeEnd: writeEnd) && DiscardErrors(actions)
-            );
     }
 
     // "$(command <<< text 2>/dev/null)" with the here-string already open on input (slice 122 of ~128: lib/discord's
@@ -704,24 +597,15 @@ internal static class ChildProcess
         int input
     )
     {
-        ShellIo ownIo = ShellIo.FromDescriptor(
-            descriptor: input,
-            output: ShellOutput.Capture,
-            errors: ShellErrors.Null
+        return Piped(
+            path: path,
+            arguments: arguments,
+            environment: environment,
+            blockedSignals: blockedSignals,
+            redirect: (actions, writeEnd) =>
+                NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: input, target: INPUT) == 0
+                && Captured(actions: actions, writeEnd: writeEnd)
         );
-
-        ChildOutput? own = SelfCommands.Run(path: path, arguments: arguments, environment: environment, io: ownIo);
-
-        return own
-            ?? Piped(
-                path: path,
-                arguments: arguments,
-                environment: environment,
-                blockedSignals: blockedSignals,
-                redirect: (actions, writeEnd) =>
-                    NativeMethods.SpawnActionsDuplicate(actions: actions, descriptor: input, target: INPUT) == 0
-                    && Captured(actions: actions, writeEnd: writeEnd)
-            );
     }
 
     // Writes the bytes, stopping at the first failure (a reader that has gone: SIGPIPE is ignored in this process), then
@@ -806,18 +690,6 @@ internal static class ChildProcess
         ulong blockedSignals
     )
     {
-        ChildOutput? own = SelfCommands.Run(
-            path: path,
-            arguments: arguments,
-            environment: environment,
-            io: ShellIo.AsIs
-        );
-
-        if (own is not null)
-        {
-            return own.Status;
-        }
-
         int pid = Spawn(
             path: path,
             arguments: arguments,

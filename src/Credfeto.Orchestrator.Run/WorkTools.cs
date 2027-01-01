@@ -272,12 +272,20 @@ public sealed partial class WorkTools : IWorkTools
             return null;
         }
 
-        ChildOutput output = ChildProcess.ReadFromInputQuietly(
-            path: Bytes(context.Command),
-            arguments: Words(context.Command, "predicate", "labels-include-blocked"),
-            environment: ProcessEnvironment.ReadOwn(),
+        byte[] toolPath = Bytes(context.Command);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = ProcessEnvironment.ReadOwn();
+        IReadOnlyList<ReadOnlyMemory<byte>> toolArguments = Words(
+            context.Command,
+            "predicate",
+            "labels-include-blocked"
+        );
+        ReadOnlyMemory<byte> toolInput = Bytes(labels);
+        ChildOutput output = ToolProcess.ReadFromInputQuietly(
+            path: toolPath,
+            arguments: toolArguments,
+            environment: toolEnvironment,
             blockedSignals: 0,
-            input: Bytes(labels)
+            input: toolInput
         );
 
         return output is { Started: true, Status: 0 };
@@ -285,12 +293,22 @@ public sealed partial class WorkTools : IWorkTools
 
     public string? Truncate(WorkContext context, string text)
     {
-        ChildOutput output = ChildProcess.ReadFromInputQuietly(
-            path: Bytes(context.Command),
-            arguments: Words(context.Command, "discord", "truncate", "--max-length", "900"),
-            environment: ProcessEnvironment.ReadOwn(),
+        byte[] toolPath = Bytes(context.Command);
+        IReadOnlyList<ReadOnlyMemory<byte>> toolEnvironment = ProcessEnvironment.ReadOwn();
+        IReadOnlyList<ReadOnlyMemory<byte>> toolArguments = Words(
+            context.Command,
+            "discord",
+            "truncate",
+            "--max-length",
+            "900"
+        );
+        ReadOnlyMemory<byte> toolInput = Bytes(text + "\n");
+        ChildOutput output = ToolProcess.ReadFromInputQuietly(
+            path: toolPath,
+            arguments: toolArguments,
+            environment: toolEnvironment,
             blockedSignals: 0,
-            input: Bytes(text + "\n")
+            input: toolInput
         );
 
         return output is { Started: true, Status: 0 } ? Text(output.Output.Span) : null;

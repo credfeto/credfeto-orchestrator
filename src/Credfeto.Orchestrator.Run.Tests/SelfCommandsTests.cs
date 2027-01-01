@@ -12,8 +12,8 @@ using Xunit;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // The tick's steps that ran the tool as a child run its command in this process (slice 134 of 140 of #252): every
-// ChildProcess call whose program is this process's own executable runs the command here with the standard files bash
-// gave the child, and answers its status and its stdout; another program is still started
+// ToolProcess call (slice 138 of 140, part 2) whose program is this process's own executable runs the command here with
+// the standard files bash gave the child, and answers its status and its stdout; another program is still started
 [SupportedOSPlatform("linux")]
 public sealed class SelfCommandsTests : TestBase
 {

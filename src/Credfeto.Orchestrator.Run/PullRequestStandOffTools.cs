@@ -61,7 +61,7 @@ public sealed class PullRequestStandOffTools : IPullRequestStandOffTools
         ReadOnlyMemory<byte> input
     )
     {
-        return ChildProcess.ReadFromInput(
+        return ToolProcess.ReadFromInput(
             path: path,
             arguments: arguments,
             environment: environment,

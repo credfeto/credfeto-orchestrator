@@ -113,7 +113,7 @@ public sealed class PullRequestBlockedTools : IPullRequestBlockedTools
         IReadOnlyList<ReadOnlyMemory<byte>> environment
     )
     {
-        return ChildProcess.Read(
+        return ToolProcess.Read(
             path: path,
             arguments: arguments,
             environment: environment,
@@ -127,7 +127,7 @@ public sealed class PullRequestBlockedTools : IPullRequestBlockedTools
         IReadOnlyList<ReadOnlyMemory<byte>> environment
     )
     {
-        return ChildProcess.RunFromNull(
+        return ToolProcess.RunFromNull(
             path: path,
             arguments: arguments,
             environment: environment,
@@ -141,7 +141,7 @@ public sealed class PullRequestBlockedTools : IPullRequestBlockedTools
         IReadOnlyList<ReadOnlyMemory<byte>> environment
     )
     {
-        return ChildProcess.Capture(
+        return ToolProcess.Capture(
             path: path,
             arguments: arguments,
             environment: environment,

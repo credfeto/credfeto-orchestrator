@@ -78,7 +78,7 @@ public sealed class PullRequestRestTools : IPullRequestRestTools
         ShellIo io
     )
     {
-        return ChildProcess.Shell(
+        return ToolProcess.Shell(
             path: path,
             arguments: arguments,
             environment: environment,

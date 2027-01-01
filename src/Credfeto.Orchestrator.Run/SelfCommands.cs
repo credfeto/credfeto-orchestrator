@@ -10,13 +10,14 @@ using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run;
 
-// The tool's own commands that the tick's steps ran as a child run in the tick's process instead (slice 134 of 140 of
-// #252): every ChildProcess call asks here first. While run tick runs (Use), a call whose program is this process's own
-// executable and whose command starts no process of its own (ISelfTool.Runs) runs that command in this process with
-// the standard files the child would have had (bash's redirections: a pipe read to its end, /dev/null, this process's
-// own, a descriptor already open or a file opened for it) and the child's environment, and answers what the child would
-// have: its status and, for "$(...)", its stdout. Anything else (another program, a replaced tool, the run verbs, a
-// process outside run tick) is left to ChildProcess to start
+// The tool's own commands the tick's steps call run in the tick's process (slice 134 of 140 of #252; slice 138 of 140,
+// part 2, made the calls direct): ToolProcess asks here, and ChildProcess, which only starts processes, never does.
+// While run tick runs (Use), a call whose program is this process's own executable and whose command starts no process
+// of its own (ISelfTool.Runs) runs that command in this process with the standard files the child would have had
+// (bash's redirections: a pipe read to its end, /dev/null, this process's own, a descriptor already open or a file
+// opened for it) and the child's environment, and answers what the child would have: its status and, for "$(...)", its
+// stdout. Anything else (another program, a replaced tool, the run verbs, a process outside run tick) answers null,
+// and ToolProcess starts it with ChildProcess
 [SupportedOSPlatform("linux")]
 public static class SelfCommands
 {
