@@ -172,6 +172,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The tool arms or makes a merge through the cfwf MCP server's pr_auto_merge, not GraphQL (#252)
 - The tick reads board cards and their Status through the cfwf MCP board tools, not GraphQL (#252)
 - The pull request, Issue and Blocked-notice board reads go through the cfwf MCP board tools
+- Tool bump workflow closes superseded bump PRs and deletes their branches
 ### Deprecated
 ### Removed
 - .NET rewrite (#252): the bash tick, pinned exec and the .NET test-bed switch are deleted
