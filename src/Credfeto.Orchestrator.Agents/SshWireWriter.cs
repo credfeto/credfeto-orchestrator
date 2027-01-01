@@ -44,7 +44,9 @@ internal sealed class SshWireWriter
     {
         int nul = value.IndexOf((byte)0);
 
-        return this.PutString(nul < 0 ? value : value[..nul]);
+        ReadOnlySpan<byte> text = nul < 0 ? value : value[..nul];
+
+        return this.PutString(text);
     }
 
     public SshWireWriter PutBignum(ReadOnlySpan<byte> magnitude)
@@ -52,12 +54,9 @@ internal sealed class SshWireWriter
         int first = magnitude.IndexOfAnyExcept((byte)0);
         ReadOnlySpan<byte> value = first < 0 ? [] : magnitude[first..];
 
-        if (value.IsEmpty || (value[0] & 0x80) == 0)
-        {
-            return this.PutString(value);
-        }
-
-        return this.PutUInt32((uint)value.Length + 1).PutByte(0).PutRaw(value);
+        return value.IsEmpty || (value[0] & 0x80) == 0
+            ? this.PutString(value)
+            : this.PutUInt32((uint)value.Length + 1).PutByte(0).PutRaw(value);
     }
 
     public byte[] ToArray()

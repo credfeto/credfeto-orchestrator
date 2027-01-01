@@ -234,12 +234,10 @@ internal static class SshPrivateSection
             case SshKeyType.RSA:
                 return TryReadRsaSecret(modulus: certificate.Modulus, data: ref data, secret: out secret);
             default:
-                return TryReadEcdsaSecret(
-                    curve: SshKeyNames.Curve(certificate.Type)
-                        ?? throw new ArgumentOutOfRangeException(nameof(certificate)),
-                    data: ref data,
-                    secret: out secret
-                );
+                SshEcdsaCurve curve = SshKeyNames.Curve(certificate.Type)
+                    ?? throw new ArgumentOutOfRangeException(nameof(certificate));
+
+                return TryReadEcdsaSecret(curve: curve, data: ref data, secret: out secret);
         }
     }
 

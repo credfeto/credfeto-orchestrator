@@ -114,23 +114,32 @@ internal static class SshPemKeyFile
     {
         key = null;
         AsnReader info = new AsnReader(data: der, ruleSet: AsnEncodingRules.BER).ReadSequence();
-        info.ReadInteger();
+        _ = info.ReadInteger();
         AsnReader algorithm = info.ReadSequence();
         ReadOnlySpan<byte> oid = algorithm.ReadEncodedValue().Span;
 
-        if (oid.SequenceEqual(RsaAlgorithm))
-        {
-            return TryReadRsa(der: der, pkcs8: true, key: out key);
-        }
+        return oid.SequenceEqual(RsaAlgorithm)
+            ? TryReadRsa(der: der, pkcs8: true, key: out key)
+            : TryReadPkcs8Curve(der: der, oid: oid, algorithm: algorithm, info: info, key: out key);
+    }
 
-        if (oid.SequenceEqual(EcAlgorithm))
-        {
-            return TryReadEc(der: der, pkcs8: true, key: out key);
-        }
+    // An EC PrivateKeyInfo goes to the EC importer; an Ed25519 one has no algorithm parameters, and its privateKey is an
+    // OCTET STRING
+    private static bool TryReadPkcs8Curve(
+        byte[] der,
+        scoped ReadOnlySpan<byte> oid,
+        AsnReader algorithm,
+        AsnReader info,
+        [NotNullWhen(true)] out SshPrivateKey? key
+    )
+    {
+        key = null;
 
-        return oid.SequenceEqual(Ed25519Algorithm)
-            && !algorithm.HasData
-            && TryReadEd25519(privateKey: info.ReadOctetString(), key: out key);
+        return oid.SequenceEqual(EcAlgorithm)
+            ? TryReadEc(der: der, pkcs8: true, key: out key)
+            : oid.SequenceEqual(Ed25519Algorithm)
+                && !algorithm.HasData
+                && TryReadEd25519(privateKey: info.ReadOctetString(), key: out key);
     }
 
     private static bool TryReadRsa(byte[] der, bool pkcs8, [NotNullWhen(true)] out SshPrivateKey? key)

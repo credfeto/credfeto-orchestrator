@@ -79,7 +79,8 @@ internal static class SshPublicKeyFile
         }
 
         int end = rest.IndexOfAny(" \t"u8);
-        byte[]? blob = SshBase64.Decode(end < 0 ? rest : rest[..end]);
+        ReadOnlySpan<byte> encoded = end < 0 ? rest : rest[..end];
+        byte[]? blob = SshBase64.Decode(encoded);
 
         if (
             blob is null

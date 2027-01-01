@@ -148,10 +148,8 @@ public sealed class SshKeyPreloader : ISshKeyPreloader
 
         ReadOnlyMemory<byte>? skProvider = key.IsSecurityKey ? provider : (ReadOnlyMemory<byte>?)null;
 
-        SshAgentReply added = await agent.RequestAsync(
-            request: AddRequest(key: key, comment: comment, lifetime: 0, provider: skProvider),
-            cancellationToken: cancellationToken
-        );
+        byte[] request = AddRequest(key: key, comment: comment, lifetime: 0, provider: skProvider);
+        SshAgentReply added = await agent.RequestAsync(request: request, cancellationToken: cancellationToken);
 
         if (added == SshAgentReply.KILLED)
         {
@@ -177,13 +175,15 @@ public sealed class SshKeyPreloader : ISshKeyPreloader
             return added;
         }
 
+        SshPrivateKey withCertificate = key.WithCertificate(certificate);
+        byte[] certifiedRequest = AddRequest(
+            key: withCertificate,
+            comment: comment,
+            lifetime: (uint)lifetime.Value,
+            provider: skProvider
+        );
         SshAgentReply certified = await agent.RequestAsync(
-            request: AddRequest(
-                key: key.WithCertificate(certificate),
-                comment: comment,
-                lifetime: (uint)lifetime.Value,
-                provider: skProvider
-            ),
+            request: certifiedRequest,
             cancellationToken: cancellationToken
         );
 
@@ -226,31 +226,28 @@ public sealed class SshKeyPreloader : ISshKeyPreloader
         ulong clock = unchecked((ulong)now);
         ulong end = unchecked(validBefore + CERT_EXPIRY_GRACE);
 
-        if (clock > end)
-        {
-            return null;
-        }
-
-        return (long)Math.Min(val1: end - clock, val2: int.MaxValue);
+        return clock > end ? null : (long)Math.Min(val1: end - clock, val2: int.MaxValue);
     }
 
     // ssh_add_identity_constrained: the key, its comment, then the lifetime and the provider when there are any
     private static byte[] AddRequest(SshPrivateKey key, byte[] comment, uint lifetime, ReadOnlyMemory<byte>? provider)
     {
         bool constrained = lifetime != 0 || provider is not null;
-        SshWireWriter writer = new SshWireWriter()
-            .PutByte(constrained ? ADD_ID_CONSTRAINED : ADD_IDENTITY)
-            .PutRaw(key.Serialize())
-            .PutCString(comment);
+        byte kind = constrained ? ADD_ID_CONSTRAINED : ADD_IDENTITY;
+        byte[] serialized = key.Serialize();
+        SshWireWriter writer = new SshWireWriter().PutByte(kind).PutRaw(serialized).PutCString(comment);
 
         if (lifetime != 0)
         {
-            writer.PutByte(CONSTRAIN_LIFETIME).PutUInt32(lifetime);
+            _ = writer.PutByte(CONSTRAIN_LIFETIME).PutUInt32(lifetime);
         }
 
         if (provider is not null)
         {
-            writer.PutByte(CONSTRAIN_EXTENSION).PutCString("sk-provider@openssh.com"u8).PutCString(provider.Value.Span);
+            _ = writer
+                .PutByte(CONSTRAIN_EXTENSION)
+                .PutCString("sk-provider@openssh.com"u8)
+                .PutCString(provider.Value.Span);
         }
 
         return writer.ToArray();

@@ -48,15 +48,15 @@ internal sealed class SshPrivateKey
 
         if (this._certificate is null)
         {
-            writer.PutCString(SshKeyNames.Plain(this.Fields.Type)).PutRaw(this.Fields.Serialized);
+            _ = writer.PutCString(SshKeyNames.Plain(this.Fields.Type)).PutRaw(this.Fields.Serialized);
         }
         else
         {
-            writer.PutCString(SshKeyNames.Certified(this.Fields.Type)).PutString(this._certificate);
+            _ = writer.PutCString(SshKeyNames.Certified(this.Fields.Type)).PutString(this._certificate);
 
             if (this.Fields.Type is SshKeyType.ED25519 or SshKeyType.ED25519_SK)
             {
-                writer.PutRaw(this.Fields.Serialized);
+                _ = writer.PutRaw(this.Fields.Serialized);
             }
         }
 

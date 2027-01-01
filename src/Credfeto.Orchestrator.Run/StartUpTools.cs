@@ -573,11 +573,18 @@ public sealed class StartUpTools : IStartUpTools
             commandPath: ReadOnlyMemory<byte>.Empty
         );
 
+        ReadOnlyMemory<byte> socket = Variable(environment: environment, name: "SSH_AUTH_SOCK"u8)
+            ?? ReadOnlyMemory<byte>.Empty;
+        ReadOnlyMemory<byte> provider = Variable(environment: environment, name: "SSH_SK_PROVIDER"u8)
+            ?? "internal"u8.ToArray();
+
         try
         {
-            return await new SshKeyPreloader(new UnixSshKeyFiles(this._time)).PreloadAsync(
-                socket: Variable(environment: environment, name: "SSH_AUTH_SOCK"u8) ?? ReadOnlyMemory<byte>.Empty,
-                provider: Variable(environment: environment, name: "SSH_SK_PROVIDER"u8) ?? "internal"u8.ToArray(),
+            SshKeyPreloader preloader = new(new UnixSshKeyFiles(this._time));
+
+            return await preloader.PreloadAsync(
+                socket: socket,
+                provider: provider,
                 cancellationToken: cancellationToken
             );
         }

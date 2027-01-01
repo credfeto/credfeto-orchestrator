@@ -153,7 +153,8 @@ internal static class SshOpenSshKeyFile
             return null;
         }
 
-        byte[]? decoded = SshBase64.Decode(encoded.AsSpan(start: 0, length: length));
+        ReadOnlySpan<byte> text = encoded.AsSpan(start: 0, length: length);
+        byte[]? decoded = SshBase64.Decode(text);
 
         return decoded is null || !decoded.AsSpan().StartsWith(Magic) ? null : decoded;
     }

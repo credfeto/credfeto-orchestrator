@@ -103,7 +103,7 @@ public sealed class UnixSshKeyFiles : ISshKeyFiles
         }
         finally
         {
-            UnixFiles.CloseDescriptor(descriptor);
+            _ = UnixFiles.CloseDescriptor(descriptor);
         }
     }
 
@@ -179,7 +179,7 @@ public sealed class UnixSshKeyFiles : ISshKeyFiles
         }
         finally
         {
-            UnixFiles.CloseDescriptor(descriptor);
+            _ = UnixFiles.CloseDescriptor(descriptor);
         }
     }
 
