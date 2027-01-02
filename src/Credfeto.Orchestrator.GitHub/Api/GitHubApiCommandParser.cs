@@ -6,20 +6,23 @@ using System.Linq;
 
 namespace Credfeto.Orchestrator.GitHub.Api;
 
-// github-api: the GitHub calls oneshot made with gh, in the argument shapes it gave them, each one a typed call the
-// tool makes itself (GitHubApiCommandRunner):
-//   github-api api graphql [-f <name>=<value>]... [-F <name>=<value>]... [--input -] [--jq <program>]
-//   github-api api [-X <method>] <path> [--jq <program>]
+// github-api: the GitHub calls oneshot made with gh, in the argument shapes it gave them, and the board calls, each one
+// a typed call the tool makes through the cfwf MCP server (GitHubApiCommandRunner):
 //   github-api pr|issue view <number> --repo <owner/repo> --json <fields> [--jq <program>]
 //   github-api pr|issue edit <number> --repo <owner/repo> --add-label <label> | --remove-label <label>
 //   github-api pr|issue comment <number> --repo <owner/repo> --body <text>
 //   github-api pr merge <number> --repo <owner/repo> --auto --merge --match-head-commit <sha>
-//   github-api issue list --state open --search <query> --limit <count> --json <fields>
-//   github-api issue create --repo <owner/repo> --title <title> [--label <label>]... --body <text>
+//   github-api issue list --repo <owner/repo> --state open --search <title> --limit <count> --json <fields>
+//   github-api issue create --repo <owner/repo> --title <title> [--label <label>]... [--priority <p>] --body <text>
 //   github-api label create <name> --repo <owner/repo> --color <colour> --description <text>
 //   github-api repo view <owner/repo> --json <field> [--jq <program>]
 //   github-api repo edit <owner/repo> --enable-projects
 //   github-api invitation accept <id> --owner <owner>
+//   github-api board projects --repo <owner/repo>
+//   github-api board create --repo <owner/repo>
+//   github-api board invite --repo <owner/repo> --login <login>
+//   github-api board add --repo <owner/repo> --pr|--issue <number>
+//   github-api board set --repo <owner/repo> --pr|--issue <number> --status <state>
 public static class GitHubApiCommandParser
 {
     public const string Verb = "github-api";
@@ -29,16 +32,19 @@ public static class GitHubApiCommandParser
     private const string JQ = "--jq";
     private const string BODY = "--body";
     private const string LABEL = "--label";
-    private const string STRING_FIELD = "-f";
-    private const string TYPED_FIELD = "-F";
+    private const string PR = "--pr";
+    private const string ISSUE = "--issue";
 
-    private static readonly string[] RepeatedOptions = [STRING_FIELD, TYPED_FIELD, LABEL];
+    private static readonly string[] RepeatedOptions = [LABEL];
 
     // Every call shape, as "<noun> <verb>", the tool's --capabilities lists them
     public static IReadOnlyList<string> Names { get; } =
     [
-        "api graphql",
-        "api rest",
+        "board add",
+        "board create",
+        "board invite",
+        "board projects",
+        "board set",
         "invitation accept",
         "issue comment",
         "issue create",
@@ -84,20 +90,6 @@ public static class GitHubApiCommandParser
 
     private static Shape? FindShape(string noun, string verb)
     {
-        bool isApi = StringComparer.Ordinal.Equals(x: noun, y: "api");
-
-        if (isApi)
-        {
-            return StringComparer.Ordinal.Equals(x: verb, y: "graphql")
-                ? new(
-                    GitHubApiOperation.GRAPHQL,
-                    Start: 3,
-                    Positional: false,
-                    [STRING_FIELD, TYPED_FIELD, "--input", JQ]
-                )
-                : new(GitHubApiOperation.REST, Start: 2, Positional: true, ["-X", JQ]);
-        }
-
         return Shapes
             .Where(entry => IsShape(entry: entry, noun: noun, verb: verb))
             .Select(static entry => entry.Shape)
@@ -142,12 +134,22 @@ public static class GitHubApiCommandParser
         (
             "issue",
             "list",
-            new(GitHubApiOperation.ISSUE_LIST, Start: 3, Positional: false, ["--state", "--search", "--limit", JSON])
+            new(
+                GitHubApiOperation.ISSUE_LIST,
+                Start: 3,
+                Positional: false,
+                [REPO, "--state", "--search", "--limit", JSON]
+            )
         ),
         (
             "issue",
             "create",
-            new(GitHubApiOperation.ISSUE_CREATE, Start: 3, Positional: false, [REPO, "--title", LABEL, BODY])
+            new(
+                GitHubApiOperation.ISSUE_CREATE,
+                Start: 3,
+                Positional: false,
+                [REPO, "--title", LABEL, "--priority", BODY]
+            )
         ),
         (
             "label",
@@ -157,6 +159,11 @@ public static class GitHubApiCommandParser
         ("repo", "view", new(GitHubApiOperation.REPOSITORY_VIEW, Start: 3, Positional: true, [JSON, JQ])),
         ("repo", "edit", new(GitHubApiOperation.REPOSITORY_EDIT, Start: 3, Positional: true, ["--enable-projects"])),
         ("invitation", "accept", new(GitHubApiOperation.INVITATION_ACCEPT, Start: 3, Positional: true, ["--owner"])),
+        ("board", "projects", new(GitHubApiOperation.BOARD_PROJECTS, Start: 3, Positional: false, [REPO])),
+        ("board", "create", new(GitHubApiOperation.BOARD_CREATE, Start: 3, Positional: false, [REPO])),
+        ("board", "invite", new(GitHubApiOperation.BOARD_INVITE, Start: 3, Positional: false, [REPO, "--login"])),
+        ("board", "add", new(GitHubApiOperation.BOARD_ADD, Start: 3, Positional: false, [REPO, PR, ISSUE])),
+        ("board", "set", new(GitHubApiOperation.BOARD_SET, Start: 3, Positional: false, [REPO, PR, ISSUE, "--status"])),
     ];
 
     private static readonly string[] Flags = ["--auto", "--merge", "--enable-projects"];
@@ -214,8 +221,6 @@ public static class GitHubApiCommandParser
     {
         GitHubApiCommand? command = shape.Operation switch
         {
-            GitHubApiOperation.GRAPHQL => GraphQl(parsed),
-            GitHubApiOperation.REST => Rest(parsed),
             GitHubApiOperation.VIEW => View(parsed),
             GitHubApiOperation.LABEL_ADD => LabelEdit(parsed),
             GitHubApiOperation.COMMENT => Comment(parsed),
@@ -225,82 +230,15 @@ public static class GitHubApiCommandParser
             GitHubApiOperation.LABEL_CREATE => LabelCreate(parsed),
             GitHubApiOperation.REPOSITORY_VIEW => RepositoryView(parsed),
             GitHubApiOperation.REPOSITORY_EDIT => RepositoryEdit(parsed),
-            _ => InvitationAccept(parsed),
+            GitHubApiOperation.INVITATION_ACCEPT => InvitationAccept(parsed),
+            GitHubApiOperation.BOARD_PROJECTS or GitHubApiOperation.BOARD_CREATE => Board(parsed, shape.Operation),
+            GitHubApiOperation.BOARD_INVITE => BoardInvite(parsed),
+            _ => BoardItem(parsed: parsed, operation: shape.Operation),
         };
 
         error = command is null ? "missing or conflicting arguments for github-api " + parsed.Noun : string.Empty;
 
         return command;
-    }
-
-    private static GitHubApiCommand? GraphQl(Parsed parsed)
-    {
-        string? input = parsed.One("--input");
-        List<GraphQlField> variables = [];
-
-        foreach ((string option, string value) in parsed.Values)
-        {
-            int equals = value.IndexOf('=', StringComparison.Ordinal);
-            bool field =
-                StringComparer.Ordinal.Equals(x: option, y: STRING_FIELD)
-                || StringComparer.Ordinal.Equals(x: option, y: TYPED_FIELD);
-
-            if (field && equals <= 0)
-            {
-                return null;
-            }
-
-            if (field)
-            {
-                variables.Add(
-                    new(
-                        Name: value[..equals],
-                        Value: value[(equals + 1)..],
-                        Typed: StringComparer.Ordinal.Equals(x: option, y: TYPED_FIELD)
-                    )
-                );
-            }
-        }
-
-        bool fromInput = input is not null;
-
-        if (fromInput && (!StringComparer.Ordinal.Equals(x: input, y: "-") || variables.Count > 0))
-        {
-            return null;
-        }
-
-        return !fromInput && !variables.Exists(static v => StringComparer.Ordinal.Equals(x: v.Name, y: "query"))
-            ? null
-            : new(GitHubApiOperation.GRAPHQL)
-            {
-                Variables = variables,
-                BodyFromInput = fromInput,
-                Jq = parsed.One(JQ) ?? string.Empty,
-            };
-    }
-
-    private static GitHubApiCommand? Rest(Parsed parsed)
-    {
-        string method = parsed.One("-X") ?? "GET";
-        bool known =
-            StringComparer.Ordinal.Equals(x: method, y: "GET") || StringComparer.Ordinal.Equals(x: method, y: "PATCH");
-
-        return parsed.Positional is not { Length: > 0 } path || !known || !IsApiPath(path)
-            ? null
-            : new(GitHubApiOperation.REST)
-            {
-                Text = path,
-                Method = method,
-                Jq = parsed.One(JQ) ?? string.Empty,
-            };
-    }
-
-    // A path under the API root: no scheme, host, query or escape
-    private static bool IsApiPath(string path)
-    {
-        return path[0] != '/'
-            && path.All(static c => char.IsAsciiLetterOrDigit(c) || c is '/' or '-' or '_' or '.')
-            && !path.Contains("..", StringComparison.Ordinal);
     }
 
     private static GitHubApiCommand? View(Parsed parsed)
@@ -375,6 +313,7 @@ public static class GitHubApiCommandParser
 
         return
             open
+            && parsed.One(REPO) is { Length: > 0 } repository
             && parsed.One("--search") is { Length: > 0 } search
             && int.TryParse(
                 s: parsed.One("--limit"),
@@ -386,6 +325,7 @@ public static class GitHubApiCommandParser
             && parsed.One(JSON) is { Length: > 0 } fields
             ? new(GitHubApiOperation.ISSUE_LIST)
             {
+                Repository = repository,
                 Text = search,
                 Limit = limit,
                 Fields = fields,
@@ -405,6 +345,7 @@ public static class GitHubApiCommandParser
                 Text = title,
                 Body = body,
                 Labels = parsed.All(LABEL),
+                Priority = parsed.One("--priority") ?? string.Empty,
             }
             : null;
     }
@@ -449,6 +390,45 @@ public static class GitHubApiCommandParser
     {
         return parsed.Positional is { } id && IsNumber(id) && parsed.One("--owner") is { Length: > 0 } owner
             ? new(GitHubApiOperation.INVITATION_ACCEPT) { Number = id, Owner = owner }
+            : null;
+    }
+
+    private static GitHubApiCommand? Board(Parsed parsed, GitHubApiOperation operation)
+    {
+        return parsed.One(REPO) is { Length: > 0 } repository ? new(operation) { Repository = repository } : null;
+    }
+
+    private static GitHubApiCommand? BoardInvite(Parsed parsed)
+    {
+        return parsed.One(REPO) is { Length: > 0 } repository && parsed.One("--login") is { Length: > 0 } login
+            ? new(GitHubApiOperation.BOARD_INVITE) { Repository = repository, Login = login }
+            : null;
+    }
+
+    // board add and board set: the item is exactly one of --pr or --issue; set also needs the state's name
+    private static GitHubApiCommand? BoardItem(Parsed parsed, GitHubApiOperation operation)
+    {
+        string? pullRequest = parsed.One(PR);
+        string? issue = parsed.One(ISSUE);
+        string? number = pullRequest ?? issue;
+        string? status = parsed.One("--status");
+        bool set = operation == GitHubApiOperation.BOARD_SET;
+
+        bool valid =
+            parsed.One(REPO) is { Length: > 0 }
+            && pullRequest is null != issue is null
+            && number is not null
+            && IsNumber(number)
+            && (set ? status is { Length: > 0 } : status is null);
+
+        return valid
+            ? new(operation)
+            {
+                Repository = parsed.One(REPO) ?? string.Empty,
+                PullRequest = pullRequest is not null,
+                Number = number ?? string.Empty,
+                Text = status ?? string.Empty,
+            }
             : null;
     }
 

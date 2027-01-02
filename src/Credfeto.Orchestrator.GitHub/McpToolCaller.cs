@@ -170,6 +170,12 @@ public sealed class McpToolCaller : IMcpToolCaller
         return null;
     }
 
+    // The server's tool mode for the orchestrator's own client: every tool, with the project administration ones the
+    // board discovery needs (workflow_project_create, workflow_project_invite_collaborator, repo_projects_enable)
+    public const string TOOL_MODE_HEADER = "X-Mode";
+
+    public const string TOOL_MODE = "Admin";
+
     private static HttpClientTransportOptions TransportOptions(CfwfMcpSettings settings)
     {
         return new()
@@ -180,6 +186,7 @@ public sealed class McpToolCaller : IMcpToolCaller
             AdditionalHeaders = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["Authorization"] = "Bearer " + settings.Token,
+                [TOOL_MODE_HEADER] = TOOL_MODE,
             },
         };
     }

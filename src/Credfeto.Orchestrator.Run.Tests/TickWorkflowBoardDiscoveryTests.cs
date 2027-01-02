@@ -6,9 +6,10 @@ using Xunit;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// discover_or_create_workflow_project in the tick (slice 128 of 128 of #252): the disk cache and the run's memory
-// before any GitHub call, a live discovery saved to the cache, a creation or a projects read that fails disabling the
-// board, and a conversion that failed recorded, alerted once and skipped until the marker expires
+// discover_or_create_workflow_project in the tick (slice 128 of 128 of #252), through the cfwf MCP server (slice 139
+// of 140): the disk cache and the run's memory before any GitHub call, a live discovery of the open Workflow project
+// saved to the cache with the states named by themselves, a board made and its trusted users added as writers, and a
+// creation or a projects read that fails, or more than one open Workflow project, disabling the board
 public sealed class TickWorkflowBoardDiscoveryTests : TestBase
 {
     [Fact]
@@ -48,26 +49,35 @@ public sealed class TickWorkflowBoardDiscoveryTests : TestBase
     }
 
     [Fact]
-    public async Task ALiveDiscoveryOfAConvertedBoardIsSavedToTheCacheAsync()
+    public async Task ALiveDiscoveryIsSavedToTheCacheAsync()
     {
         FakeTickBoardTools tools = new();
         tools.OnGitHub("hasProjectsEnabled", TickBoards.Answer("true\n"));
         tools.OnGitHub(
-            "projectsV2",
-            TickBoards.Answer(TickBoards.ProjectsPage(TickBoards.Project(TickBoards.StatusField())))
+            "board projects",
+            TickBoards.Answer(
+                TickBoards.Projects(("P0", "Workflow", true), ("P1", "Workflow", false), ("P2", "Other", false))
+            )
         );
         TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
 
         await board.DiscoverAsync(repository: TickBoards.Repository(), cancellationToken: this.CancellationToken());
 
+        Assert.Equal(
+            expected:
+            [
+                "repo view octo/widgets --json hasProjectsEnabled --jq .hasProjectsEnabled",
+                "board projects --repo octo/widgets",
+            ],
+            actual: tools.Calls
+        );
         Assert.Equal(expected: "P1", actual: board.State.ProjectId);
-        Assert.Equal(expected: "F1", actual: board.State.StatusFieldId);
-        Assert.Equal(expected: 10, actual: board.State.OptionIds.Count);
-        Assert.Equal(expected: "o9", actual: board.State.OptionIds["Complete"]);
+        Assert.Equal(expected: "Status", actual: board.State.StatusFieldId);
+        Assert.Equal(expected: TickBoards.States, actual: [.. board.State.OptionIds.Keys]);
+        Assert.All(board.State.OptionIds, static option => Assert.Equal(expected: option.Key, actual: option.Value));
         string cache = tools.Files[TickBoards.SessionDirectory + "/project-cache.json"];
         Assert.Contains(expectedSubstring: "\"project_id\": \"P1\"", actualString: cache, StringComparison.Ordinal);
         Assert.Contains(expectedSubstring: "\"cache_version\": \"2\"", actualString: cache, StringComparison.Ordinal);
-        Assert.DoesNotContain(tools.Calls, static call => call.Contains("createProjectV2", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -76,10 +86,7 @@ public sealed class TickWorkflowBoardDiscoveryTests : TestBase
         FakeTickBoardTools tools = new();
         tools.OnGitHub("hasProjectsEnabled", TickBoards.Answer("false\n"));
         tools.OnGitHub("--enable-projects", TickBoards.Answer(string.Empty));
-        tools.OnGitHub(
-            "projectsV2",
-            TickBoards.Answer(TickBoards.ProjectsPage(TickBoards.Project(TickBoards.StatusField())))
-        );
+        tools.OnGitHub("board projects", TickBoards.Answer(TickBoards.Workflow()));
         TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
 
         await board.DiscoverAsync(repository: TickBoards.Repository(), cancellationToken: this.CancellationToken());
@@ -92,17 +99,18 @@ public sealed class TickWorkflowBoardDiscoveryTests : TestBase
     public async Task ACreationThatFailsDisablesTheBoardAsync()
     {
         FakeTickBoardTools tools = new();
-        tools.OnGitHub("projectsV2", TickBoards.Answer(TickBoards.ProjectsPage()));
-        tools.OnGitHub("organization(login", TickBoards.Failure("Could not resolve to an Organization\n"));
-        tools.OnGitHub("user(login", TickBoards.Failure("Could not resolve to a User\n"));
+        tools.OnGitHub("board projects", TickBoards.Answer(TickBoards.Projects(("P0", "Workflow", true))));
+        tools.OnGitHub("board create", TickBoards.Failure("could not create the board\n"));
         TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
 
         await board.DiscoverAsync(repository: TickBoards.Repository(), cancellationToken: this.CancellationToken());
 
         Assert.True(condition: board.State.CreationFailed, userMessage: "the creation failed");
         Assert.Empty(board.State.ProjectId);
-        Assert.Contains(tools.Warnings, static warning =>
-            warning.StartsWith("Workflow project: cannot resolve owner node ID", StringComparison.Ordinal)
+        Assert.Contains(
+            "Workflow project: creating the board failed - could not create the board",
+            tools.Warnings,
+            StringComparer.Ordinal
         );
         Assert.Contains(
             "Workflow project: creation failed for octo/widgets - status updates disabled",
@@ -116,127 +124,78 @@ public sealed class TickWorkflowBoardDiscoveryTests : TestBase
     public async Task AProjectsReadThatFailsCreatesNothingAsync()
     {
         FakeTickBoardTools tools = new();
-        tools.OnGitHub("projectsV2", TickBoards.Failure("Your token has not been granted the required scopes\n"));
+        tools.OnGitHub("board projects", TickBoards.Failure("Your token has not been granted the required scopes\n"));
         TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
 
         await board.DiscoverAsync(repository: TickBoards.Repository(), cancellationToken: this.CancellationToken());
 
         Assert.Empty(board.State.ProjectId);
         Assert.False(board.State.CreationFailed, "no creation was tried");
-        Assert.DoesNotContain(tools.Calls, static call => call.Contains("createProjectV2", StringComparison.Ordinal));
+        Assert.DoesNotContain(tools.Calls, static call => call.StartsWith("board create", StringComparison.Ordinal));
         Assert.Contains(tools.Warnings, static warning =>
-            warning.Contains("GraphQL auth failed", StringComparison.Ordinal)
+            warning.StartsWith(
+                "Workflow project: the projects read was refused for octo/widgets",
+                StringComparison.Ordinal
+            )
         );
     }
 
-    [Fact]
-    public async Task ACreatedProjectIsConvertedAndItsUsersInvitedAsync()
+    [Theory]
+    [InlineData(
+        "[{\"closed\":false,\"id\":\"P1\",\"title\":\"Workflow\"},"
+            + "{\"closed\":false,\"id\":\"P2\",\"title\":\"Workflow\"}]\n"
+    )]
+    [InlineData("{\"projects\":[]}\n")]
+    [InlineData("not json\n")]
+    public async Task TwoOpenBoardsOrAnUnreadableAnswerCreateNothingAsync(string answer)
     {
         FakeTickBoardTools tools = new();
-        tools.OnGitHub("projectsV2", TickBoards.Answer(TickBoards.ProjectsPage()));
-        tools.OnGitHub("organization(login", TickBoards.Answer("ORG1\n"));
-        tools.OnGitHub("repository(owner:$o,name:$r){id}", TickBoards.Answer("R1\n"));
-        tools.OnGitHub("createProjectV2", TickBoards.Answer("P1\n"));
-        tools.OnGitHub("u0:user", TickBoards.Answer("{\"data\":{\"u0\":{\"id\":\"U0\"}}}"));
+        tools.OnGitHub("board projects", TickBoards.Answer(answer));
+        TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
+
+        await board.DiscoverAsync(repository: TickBoards.Repository(), cancellationToken: this.CancellationToken());
+
+        Assert.Empty(board.State.ProjectId);
+        Assert.False(board.State.CreationFailed, "no creation was tried");
+        Assert.DoesNotContain(tools.Calls, static call => call.StartsWith("board create", StringComparison.Ordinal));
+        Assert.NotEmpty(tools.Warnings);
+    }
+
+    [Fact]
+    public async Task ACreatedBoardHasItsTrustedUsersAddedAsWritersAsync()
+    {
+        FakeTickBoardTools tools = new();
+        tools.OnGitHub("board projects", TickBoards.Answer("[]\n"));
+        tools.OnGitHub("board create", TickBoards.Answer("{\"created\":true,\"id\":\"P9\",\"number\":9}\n"));
+        tools.OnGitHub("board invite --repo octo/widgets --login alice", TickBoards.Failure("not a user\n"));
+        tools.OnGitHub("board invite", TickBoards.Answer(string.Empty));
         tools.OnTool(
             words: "discovery trusted-logins",
             status: 0,
-            output: "[\"github-advanced-security[bot]\",\"octo\"]\n"
-        );
-        tools.OnGitHub(
-            "--input -",
-            TickBoards.Answer("{}"),
-            TickBoards.Answer(
-                "{\"data\":{\"node\":{\"fields\":{\"nodes\":["
-                    + TickBoards.StatusField()
-                    + "]},\"workflows\":{\"nodes\":[]}}}}"
-            )
+            output: "[\"github-advanced-security[bot]\",\"alice\",\"octo\"]\n"
         );
         TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
 
         await board.DiscoverAsync(repository: TickBoards.Repository(), cancellationToken: this.CancellationToken());
 
-        Assert.Equal(expected: "P1", actual: board.State.ProjectId);
-        Assert.Equal(expected: "F1", actual: board.State.StatusFieldId);
-        string lookup = tools.Calls.Single(static call => call.Contains("u0:user", StringComparison.Ordinal));
-        Assert.Contains(expectedSubstring: "login:\"octo\"", actualString: lookup, StringComparison.Ordinal);
-        Assert.DoesNotContain(expectedSubstring: "[bot]", actualString: lookup, StringComparison.Ordinal);
-        Assert.Contains(tools.Inputs, static input => input?.Contains("\"WRITER\"", StringComparison.Ordinal) == true);
-    }
-
-    [Fact]
-    public async Task AConversionThatFailedRecentlyIsSkippedWithoutACallAsync()
-    {
-        FakeTickBoardTools tools = new();
-        tools.Files[TickBoards.SessionDirectory + "/board-conversion-failed"] = "1799999990\n";
-        TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
-
-        await board.DiscoverAsync(repository: TickBoards.Repository(), cancellationToken: this.CancellationToken());
-
-        Assert.True(condition: board.State.ConversionFailed, userMessage: "the conversion failed recently");
-        Assert.Empty(board.State.ProjectId);
-        Assert.Empty(tools.Calls);
-        Assert.Equal(expected: 0, actual: tools.CacheLoads);
-    }
-
-    [Fact]
-    public async Task AnExpiredConversionFailureIsTriedAgainAsync()
-    {
-        FakeTickBoardTools tools = new();
-        tools.Files[TickBoards.SessionDirectory + "/board-conversion-failed"] = "1799990000\n";
-        tools.OnGitHub(
-            "projectsV2",
-            TickBoards.Answer(TickBoards.ProjectsPage(TickBoards.Project(TickBoards.StatusField())))
-        );
-        TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
-
-        await board.DiscoverAsync(repository: TickBoards.Repository(), cancellationToken: this.CancellationToken());
-
-        Assert.False(board.State.ConversionFailed, "the marker has expired");
-        Assert.Equal(expected: "P1", actual: board.State.ProjectId);
-    }
-
-    [Fact]
-    public async Task AFailedConversionIsRecordedAlertedAndSkippedForTheRunAsync()
-    {
-        FakeTickBoardTools tools = new();
-        tools.OnGitHub(
-            "projectsV2",
-            TickBoards.Answer(
-                TickBoards.ProjectsPage(TickBoards.Project(TickBoards.StatusField(), TickBoards.LegacyField()))
-            )
-        );
-        tools.OnGitHub("--input -", TickBoards.Failure("HTTP 502\n"));
-        TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings("https://hooks.invalid/a"));
-
-        await board.DiscoverAsync(repository: TickBoards.Repository(), cancellationToken: this.CancellationToken());
-        int calls = tools.Calls.Count;
-        await board.DiscoverAsync(repository: TickBoards.Repository(), cancellationToken: this.CancellationToken());
-
-        Assert.True(condition: board.State.ConversionFailed, userMessage: "the conversion failed");
-        Assert.Empty(board.State.ProjectId);
-        Assert.Equal(expected: calls, actual: tools.Calls.Count);
+        Assert.Equal(expected: "P9", actual: board.State.ProjectId);
         Assert.Equal(
-            expected: "1800000000\n",
-            actual: tools.Files[TickBoards.SessionDirectory + "/board-conversion-failed"]
+            expected:
+            [
+                "repo view octo/widgets --json hasProjectsEnabled --jq .hasProjectsEnabled",
+                "board projects --repo octo/widgets",
+                "board create --repo octo/widgets",
+                "board invite --repo octo/widgets --login alice",
+                "board invite --repo octo/widgets --login octo",
+            ],
+            actual: tools.Calls
         );
-        (string url, string payload) = Assert.Single(tools.Posts);
-        Assert.Equal(expected: "https://hooks.invalid/a", actual: url);
         Assert.Contains(
-            expectedSubstring: "reading the board's items",
-            actualString: payload,
-            StringComparison.Ordinal
+            "Workflow project: adding alice to the board failed - not a user"
+                + " - add collaborators manually at github.com",
+            tools.Warnings,
+            StringComparer.Ordinal
         );
-        Assert.Contains(
-            expectedSubstring: "Workflow Board Conversion Failed: octo/widgets",
-            actualString: payload,
-            StringComparison.Ordinal
-        );
-        Assert.True(
-            condition: tools.Files.ContainsKey(
-                TickBoards.StateDirectory + "/.board_conversion_failed_octo_widgets.state"
-            ),
-            userMessage: "the notice's time is recorded"
-        );
+        Assert.Contains("Workflow project ready for octo/widgets: P9", tools.Infos, StringComparer.Ordinal);
     }
 }

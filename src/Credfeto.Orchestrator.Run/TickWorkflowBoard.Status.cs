@@ -10,20 +10,15 @@ using Credfeto.Orchestrator.Jq;
 
 namespace Credfeto.Orchestrator.Run;
 
-// update_workflow_status and _wf_set_item_field, report_missing_workflow_project, and the board-conversion-failed
-// Discord notice (slice 128 of 128 of #252)
+// update_workflow_status and _wf_set_item_field, and report_missing_workflow_project (slice 128 of 128 of #252),
+// through the cfwf MCP server (slice 139 of 140): workflow_item_add, workflow_status_set by the state's name, the open
+// setup issue found by its title alone and a new one filed as an automation tracker
 public sealed partial class TickWorkflowBoard
 {
-    private const string ADD_ITEM =
-        "query=mutation($p:ID!,$c:ID!){addProjectV2ItemById(input:{projectId:$p,contentId:$c}){item{id}}}";
-
-    private const string SET_FIELD =
-        "query=mutation($p:ID!,$i:ID!,$f:ID!,$v:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,"
-        + "itemId:$i,fieldId:$f,value:{singleSelectOptionId:$v}}){projectV2Item{id}}}";
-
-    private const string NOTICE_KEY = "board_conversion_failed";
-
     private const string SETUP_LABEL = "AI-Work";
+
+    // The setup issue's title before slice 139 of 140: the server files an issue only under a "prefix: text" title
+    private const string LEGACY_SETUP_TITLE = "Workflow project setup required";
 
     private const string SETUP_BODY_START =
         "The orchestrator could not obtain a usable \"Workflow\" GitHub Project for this repository, so workflow board"
@@ -56,7 +51,8 @@ public sealed partial class TickWorkflowBoard
         return ValueTask.CompletedTask;
     }
 
-    // A no-op without a board: the item added to the board (a no-op for one already on it), then its Status set
+    // A no-op without a board: the item added to the board (a no-op for one already on it), then its Status set by
+    // the state's name. The board holds the workflow states, so a name outside them is never written
     private void WriteStatus(TickRepository repository, string itemType, string number, string statusName)
     {
         if (this.State.ProjectId.Length == 0)
@@ -74,28 +70,19 @@ public sealed partial class TickWorkflowBoard
             return;
         }
 
-        string kind = StringComparer.Ordinal.Equals(x: itemType, y: "Issue") ? "issues" : "pulls";
-        SessionOutput content = this._tools.GitHub(
-            arguments: ["api", "repos/" + repository.RepoFull + "/" + kind + "/" + number],
+        string kind = StringComparer.Ordinal.Equals(x: itemType, y: ISSUE) ? "--issue" : "--pr";
+
+        if (!this.AddItem(repository: repository, item: item, kind: kind, number: number))
+        {
+            return;
+        }
+
+        SessionOutput set = this._tools.GitHub(
+            arguments: ["board", "set", "--repo", repository.RepoFull, kind, number, "--status", statusName],
             input: null
         );
-        string? node = content.Status == 0 ? this.ResponseField(response: content.Text, field: "node-id") : null;
 
-        if (node is null)
-        {
-            this._tools.Warn("Workflow: failed to get node ID for " + item + " - skipping board update");
-
-            return;
-        }
-
-        string? itemId = this.AddItem(repository: repository, item: item, node: node);
-
-        if (itemId is null)
-        {
-            return;
-        }
-
-        if (!this.SetItemField(itemId: itemId, fieldId: this.State.StatusFieldId, optionId: optionId))
+        if (set.Status != 0)
         {
             this._tools.Warn("Workflow: failed to set status '" + statusName + "' for " + item);
         }
@@ -103,19 +90,18 @@ public sealed partial class TickWorkflowBoard
         this._tools.Info("Workflow: " + item + " added to board with status '" + statusName + "'");
     }
 
-    // The board item's id, or null when adding it failed: the cached ids may name a project deleted and created again,
-    // so the cache is dropped and the next discovery reads the board afresh
-    private string? AddItem(TickRepository repository, string item, string node)
+    // Whether the item is on the board: when adding it failed the cached board may be one deleted and made again, so
+    // the cache is dropped and the next discovery reads the board afresh
+    private bool AddItem(TickRepository repository, string item, string kind, string number)
     {
         SessionOutput added = this._tools.GitHub(
-            arguments: ["api", "graphql", "-f", ADD_ITEM, "-f", "p=" + this.State.ProjectId, "-f", "c=" + node],
+            arguments: ["board", "add", "--repo", repository.RepoFull, kind, number],
             input: null
         );
-        string? itemId = added.Status == 0 ? this.ResponseField(response: added.Text, field: "added-item-id") : null;
 
-        if (itemId is not null)
+        if (added.Status == 0 && OneLine.IsMatch(added.Text))
         {
-            return itemId;
+            return true;
         }
 
         this._tools.Warn(
@@ -127,44 +113,7 @@ public sealed partial class TickWorkflowBoard
         );
         this.InvalidateCache(repository);
 
-        return null;
-    }
-
-    // _wf_set_item_field: whether gh accepted updateProjectV2ItemFieldValue
-    private bool SetItemField(string itemId, string fieldId, string optionId)
-    {
-        return this._tools.GitHub(
-                arguments:
-                [
-                    "api",
-                    "graphql",
-                    "-f",
-                    SET_FIELD,
-                    "-f",
-                    "p=" + this.State.ProjectId,
-                    "-f",
-                    "i=" + itemId,
-                    "-f",
-                    "f=" + fieldId,
-                    "-f",
-                    "v=" + optionId,
-                ],
-                input: null
-            ).Status == 0;
-    }
-
-    // _wf_gh_read's board-response-field: the field gh's --jq would print, its newline dropped; null (warned) when
-    // the response cannot be read
-    private string? ResponseField(string response, string field)
-    {
-        string? answer = this.Answer(
-            answer: BoardWrites.ResponseField(response: response, field: field, problem: out string problem),
-            problem: problem,
-            read: "board-response-field",
-            pattern: OneLine
-        );
-
-        return answer?.TrimEnd('\n');
+        return false;
     }
 
     // Files the setup issue once per repository per run, leaving an open one with the same title alone; a failed
@@ -179,15 +128,18 @@ public sealed partial class TickWorkflowBoard
             return;
         }
 
+        // The search holds the words both titles share, so an open issue filed under the old title is found too
         SessionOutput listed = this._tools.GitHub(
             arguments:
             [
                 "issue",
                 "list",
+                "--repo",
+                repoFull,
                 "--state",
                 "open",
                 "--search",
-                "repo:" + repoFull + " " + title + " in:title",
+                LEGACY_SETUP_TITLE,
                 "--limit",
                 "100",
                 "--json",
@@ -195,19 +147,12 @@ public sealed partial class TickWorkflowBoard
             ],
             input: null
         );
-        string? existing =
-            listed.Status == 0
-                ? this.Answer(
-                    answer: BoardWrites.SetupIssueNumber(
-                        issues: listed.Text,
-                        title: title,
-                        problem: out string problem
-                    ),
-                    problem: problem,
-                    read: "board-setup-issue",
-                    pattern: SetupIssueAnswer
-                )
-                : null;
+        string? existing = listed.Status == 0 ? this.SetupIssue(issues: listed.Text, title: title) : null;
+
+        if (existing is { Length: 0 } && !StringComparer.Ordinal.Equals(x: title, y: LEGACY_SETUP_TITLE))
+        {
+            existing = this.SetupIssue(issues: listed.Text, title: LEGACY_SETUP_TITLE);
+        }
 
         if (existing is null)
         {
@@ -222,6 +167,14 @@ public sealed partial class TickWorkflowBoard
         }
 
         this.FileSetupIssue(repoFull: repoFull, title: title);
+    }
+
+    // The open issue's number with exactly that title, empty for none, null (warned) when the list cannot be read
+    private string? SetupIssue(string issues, string title)
+    {
+        string? number = BoardWrites.SetupIssueNumber(issues: issues, title: title, problem: out string problem);
+
+        return this.Answer(answer: number, problem: problem, read: "board-setup-issue", pattern: SetupIssueAnswer);
     }
 
     private void FileSetupIssue(string repoFull, string title)
@@ -252,92 +205,5 @@ public sealed partial class TickWorkflowBoard
         {
             this._tools.Warn("Failed to create Workflow-project setup issue for " + repoFull);
         }
-    }
-
-    // notify_discord_board_conversion_failed: silent without DISCORD_WEBHOOK_URL, at most one an hour per repository,
-    // the time recorded only when a webhook accepted it
-    private void NotifyConversionFailed(string repoFull, string step)
-    {
-        string urls = this._settings.DiscordWebhook;
-
-        if (urls.Length == 0)
-        {
-            return;
-        }
-
-        string stateFile =
-            this._settings.OrchestratorStateDir + "/." + NOTICE_KEY + "_" + repoFull.Replace('/', '_') + ".state";
-        long now = this._tools.Now();
-        string? recorded = this._tools.ReadFile(stateFile);
-        int newline = recorded?.IndexOf('\n', StringComparison.Ordinal) ?? -1;
-        string firstLine = recorded ?? string.Empty;
-
-        if (newline >= 0)
-        {
-            firstLine = firstLine[..newline];
-        }
-        NoticeDecision decision = NoticeDedup.Decide(
-            isRegularFile: recorded is not null,
-            firstLine: Encoding.UTF8.GetBytes(firstLine),
-            now: now
-        );
-
-        if (decision != NoticeDecision.Send)
-        {
-            return;
-        }
-
-        string payload = JqFormatter.ToIndentedJson(
-            DiscordPayloads.Build(
-                new(
-                    Kind: DiscordPayloadKind.BOARD_CONVERSION_FAILED,
-                    Options: new Dictionary<string, string>(StringComparer.Ordinal)
-                    {
-                        [DiscordCommandParser.Title] = "Workflow Board Conversion Failed: " + repoFull,
-                        [DiscordCommandParser.Step] = step,
-                    }
-                )
-            )
-        );
-
-        if (this.Post(urls: urls, payload: payload))
-        {
-            _ = this._tools.WriteFile(
-                directory: this._settings.OrchestratorStateDir,
-                path: stateFile,
-                content: now.ToString(CultureInfo.InvariantCulture) + "\n"
-            );
-        }
-    }
-
-    // _discord_post: every webhook in the list, a failed one warned about by its position, never its URL
-    private bool Post(string urls, string payload)
-    {
-        IReadOnlyList<ReadOnlyMemory<byte>> targets = WebhookPoster.Split(Encoding.UTF8.GetBytes(urls));
-        int delivered = 0;
-
-        for (int position = 1; position <= targets.Count; ++position)
-        {
-            string url = Encoding.UTF8.GetString(targets[position - 1].Span);
-
-            if (this._tools.PostWebhook(url: url, payload: payload) == 0)
-            {
-                ++delivered;
-            }
-            else
-            {
-                this._tools.Warn(
-                    targets.Count > 1
-                        ? "Discord webhook notification failed (target "
-                            + position.ToString(CultureInfo.InvariantCulture)
-                            + " of "
-                            + targets.Count.ToString(CultureInfo.InvariantCulture)
-                            + ")"
-                        : "Discord webhook notification failed"
-                );
-            }
-        }
-
-        return delivered > 0;
     }
 }

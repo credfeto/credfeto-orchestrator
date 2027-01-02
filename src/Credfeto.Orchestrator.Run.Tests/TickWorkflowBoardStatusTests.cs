@@ -13,9 +13,9 @@ namespace Credfeto.Orchestrator.Run.Tests;
 // Started only when the board holds no status for it, never over one, and never when its card could not be read
 public sealed class TickWorkflowBoardStatusTests : TestBase
 {
-    private const string ADD = "addProjectV2ItemById";
+    private const string ADD = "board add";
 
-    private const string SET = "updateProjectV2ItemFieldValue";
+    private const string SET = "board set";
 
     [Fact]
     public async Task TheMissingBoardIsReportedOncePerRepositoryAsync()
@@ -68,6 +68,53 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
         Assert.StartsWith(expectedStartString: "issue list", actualString: listed, StringComparison.Ordinal);
     }
 
+    // The setup issue filed under its title before slice 139 of 140 is still the open one
+    [Fact]
+    public async Task AnOpenSetupIssueUnderTheOldTitleIsLeftAloneAsync()
+    {
+        FakeTickBoardTools tools = new();
+        tools.OnGitHub(
+            "issue list",
+            TickBoards.Answer("[{\"number\":4,\"title\":\"Workflow project setup required\"}]")
+        );
+        TickWorkflowBoard board = new(tools: tools, settings: new() { ProjectCacheTtl = "3600" });
+
+        await board.ReportMissingAsync(
+            repository: TickBoards.Repository(),
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.Equal(
+            expected:
+            [
+                "issue list --repo octo/widgets --state open --search Workflow project setup required --limit 100 "
+                    + "--json number,title",
+            ],
+            actual: tools.Calls
+        );
+    }
+
+    [Fact]
+    public async Task ANewSetupIssueIsFiledUnderAPrefixedTitleAsync()
+    {
+        FakeTickBoardTools tools = new();
+        tools.OnGitHub("issue list", TickBoards.Answer("[{\"number\":4,\"title\":\"Workflow project setup\"}]"));
+        tools.OnGitHub("issue create", TickBoards.Answer("https://github.invalid/octo/widgets/issues/5\n"));
+        TickWorkflowBoard board = new(tools: tools, settings: new() { ProjectCacheTtl = "3600" });
+
+        await board.ReportMissingAsync(
+            repository: TickBoards.Repository(),
+            cancellationToken: this.CancellationToken()
+        );
+
+        Assert.StartsWith(
+            expectedStartString: "issue create --repo octo/widgets --title "
+                + "chore(board): Workflow project setup required --label AI-Work --body ",
+            actualString: tools.Calls[1],
+            StringComparison.Ordinal
+        );
+    }
+
     [Fact]
     public async Task AFailedIssueListFilesNothingAsync()
     {
@@ -114,12 +161,13 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
             cancellationToken: this.CancellationToken()
         );
 
-        Assert.Equal(expected: "api repos/octo/widgets/issues/7", actual: tools.Calls[0]);
-        Assert.EndsWith(expectedEndString: "-f p=P1 -f c=N7", actualString: tools.Calls[1], StringComparison.Ordinal);
-        Assert.EndsWith(
-            expectedEndString: "-f p=P1 -f i=I7 -f f=F1 -f v=o1",
-            actualString: tools.Calls[2],
-            StringComparison.Ordinal
+        Assert.Equal(
+            expected:
+            [
+                "board add --repo octo/widgets --issue 7",
+                "board set --repo octo/widgets --issue 7 --status Planning",
+            ],
+            actual: tools.Calls
         );
     }
 
@@ -151,7 +199,6 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
         FakeTickBoardTools tools = new();
         tools.Caches[TickBoards.RepoFull] = FakeTickBoardTools.CacheHit();
         tools.Files[TickBoards.SessionDirectory + "/project-cache.json"] = "{}";
-        tools.OnGitHub("api repos/", TickBoards.Answer("{\"node_id\":\"N7\"}"));
         tools.OnGitHub(ADD, TickBoards.Failure("Could not resolve to a node\n"));
         TickWorkflowBoard board = await this.DiscoveredAsync(tools);
 
@@ -252,7 +299,7 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
     {
         FakeTickBoardTools tools = new();
         TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
-        tools.OnGitHub("projectsV2", TickBoards.Failure("HTTP 502\n"));
+        tools.OnGitHub("board projects", TickBoards.Failure("HTTP 502\n"));
 
         bool approved = await board.PlanApprovedAsync(
             repository: TickBoards.Repository(),
@@ -271,7 +318,7 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
     {
         FakeTickBoardTools tools = new();
         TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
-        tools.OnGitHub("projectsV2", TickBoards.Failure("HTTP 502\n"));
+        tools.OnGitHub("board projects", TickBoards.Failure("HTTP 502\n"));
 
         await board.DiscoverAsync(repository: TickBoards.Repository(), cancellationToken: this.CancellationToken());
         int discovered = tools.Calls.Count;
@@ -292,7 +339,7 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
     {
         FakeTickBoardTools tools = new();
         TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
-        tools.OnGitHub("projectsV2", TickBoards.Failure("HTTP 502\n"));
+        tools.OnGitHub("board projects", TickBoards.Failure("HTTP 502\n"));
 
         string substatus = await board.SubstatusAsync(
             repository: TickBoards.Repository(),
@@ -448,7 +495,7 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
 
         await this.StartIssueAsync(board);
 
-        AssertWritten(tools: tools, option: "o0", item: "I7");
+        AssertWritten(tools: tools, option: "o0", item: "--issue 7");
         Assert.Equal(
             expected:
             [
@@ -469,7 +516,7 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
 
         await this.StartIssueAsync(board);
 
-        AssertWritten(tools: tools, option: "o0", item: "I7");
+        AssertWritten(tools: tools, option: "o0", item: "--issue 7");
     }
 
     [Theory]
@@ -486,7 +533,7 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
 
         await this.StartIssueAsync(board);
 
-        AssertWritten(tools: tools, option: null, item: "I7");
+        AssertWritten(tools: tools, option: null, item: "--issue 7");
         Assert.Empty(tools.Calls);
         Assert.Equal(expected: ["github board-items --repo octo/widgets"], actual: tools.ToolCalls);
     }
@@ -504,7 +551,7 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
 
         await this.StartIssueAsync(board);
 
-        AssertWritten(tools: tools, option: null, item: "I7");
+        AssertWritten(tools: tools, option: null, item: "--issue 7");
         Assert.Empty(tools.Calls);
     }
 
@@ -567,11 +614,9 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
     {
         FakeTickBoardTools tools = new();
         tools.Caches[TickBoards.RepoFull] = FakeTickBoardTools.CacheHit();
-        tools.OnGitHub("api repos/octo/widgets/issues/7", TickBoards.Answer("{\"node_id\":\"N7\"}"));
-        tools.OnGitHub("api repos/octo/widgets/pulls/12", TickBoards.Answer("{\"node_id\":\"N12\"}"));
-        tools.OnGitHub("c=N7", TickBoards.Answer("{\"data\":{\"addProjectV2ItemById\":{\"item\":{\"id\":\"I7\"}}}}"));
-        tools.OnGitHub("c=N12", TickBoards.Answer("{\"data\":{\"addProjectV2ItemById\":{\"item\":{\"id\":\"I12\"}}}}"));
-        tools.OnGitHub(SET, TickBoards.Answer("{}"));
+        tools.OnGitHub(ADD + " --repo octo/widgets --issue 7", TickBoards.Answer("PVTI_7\n"));
+        tools.OnGitHub(ADD + " --repo octo/widgets --pr 12", TickBoards.Answer("PVTI_12\n"));
+        tools.OnGitHub(SET, TickBoards.Answer(string.Empty));
 
         return tools;
     }
@@ -585,8 +630,9 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
         return board;
     }
 
-    // The item's Status write with the option (the PR's unless another item is named), or no write at all for null
-    private static void AssertWritten(FakeTickBoardTools tools, string? option, string item = "I12")
+    // The item's Status write, by the name of the option's state (the PR's unless another item is named), or no write
+    // at all for null
+    private static void AssertWritten(FakeTickBoardTools tools, string? option, string item = "--pr 12")
     {
         string[] writes = [.. tools.Calls.Where(static call => call.Contains(SET, StringComparison.Ordinal))];
 
@@ -598,10 +644,7 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
         }
 
         string write = Assert.Single(writes);
-        Assert.EndsWith(
-            expectedEndString: "-f i=" + item + " -f f=F1 -f v=" + option,
-            actualString: write,
-            StringComparison.Ordinal
-        );
+        string state = TickBoards.States[int.Parse(option[1..], System.Globalization.CultureInfo.InvariantCulture)];
+        Assert.Equal(expected: "board set --repo octo/widgets " + item + " --status " + state, actual: write);
     }
 }

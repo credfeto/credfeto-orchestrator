@@ -225,23 +225,6 @@ public sealed class TickLoopTests : TestBase
     }
 
     [Fact]
-    public async Task ABoardThatCouldNotBeConvertedSkipsTheItemAsAnErrorAsync()
-    {
-        TickLoopRig rig = new();
-        rig.Board.ConversionFails.Add(REPO);
-
-        await rig.RunAsync(("5", PR, REPO, "ok"));
-
-        Assert.Contains(
-            expected: "info Skipping PullRequest #5 in " + REPO + " - its Workflow board could not be converted",
-            collection: rig.Log.Lines,
-            comparer: StringComparer.Ordinal
-        );
-        Assert.Equal(expected: 1, actual: rig.Loop.Counters.Error);
-        Assert.Empty(rig.Steps.Calls);
-    }
-
-    [Fact]
     public async Task InfraFailuresMakeTheTickExitNonZeroAsync()
     {
         TickLoopRig rig = new();
