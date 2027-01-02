@@ -24,7 +24,7 @@ public sealed class TickRateLimitReportTests : TestBase
         );
         Assert.Contains(expectedSubstring: MESSAGE, actualString: created, comparisonType: StringComparison.Ordinal);
         Assert.Contains(
-            expectedSubstring: "--label Medium",
+            expectedSubstring: "--label AI-Work --priority Medium --body",
             actualString: created,
             comparisonType: StringComparison.Ordinal
         );

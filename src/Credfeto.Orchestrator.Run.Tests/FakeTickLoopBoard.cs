@@ -5,11 +5,9 @@ using System.Threading.Tasks;
 
 namespace Credfeto.Orchestrator.Run.Tests;
 
-// A board whose discovery fails to convert the repositories listed, and whose plans are approved for the items listed
+// A board whose plans are approved for the items listed
 internal sealed class FakeTickLoopBoard : ITickBoard
 {
-    public HashSet<string> ConversionFails { get; } = [with(StringComparer.Ordinal)];
-
     public HashSet<string> Approved { get; } = [with(StringComparer.Ordinal)];
 
     public List<string> Calls { get; } = [];
@@ -19,7 +17,6 @@ internal sealed class FakeTickLoopBoard : ITickBoard
     public ValueTask DiscoverAsync(TickRepository repository, CancellationToken cancellationToken)
     {
         this.Calls.Add("discover " + repository.RepoFull);
-        this.State.ConversionFailed = this.ConversionFails.Contains(repository.RepoFull);
 
         return ValueTask.CompletedTask;
     }

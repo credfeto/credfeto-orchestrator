@@ -12,15 +12,13 @@ using Xunit;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // The whole of run tick, end to end: the built tool run in a child process with a clean environment (no variable of
-// this test host's) and no gh on its PATH, stand-ins for podman and gpg, a local server for the priorities feed, the
-// GitHub status page and the GitHub API the tool's github-api calls (#2348), and a checkout of one commit. Nothing
-// reaches the network: the cfwf MCP URL is not https, so every read through it fails at once, and the fake GitHub API
-// answers every call with GitHub's 404, which takes each item down its error path.
+// this test host's) and no gh on its PATH, stand-ins for podman and gpg, a local server for the priorities feed and
+// the GitHub status page, and a checkout of one commit. Nothing reaches the network: the cfwf MCP URL is not https, so
+// every GitHub read through it (the tool's github-api calls included, slice 139 of 140 of #252) fails at once, which
+// takes each item down its error path.
 [SupportedOSPlatform("linux")]
 public sealed class WholeTickTests : TestBase
 {
-    private const string GITHUB = "/github";
-
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(2);
 
     private const string PRIORITIES = """
@@ -63,7 +61,6 @@ public sealed class WholeTickTests : TestBase
             sandbox: sandbox,
             tool: tool,
             statusUrl: feed.BaseUrl + "/status",
-            gitHubUrl: feed.BaseUrl + GITHUB,
             cancellationToken: cancellationToken
         );
 
@@ -134,8 +131,9 @@ public sealed class WholeTickTests : TestBase
         }
     }
 
-    // The PR path asked the tool's github-api for PR 7's state (a GraphQL query), the Issue path for repo-c's board
-    // (a REST read of the repository); the skipped and unusable items reached GitHub not at all
+    // The PR path asked the tool's github-api for PR 7's state, the Issue path for repo-c's board, both through the cfwf
+    // MCP server and so never as a request of their own to the local server; the skipped and unusable items reached
+    // GitHub not at all
     private static void AssertTheGitHubCalls(IReadOnlyList<string> tool, IReadOnlyList<string> requests)
     {
         Assert.Contains(collection: tool, filter: static call =>
@@ -144,15 +142,9 @@ public sealed class WholeTickTests : TestBase
         Assert.Contains(collection: tool, filter: static call =>
             call.StartsWith(value: "github-api repo view smoke-owner/repo-c ", StringComparison.Ordinal)
         );
-        Assert.Contains(collection: requests, filter: static request =>
-            request.StartsWith(value: "POST " + GITHUB + "/graphql ", StringComparison.Ordinal)
-            && request.Contains(value: "\"repo\":\"repo-b\"", StringComparison.Ordinal)
-            && request.Contains(value: "\"number\":7", StringComparison.Ordinal)
-        );
-        Assert.Contains(
-            expected: "GET " + GITHUB + "/repos/smoke-owner/repo-c ",
-            collection: requests,
-            comparer: StringComparer.Ordinal
+        Assert.DoesNotContain(collection: requests, filter: static request =>
+            !request.StartsWith(value: "GET /status ", StringComparison.Ordinal)
+            && !request.StartsWith(value: "GET /priorities ", StringComparison.Ordinal)
         );
         IEnumerable<string> gitHub = tool.Where(static call =>
             call.StartsWith(value: "github-api ", StringComparison.Ordinal)
@@ -180,7 +172,6 @@ public sealed class WholeTickTests : TestBase
         WholeTickSandbox sandbox,
         (string Host, string Assembly) tool,
         string statusUrl,
-        string gitHubUrl,
         CancellationToken cancellationToken
     )
     {
@@ -201,7 +192,6 @@ public sealed class WholeTickTests : TestBase
         info.Environment["ORCHESTRATOR_CMD"] = sandbox.Tool;
         info.Environment["ORCHESTRATOR_CFWF_MCP_URL"] = "http://127.0.0.1:1/mcp";
         info.Environment["GITHUB_STATUS_URL"] = statusUrl;
-        info.Environment["ORCHESTRATOR_GITHUB_API_URL"] = gitHubUrl;
 
         foreach (string retry in new[] { "GH_USER", "PRIORITIES_FETCH", "GH_ITEM_FETCH", "GH_COLLABORATORS" })
         {

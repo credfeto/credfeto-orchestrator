@@ -9,10 +9,10 @@ using Credfeto.Orchestrator.Jq;
 
 namespace Credfeto.Orchestrator.GitHub.Api;
 
-// Runs a github-api call (GitHubApiCommandParser) as the tool's own GitHub call: through the cfwf MCP server where it
-// has a tool that does exactly what gh did, else a REST or GraphQL request of the tool's own, sent where gh sent it
-// (GitHubApiSettingsLoader). It prints what gh printed for the call shape and exits 0 when gh did, 1 when gh failed
-// (its message on stderr) and 2 for arguments it does not take; a GitHub failure body is printed as gh printed it
+// Runs a github-api call (GitHubApiCommandParser) as the tool's own GitHub call, always through the cfwf MCP server
+// (slice 139 of 140 of #252: the tool sends no REST or GraphQL request of its own). It prints what gh printed for the
+// call shape and exits 0 when gh did, 1 when the call failed (its message on stderr) and 2 for arguments it does not
+// take
 public sealed partial class GitHubApiCommandRunner
 {
     public const int SUCCESS = 0;
@@ -21,18 +21,15 @@ public sealed partial class GitHubApiCommandRunner
 
     public const int USAGE = 2;
 
-    private readonly IGitHubApiClient _api;
     private readonly IMcpToolCaller _mcp;
 
-    public GitHubApiCommandRunner(IGitHubApiClient api, IMcpToolCaller mcp)
+    public GitHubApiCommandRunner(IMcpToolCaller mcp)
     {
-        this._api = api;
         this._mcp = mcp;
     }
 
     public async ValueTask<int> RunAsync(
         IReadOnlyList<string> args,
-        Stream input,
         Stream output,
         TextWriter error,
         CancellationToken cancellationToken
@@ -48,11 +45,7 @@ public sealed partial class GitHubApiCommandRunner
             return USAGE;
         }
 
-        GitHubApiAnswer answer = await this.AnswerAsync(
-            command: command,
-            input: input,
-            cancellationToken: cancellationToken
-        );
+        GitHubApiAnswer answer = await this.AnswerAsync(command: command, cancellationToken: cancellationToken);
 
         await output.WriteAsync(buffer: answer.Output, cancellationToken: cancellationToken);
         await output.FlushAsync(cancellationToken);
@@ -66,15 +59,11 @@ public sealed partial class GitHubApiCommandRunner
         return answer.Status;
     }
 
-    private async ValueTask<GitHubApiAnswer> AnswerAsync(
-        GitHubApiCommand command,
-        Stream input,
-        CancellationToken cancellationToken
-    )
+    private async ValueTask<GitHubApiAnswer> AnswerAsync(GitHubApiCommand command, CancellationToken cancellationToken)
     {
         try
         {
-            return await this.CallAsync(command: command, input: input, cancellationToken: cancellationToken);
+            return await this.CallAsync(command: command, cancellationToken: cancellationToken);
         }
         catch (Exception exception) when (exception is GitHubApiException or GitHubReadException or JqException)
         {
@@ -82,16 +71,10 @@ public sealed partial class GitHubApiCommandRunner
         }
     }
 
-    private ValueTask<GitHubApiAnswer> CallAsync(
-        GitHubApiCommand command,
-        Stream input,
-        CancellationToken cancellationToken
-    )
+    private ValueTask<GitHubApiAnswer> CallAsync(GitHubApiCommand command, CancellationToken cancellationToken)
     {
         return command.Operation switch
         {
-            GitHubApiOperation.GRAPHQL => this.GraphQlAsync(command: command, input: input, cancellationToken),
-            GitHubApiOperation.REST => this.RestAsync(command: command, cancellationToken: cancellationToken),
             GitHubApiOperation.VIEW => this.ViewAsync(command: command, cancellationToken: cancellationToken),
             GitHubApiOperation.LABEL_ADD => this.LabelAddAsync(command: command, cancellationToken: cancellationToken),
             GitHubApiOperation.LABEL_REMOVE => this.LabelRemoveAsync(command, cancellationToken),
@@ -102,8 +85,24 @@ public sealed partial class GitHubApiCommandRunner
             GitHubApiOperation.LABEL_CREATE => this.LabelCreateAsync(command: command, cancellationToken),
             GitHubApiOperation.REPOSITORY_VIEW => this.RepositoryViewAsync(command: command, cancellationToken),
             GitHubApiOperation.REPOSITORY_EDIT => this.RepositoryEditAsync(command: command, cancellationToken),
-            _ => this.InvitationAcceptAsync(command: command, cancellationToken: cancellationToken),
+            GitHubApiOperation.INVITATION_ACCEPT => this.InvitationAcceptAsync(command, cancellationToken),
+            _ => this.BoardAsync(command: command, cancellationToken: cancellationToken),
         };
+    }
+
+    // The value as gh --json printed it (compact JSON on a line), or what the --jq program printed of it
+    private static GitHubApiAnswer Answered(JqValue value, string jq)
+    {
+        if (jq.Length == 0)
+        {
+            return Printed(value);
+        }
+
+        byte[]? printed = GhJq.Run(program: jq, input: value);
+
+        return printed is null
+            ? Failed("the --jq program failed on GitHub's answer")
+            : new(Status: SUCCESS, Output: printed, Error: string.Empty);
     }
 
     private static GitHubApiAnswer Succeeded(string text)

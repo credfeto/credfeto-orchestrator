@@ -7,20 +7,23 @@ using System.Text.Json;
 namespace Credfeto.Orchestrator.Run;
 
 // The JSON TickWorkflowBoard reads itself (slice 128 of 128 of #252), where bash's jq read what no tool read answered:
-// a page of the repository's projects, the project's id, the Status options, and the state project-cache hit
+// the open Workflow projects, a new board's id, the trusted users' logins (slice 139 of 140) and the state
+// project-cache hit
 internal static class TickBoardJson
 {
     private const string WORKFLOW_TITLE = "Workflow";
 
-    // A page of the discovery query's .data.repository.projectsV2: its first project titled Workflow (as JSON) and the
-    // paging; null when the response is not that shape
-    public static TickBoardProjectsPage? ProjectsPage(string response)
+    // The ids of the open projects titled Workflow in the tool's board projects answer (one JSON array of the linked
+    // projects, each with its id, title and closed flag); null when the answer is not that shape
+    public static IReadOnlyList<string>? WorkflowProjects(string answer)
     {
         try
         {
-            using JsonDocument document = JsonDocument.Parse(response);
+            using JsonDocument document = JsonDocument.Parse(answer);
 
-            return Page(document.RootElement);
+            return document.RootElement.ValueKind == JsonValueKind.Array
+                ? [.. document.RootElement.EnumerateArray().Where(IsOpenWorkflow).Select(static p => Id(p))]
+                : null;
         }
         catch (JsonException)
         {
@@ -28,49 +31,30 @@ internal static class TickBoardJson
         }
     }
 
-    private static TickBoardProjectsPage? Page(JsonElement root)
+    private static bool IsOpenWorkflow(JsonElement project)
     {
-        if (
-            !TryObject(element: root, name: "data", value: out JsonElement data)
-            || !TryObject(element: data, name: "repository", value: out JsonElement repository)
-            || !TryObject(element: repository, name: "projectsV2", value: out JsonElement projects)
-            || !projects.TryGetProperty(propertyName: "nodes", value: out JsonElement nodes)
-            || nodes.ValueKind != JsonValueKind.Array
-        )
-        {
-            return null;
-        }
+        string title = StringProperty(element: project, name: "title");
+        string id = Id(project);
 
-        string? project = nodes
-            .EnumerateArray()
-            .Where(static node =>
-                StringComparer.Ordinal.Equals(x: StringProperty(element: node, name: "title"), y: WORKFLOW_TITLE)
-            )
-            .Select(static node => node.GetRawText())
-            .FirstOrDefault();
-
-        bool more = false;
-        string cursor = string.Empty;
-
-        if (TryObject(element: projects, name: "pageInfo", value: out JsonElement pageInfo))
-        {
-            more =
-                pageInfo.TryGetProperty(propertyName: "hasNextPage", value: out JsonElement next)
-                && next.ValueKind == JsonValueKind.True;
-            cursor = StringProperty(element: pageInfo, name: "endCursor");
-        }
-
-        return new(Project: project, HasNextPage: more, EndCursor: cursor);
+        return StringComparer.Ordinal.Equals(x: title, y: WORKFLOW_TITLE)
+            && id.Length > 0
+            && project.TryGetProperty(propertyName: "closed", value: out JsonElement closed)
+            && closed.ValueKind == JsonValueKind.False;
     }
 
-    // The project's id, empty when it has none
-    public static string ProjectId(string project)
+    private static string Id(JsonElement project)
+    {
+        return StringProperty(element: project, name: "id");
+    }
+
+    // The id of the board the tool's board create answer names, empty when it names none
+    public static string CreatedProjectId(string answer)
     {
         try
         {
-            using JsonDocument document = JsonDocument.Parse(project);
+            using JsonDocument document = JsonDocument.Parse(answer);
 
-            return StringProperty(element: document.RootElement, name: "id");
+            return document.RootElement.ValueKind == JsonValueKind.Object ? Id(document.RootElement) : string.Empty;
         }
         catch (JsonException)
         {
@@ -78,59 +62,28 @@ internal static class TickBoardJson
         }
     }
 
-    // The Status field's options as name and id, those with both; a repeated name's last id wins
-    public static IReadOnlyList<KeyValuePair<string, string>> Options(string statusNode)
+    // The logins of the trusted users' JSON array, its strings only
+    public static IReadOnlyList<string> Logins(string users)
     {
-        Dictionary<string, string> options = [with(StringComparer.Ordinal)];
-        List<string> order = [];
-
         try
         {
-            using JsonDocument document = JsonDocument.Parse(statusNode);
+            using JsonDocument document = JsonDocument.Parse(users);
 
-            if (
-                document.RootElement.ValueKind == JsonValueKind.Object
-                && document.RootElement.TryGetProperty(propertyName: "options", value: out JsonElement list)
-                && list.ValueKind == JsonValueKind.Array
-            )
-            {
-                foreach (JsonElement option in list.EnumerateArray())
-                {
-                    Add(option: option, options: options, order: order);
-                }
-            }
+            return document.RootElement.ValueKind == JsonValueKind.Array
+                ?
+                [
+                    .. document
+                        .RootElement.EnumerateArray()
+                        .Where(static login => login.ValueKind == JsonValueKind.String)
+                        .Select(static login => login.GetString() ?? string.Empty)
+                        .Where(static login => login.Length > 0),
+                ]
+                : [];
         }
         catch (JsonException)
         {
             return [];
         }
-
-        List<KeyValuePair<string, string>> result = [];
-
-        foreach (string name in order)
-        {
-            result.Add(new(key: name, value: options[name]));
-        }
-
-        return result;
-    }
-
-    private static void Add(JsonElement option, Dictionary<string, string> options, List<string> order)
-    {
-        string id = StringProperty(element: option, name: "id");
-        string name = StringProperty(element: option, name: "name");
-
-        if (id.Length == 0 || name.Length == 0)
-        {
-            return;
-        }
-
-        if (!options.ContainsKey(name))
-        {
-            order.Add(name);
-        }
-
-        options[name] = id;
     }
 
     // state project-cache's hit: an empty line, the project id and the Status field id (each with \\ and \n
@@ -209,15 +162,6 @@ internal static class TickBoardJson
         }
 
         return text.ToString();
-    }
-
-    private static bool TryObject(JsonElement element, string name, out JsonElement value)
-    {
-        value = default;
-
-        return element.ValueKind == JsonValueKind.Object
-            && element.TryGetProperty(propertyName: name, value: out value)
-            && value.ValueKind == JsonValueKind.Object;
     }
 
     private static string StringProperty(JsonElement element, string name)

@@ -176,24 +176,6 @@ public sealed partial class TickLoop
         item.Repository = repository;
         await this._parts.Board.DiscoverAsync(repository: repository, cancellationToken: cancellationToken);
 
-        if (this._parts.Board.State.ConversionFailed)
-        {
-            await this.Log.InfoAsync(
-                message: "Skipping "
-                    + item.Type
-                    + " #"
-                    + item.Id
-                    + " in "
-                    + item.Repo
-                    + " - its Workflow board could not be converted",
-                cancellationToken: cancellationToken
-            );
-            ++this.Counters.Error;
-            this.Record(item: item, reason: "Workflow board conversion failed - skipping the repository");
-
-            return null;
-        }
-
         bool worked =
             await this.PathAsync(item: item, repository: repository, cancellationToken: cancellationToken)
             && await this.WorkBlockAsync(item: item, repository: repository, cancellationToken: cancellationToken);

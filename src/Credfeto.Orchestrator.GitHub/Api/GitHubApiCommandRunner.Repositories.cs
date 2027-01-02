@@ -1,15 +1,13 @@
 using System;
-using System.Net.Http;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Orchestrator.Jq;
 
 namespace Credfeto.Orchestrator.GitHub.Api;
 
-// gh repo view --json and gh repo edit --enable-projects: whether auto-merge is allowed through the cfwf MCP server's
-// repo_view; whether projects are enabled, and enabling them, through REST (repo_view does not say, and no cfwf tool
-// edits a repository's settings)
+// gh repo view --json and gh repo edit --enable-projects, through the cfwf MCP server: whether auto-merge is allowed
+// (repo_view), whether the Projects feature is on (repo_projects_status) and turning it on (repo_projects_enable, a
+// tool of the server's Admin mode, which the tool's client asks for)
 public sealed partial class GitHubApiCommandRunner
 {
     private const string AUTO_MERGE_ALLOWED = "autoMergeAllowed";
@@ -35,13 +33,12 @@ public sealed partial class GitHubApiCommandRunner
         else if (StringComparer.Ordinal.Equals(x: command.Fields, y: PROJECTS_ENABLED))
         {
             _ = Split(command.Repository);
-            JqValue repository = await this.RestJsonAsync(
-                method: HttpMethod.Get,
-                path: "repos/" + command.Repository,
-                body: null,
+            JqValue status = await this.McpAsync(
+                tool: "repo_projects_status",
+                arguments: new(StringComparer.Ordinal) { ["repo"] = McpArgument.Of(command.Repository) },
                 cancellationToken: cancellationToken
             );
-            value = JqOps.Field(value: repository, name: "has_projects");
+            value = JqOps.Field(value: status, name: "enabled");
         }
         else
         {
@@ -59,13 +56,14 @@ public sealed partial class GitHubApiCommandRunner
     )
     {
         _ = Split(command.Repository);
-        _ = await this.RestJsonAsync(
-            method: HttpMethod.Patch,
-            path: "repos/" + command.Repository,
-            body: Encoding.UTF8.GetBytes("{\"has_projects\":true}"),
+        JqValue enabled = await this.McpAsync(
+            tool: "repo_projects_enable",
+            arguments: new(StringComparer.Ordinal) { ["repo"] = McpArgument.Of(command.Repository) },
             cancellationToken: cancellationToken
         );
 
-        return new(Status: SUCCESS, Output: ReadOnlyMemory<byte>.Empty, Error: string.Empty);
+        return JqOps.Field(value: enabled, name: "enabled").Kind == JqKind.TRUE
+            ? new(Status: SUCCESS, Output: ReadOnlyMemory<byte>.Empty, Error: string.Empty)
+            : Failed("the cfwf MCP server did not turn Projects on for " + command.Repository);
     }
 }

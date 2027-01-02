@@ -9,8 +9,9 @@ namespace Credfeto.Orchestrator.Run;
 // lib/state's report_unparseable_rate_limit (slice 128 of 128 of #252): a Claude 429 message whose reset time the tool
 // could not parse goes to a tracking issue in the orchestrator repository, so the parser can be taught the new format:
 // a comment on the open tracker with that title, unless it already quotes the message, or a new tracker when none is
-// open. A tracker that cannot be looked up or read is left alone, so a retry never files a duplicate. gh failures only
-// warn: the session's die still follows
+// open (found by its title alone, and filed with its Medium priority through the cfwf MCP server's issue_create, which
+// also puts it on the board as Not Started, slice 139 of 140). A tracker that cannot be looked up or read is left
+// alone, so a retry never files a duplicate. GitHub failures only warn: the session's die still follows
 public sealed partial class TickNotices
 {
     private const int UNPARSEABLE_RATE_LIMIT = 12;
@@ -77,7 +78,7 @@ public sealed partial class TickNotices
                 title,
                 "--label",
                 "AI-Work",
-                "--label",
+                "--priority",
                 "Medium",
                 "--body",
                 body,
@@ -106,10 +107,12 @@ public sealed partial class TickNotices
             call: TickGitHub.Call([
                 "issue",
                 "list",
+                "--repo",
+                repo,
                 "--state",
                 "open",
                 "--search",
-                $"repo:{repo} {title} in:title",
+                title,
                 "--limit",
                 "100",
                 "--json",

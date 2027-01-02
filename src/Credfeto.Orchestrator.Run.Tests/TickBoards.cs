@@ -5,7 +5,8 @@ using System.Linq;
 namespace Credfeto.Orchestrator.Run.Tests;
 
 // The repository, settings and GitHub responses the board tests give (slice 128 of 128 of #252): the board P1 whose
-// Status field F1 carries the ten states as options o0 to o9
+// Status field F1 carries the ten states as options o0 to o9 in the cache; a board found live names each state by
+// itself (slice 139 of 140)
 internal static class TickBoards
 {
     public const string RepoFull = "octo/widgets";
@@ -60,36 +61,26 @@ internal static class TickBoards
         return "o" + index.ToString(CultureInfo.InvariantCulture);
     }
 
-    public static string StatusField()
+    // The tool's board projects answer: each project as its id, title and whether it is closed
+    public static string Projects(params (string Id, string Title, bool Closed)[] projects)
     {
-        IEnumerable<string> options = States.Select(
-            static (name, index) =>
-                "{\"id\":\"" + OptionId(index) + "\",\"name\":\"" + name + "\",\"color\":\"GRAY\",\"description\":\"\"}"
+        IEnumerable<string> entries = projects.Select(static project =>
+            "{\"closed\":"
+            + (project.Closed ? "true" : "false")
+            + ",\"id\":\""
+            + project.Id
+            + "\",\"number\":1,\"title\":\""
+            + project.Title
+            + "\"}"
         );
 
-        return "{\"id\":\"F1\",\"name\":\"Status\",\"options\":[" + string.Join(separator: ',', values: options) + "]}";
+        return "[" + string.Join(separator: ',', values: entries) + "]\n";
     }
 
-    // A page of the repository's projects holding the given ones
-    public static string ProjectsPage(params string[] projects)
+    // The open Workflow project P1
+    public static string Workflow()
     {
-        return "{\"data\":{\"repository\":{\"projectsV2\":{\"nodes\":["
-            + string.Join(separator: ',', values: projects)
-            + "],\"pageInfo\":{\"endCursor\":null,\"hasNextPage\":false}}}}}";
-    }
-
-    // The Workflow project with the given fields
-    public static string Project(params string[] fields)
-    {
-        return "{\"id\":\"P1\",\"title\":\"Workflow\",\"fields\":{\"nodes\":["
-            + string.Join(separator: ',', values: fields)
-            + "]},\"workflows\":{\"nodes\":[]}}";
-    }
-
-    public static string LegacyField()
-    {
-        return "{\"id\":\"L1\",\"name\":\"Workflow Status\",\"options\":[{\"id\":\"w1\",\"name\":\"Planning\","
-            + "\"color\":\"GRAY\",\"description\":\"\"}]}";
+        return Projects(("P1", "Workflow", false));
     }
 
     // The tool's board-items answer: each item's kind, number and the name of its Status option id

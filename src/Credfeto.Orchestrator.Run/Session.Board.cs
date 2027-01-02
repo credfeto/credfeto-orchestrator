@@ -1,145 +1,85 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Credfeto.Orchestrator.Run;
 
 // The Workflow board around the session (slice 127 of 128 of #252), over the project main discovered this tick
-// (_WF_PROJECT_ID, _WF_STATUS_FIELD_ID and _WF_OPTION_IDS, sent in the request): fetch_single_item_workflow_status (one
-// item's own card, Unknown when there is no board or a read fails) and update_workflow_status, each gh response read by
-// the tool as _wf_gh_read had it read
+// (_WF_PROJECT_ID and _WF_OPTION_IDS, sent in the request), through the cfwf MCP server (slice 139 of 140):
+// fetch_single_item_workflow_status (the item put on the board, as the read always did, then its own card's Status by
+// name; Unknown when there is no board, a read fails or the name is not one of the board's) and update_workflow_status
+// (the item put on the board, then its Status set by the state's name)
 public sealed partial class Session
 {
     private const string UNKNOWN_STATUS = "Unknown";
 
-    private const string ADD_ITEM =
-        "mutation($p:ID!,$c:ID!){addProjectV2ItemById(input:{projectId:$p,contentId:$c}){item{id}}}";
-
-    private const string ITEM_STATUS =
-        "query($i:ID!){node(id:$i){... on ProjectV2Item{fieldValueByName(name:\"Status\"){... on ProjectV2ItemFieldSingleSelectValue{optionId}}}}}";
-
-    private const string SET_FIELD =
-        "mutation($p:ID!,$i:ID!,$f:ID!,$v:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$v}}){projectV2Item{id}}}";
-
     private string BoardStatus(SessionState state, string itemType, string number)
     {
-        string project = state.Request.Text("WF_PROJECT_ID");
+        SessionRequest request = state.Request;
 
-        if (project.Length == 0)
+        if (request.Text("WF_PROJECT_ID").Length == 0)
         {
             return UNKNOWN_STATUS;
         }
 
-        string? node = this.BoardRead(
-            state: state,
-            field: "node-id",
-            optional: false,
-            arguments: ["api", ApiPath(state.Request, itemType, number)]
+        SessionOutput added = this.AddToBoard(request: request, itemType: itemType, number: number);
+
+        if (!OnBoard(added))
+        {
+            return UNKNOWN_STATUS;
+        }
+
+        SessionOutput card = this._tools.Tool(
+            request: request,
+            arguments: ["github", "board-item-status", "--repo", request.RepoFull, ItemKind(itemType), number],
+            input: string.Empty,
+            quiet: true
         );
-        string? item = node is null
-            ? null
-            : this.BoardRead(
-                state: state,
-                field: "added-item-id",
-                optional: false,
-                arguments: ["api", "graphql", "-f", "query=" + ADD_ITEM, "-f", "p=" + project, "-f", "c=" + node]
-            );
 
-        if (item is null)
+        byte[] text = Encoding.UTF8.GetBytes(card.Text);
+
+        if (card.Status != 0 || BoardToolAnswers.Card(text) is not { } answer)
         {
             return UNKNOWN_STATUS;
         }
 
-        string option = this.BoardRead(
-            state: state,
-            field: "status-option-id",
-            optional: true,
-            arguments: ["api", "graphql", "-f", "query=" + ITEM_STATUS, "-f", "i=" + item]
-        ) ?? string.Empty;
+        string status = Encoding.UTF8.GetString(answer.Status);
 
-        return OptionName(request: state.Request, option: option) ?? UNKNOWN_STATUS;
+        return answer.Present && OptionId(request: request, name: status) is not null ? status : UNKNOWN_STATUS;
     }
 
     // update_workflow_status: the item added to the board (a no-op for one already on it) and its Status set
     private void UpdateBoard(SessionState state, string itemType, string number, string status)
     {
         SessionRequest request = state.Request;
-        string project = request.Text("WF_PROJECT_ID");
 
-        if (project.Length == 0)
+        if (request.Text("WF_PROJECT_ID").Length == 0)
         {
             return;
         }
 
         string item = itemType + " #" + number;
         this._tools.Info("Workflow: adding " + item + " to board with status '" + status + "'");
-        string? option = OptionId(request: request, name: status);
 
-        if (option is null)
+        if (OptionId(request: request, name: status) is null)
         {
             this._tools.Warn("Workflow: unknown status '" + status + "' - skipping update for " + item);
 
             return;
         }
 
-        string? node = this.BoardRead(
-            state: state,
-            field: "node-id",
-            optional: false,
-            arguments: ["api", ApiPath(request, itemType, number)]
-        );
+        SessionOutput added = this.AddToBoard(request: request, itemType: itemType, number: number);
 
-        if (node is null)
+        if (!OnBoard(added))
         {
-            this._tools.Warn("Workflow: failed to get node ID for " + item + " - skipping board update");
-
-            return;
-        }
-
-        this.SetBoardStatus(state: state, item: item, node: node, option: option, status: status);
-    }
-
-    private void SetBoardStatus(SessionState state, string item, string node, string option, string status)
-    {
-        SessionRequest request = state.Request;
-        string project = request.Text("WF_PROJECT_ID");
-        SessionOutput added = this._tools.GitHub(
-            arguments: ["api", "graphql", "-f", "query=" + ADD_ITEM, "-f", "p=" + project, "-f", "c=" + node],
-            input: null
-        );
-        string? itemId =
-            added.Status == 0
-                ? this.ToolReadsResponse(state: state, field: "added-item-id", optional: false, response: added.Text)
-                : null;
-
-        if (itemId is null)
-        {
-            string[] lines = added.Errors.Split('\n');
-            string errors = string.Join(separator: ' ', values: lines.AsSpan(0, Math.Min(val1: 3, val2: lines.Length)))
-                .TrimEnd();
-            string shown = added.Status != 0 && errors.Length > 0 ? " - " + errors : string.Empty;
-            this._tools.Warn("Workflow: failed to add " + item + " to project" + shown + " - skipping board update");
-            _ = this._tools.Delete(request.Text("SESSION_BASE_DIR") + "/project-cache.json");
+            this.AddFailed(request: request, item: item, added: added);
 
             return;
         }
 
         SessionOutput set = this._tools.GitHub(
-            arguments:
-            [
-                "api",
-                "graphql",
-                "-f",
-                "query=" + SET_FIELD,
-                "-f",
-                "p=" + project,
-                "-f",
-                "i=" + itemId,
-                "-f",
-                "f=" + request.Text("WF_STATUS_FIELD_ID"),
-                "-f",
-                "v=" + option,
-            ],
+            arguments: ["board", "set", "--repo", request.RepoFull, ItemKind(itemType), number, "--status", status],
             input: null
         );
 
@@ -151,50 +91,39 @@ public sealed partial class Session
         this._tools.Info("Workflow: " + item + " added to board with status '" + status + "'");
     }
 
-    // _wf_gh_read for a board-response-field: the field the tool reads from gh's response, or null when gh failed or
-    // the tool could not read it
-    private string? BoardRead(SessionState state, string field, bool optional, IReadOnlyList<string> arguments)
+    // workflow_item_add's answer: the board item's id on a line when the item is on the board
+    private SessionOutput AddToBoard(SessionRequest request, string itemType, string number)
     {
-        SessionOutput response = this._tools.GitHub(arguments: arguments, input: null);
-
-        return response.Status == 0
-            ? this.ToolReadsResponse(state: state, field: field, optional: optional, response: response.Text)
-            : null;
-    }
-
-    private string? ToolReadsResponse(SessionState state, string field, bool optional, string response)
-    {
-        SessionRequest request = state.Request;
-        SessionOutput read = this._tools.Tool(
-            request: request,
-            arguments: ["discovery", "board-response-field", "--field", field],
-            input: response,
-            quiet: true
+        return this._tools.GitHub(
+            arguments: ["board", "add", "--repo", request.RepoFull, ItemKind(itemType), number],
+            input: null
         );
-        string command = request.Command + " discovery board-response-field";
-
-        if (read.Status != 0)
-        {
-            this._tools.Warn(command + " could not read the response (exit " + Text(read.Status) + ")");
-
-            return null;
-        }
-
-        if (!(optional ? OptionalLine : OneLine).IsMatch(read.Text))
-        {
-            this._tools.Warn(command + " printed an answer the shell cannot read");
-
-            return null;
-        }
-
-        return read.Trimmed;
     }
 
-    private static string ApiPath(SessionRequest request, string itemType, string number)
+    private static bool OnBoard(SessionOutput added)
     {
-        string kind = StringComparer.Ordinal.Equals(x: itemType, y: "Issue") ? "issues" : "pulls";
+        return added.Status == 0 && OneLine.IsMatch(added.Text);
+    }
 
-        return "repos/" + request.RepoFull + "/" + kind + "/" + number;
+    // The cached board may be one deleted and made again, so the cache is dropped for the next discovery
+    private void AddFailed(SessionRequest request, string item, SessionOutput added)
+    {
+        string[] lines = added.Errors.Split('\n');
+        int shownLines = Math.Min(val1: 3, val2: lines.Length);
+        ReadOnlySpan<string> first = lines.AsSpan(start: 0, length: shownLines);
+        string joined = string.Join(separator: ' ', values: first);
+        string errors = joined.TrimEnd();
+        bool showErrors = added.Status != 0 && errors.Length > 0;
+        string shown = showErrors ? " - " + errors : string.Empty;
+        string warning = "Workflow: failed to add " + item + " to project" + shown + " - skipping board update";
+        this._tools.Warn(warning);
+        string baseDir = request.Text("SESSION_BASE_DIR");
+        _ = this._tools.Delete(baseDir + "/project-cache.json");
+    }
+
+    private static string ItemKind(string itemType)
+    {
+        return StringComparer.Ordinal.Equals(x: itemType, y: "Issue") ? "--issue" : "--pr";
     }
 
     // _WF_OPTION_IDS: name, unit separator, id, record separator, for each option
@@ -224,32 +153,6 @@ public sealed partial class Session
         return null;
     }
 
-    // workflow_status_name_for_option_id: null for an empty or unknown id
-    private static string? OptionName(SessionRequest request, string option)
-    {
-        if (option.Length == 0)
-        {
-            return null;
-        }
-
-        foreach ((string name, string id) in Options(request))
-        {
-            if (StringComparer.Ordinal.Equals(x: id, y: option))
-            {
-                return name.Length > 0 ? name : null;
-            }
-        }
-
-        return null;
-    }
-
     [GeneratedRegex(pattern: "^[^\n]*\n\\z", options: RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex OneLine { get; }
-
-    [GeneratedRegex(
-        pattern: "^(?:[^\n]*\n)?\\z",
-        options: RegexOptions.CultureInvariant,
-        matchTimeoutMilliseconds: 1000
-    )]
-    private static partial Regex OptionalLine { get; }
 }
