@@ -33,6 +33,10 @@ public interface ITickBoard
         CancellationToken cancellationToken
     );
 
+    // An Issue's card is set to Not Started only when the board holds no status for it (no card, or a card with no
+    // Status); a card at any status is left alone, and one that could not be read is never written (#2062)
+    ValueTask StartIssueIfUnsetAsync(TickRepository repository, string number, CancellationToken cancellationToken);
+
     // sync_pr_workflow_status_from_linked_issues <pr> <first touch>
     ValueTask SyncPullRequestFromLinkedIssuesAsync(
         TickRepository repository,

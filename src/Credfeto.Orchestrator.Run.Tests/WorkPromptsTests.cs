@@ -127,13 +127,16 @@ public sealed class WorkPromptsTests : TestBase
     }
 
     [Fact]
-    public void AnIssueWithAFingerprintOrAnInfraFailureIsNotItsFirstTouch()
+    public void AnIssueWithAFingerprintMayStillBeStartedOnTheBoard()
     {
         this._tools.Files["/s/Issue_7.fingerprint"] = "abc\n";
 
-        Assert.Equal(expected: "0", actual: this.Decide(WorkRequests.Prompts(WorkContext.ISSUE)).Values[3]);
+        Assert.Equal(expected: "1", actual: this.Decide(WorkRequests.Prompts(WorkContext.ISSUE)).Values[3]);
+    }
 
-        this._tools.Files["/s/Issue_7.fingerprint"] = "\n";
+    [Fact]
+    public void AnIssueWithAnInfraFailureIsNotStartedOnTheBoard()
+    {
         this._tools.Files["/s/Issue_7.infra-failures"] = "1";
 
         Assert.Equal(expected: "0", actual: this.Decide(WorkRequests.Prompts(WorkContext.ISSUE)).Values[3]);
