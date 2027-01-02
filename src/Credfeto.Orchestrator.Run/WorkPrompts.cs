@@ -7,10 +7,10 @@ namespace Credfeto.Orchestrator.Run;
 // run work-prompts (slice 127 of 128 of #252): the Work block after the pre-check, as main took it: for an Issue the
 // stalled branch it resumes (#1262), for a pull request the trusted comments no session has addressed (quoted, capped),
 // then the launch prompt and the CLAUDE.md the tool's prompt command builds, as lib/prompts asked it, and whether an
-// Issue's board card is set to Not Started (its first touch: no fingerprint and no infra failure yet). A text that
-// cannot be built skips the item before the board sync and the session, so no session starts with an empty or partial
-// CLAUDE.md; an empty prompt dies. Values: the prompt, the CLAUDE.md, the resumable branch and 1 for the board's
-// first touch (else 0)
+// Issue's board card may be set to Not Started (no infra failure yet; the board sync then writes it only over no
+// status, #2062). A text that cannot be built skips the item before the board sync and the session, so no session
+// starts with an empty or partial CLAUDE.md; an empty prompt dies. Values: the prompt, the CLAUDE.md, the resumable
+// branch and 1 when the board sync may set Not Started (else 0)
 public sealed class WorkPrompts
 {
     public const string Step = "work-prompts";
@@ -62,9 +62,9 @@ public sealed class WorkPrompts
             return tally.Death(message: "prompt is empty for " + context.Named, valueCount: ValueCount);
         }
 
-        string firstTouch = !context.IsPullRequest && this.FirstTouch(context) ? "1" : "0";
+        string notStarted = !context.IsPullRequest && this.MayStartOnBoard(context) ? "1" : "0";
 
-        return tally.Answer(verdict: WorkTally.CONTINUE, values: [prompt, claudeMd, stale, firstTouch]);
+        return tally.Answer(verdict: WorkTally.CONTINUE, values: [prompt, claudeMd, stale, notStarted]);
     }
 
     private IReadOnlyList<string> ClaudeMdRecords(WorkPromptsRequest request, string stale)
@@ -192,14 +192,11 @@ public sealed class WorkPrompts
         return none ? branch : string.Empty;
     }
 
-    private bool FirstTouch(WorkContext context)
+    // No saved fingerprint is no sign the board holds no status (an Issue planned in interactive sessions has none),
+    // so only the infra-failure guard is read here and the board sync reads the card itself (#2062)
+    private bool MayStartOnBoard(WorkContext context)
     {
-        string? saved = this._tools.IsFile(context.SessionFile("fingerprint"))
-            ? this._tools.ReadFile(context.SessionFile("fingerprint"))
-            : null;
-
-        return (saved ?? string.Empty).TrimEnd('\n').Length == 0
-            && !this._tools.IsFile(context.SessionFile("infra-failures"));
+        return !this._tools.IsFile(context.SessionFile("infra-failures"));
     }
 
     private static bool IsDigits(string text)

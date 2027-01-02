@@ -175,8 +175,8 @@ public sealed partial class TickLoop
         return true;
     }
 
-    // A pull request takes its card's status from its linked issues; an issue whose plan has not started is moved to
-    // Not Started
+    // A pull request takes its card's status from its linked issues; an issue with no infra failure yet is moved to
+    // Not Started when the board holds no status for it (never over one it holds, #2062)
     private ValueTask PromptsBoardAsync(
         TickItem item,
         TickRepository repository,
@@ -195,11 +195,9 @@ public sealed partial class TickLoop
         }
 
         return notStarted
-            ? this._parts.Board.UpdateStatusAsync(
+            ? this._parts.Board.StartIssueIfUnsetAsync(
                 repository: repository,
-                itemType: item.Type,
                 number: item.Id,
-                statusName: "Not Started",
                 cancellationToken: cancellationToken
             )
             : ValueTask.CompletedTask;

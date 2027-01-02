@@ -91,8 +91,9 @@ visible decision a human has to make - everything downstream of it is automatic.
   read that cannot be told skips the Issue for the tick rather than taking it as not approved.
   Only
   `issue_plan_approved`'s exact-match result feeds the fingerprint (#1321).
-- **Writes**: the card's status, at specific well-defined points - e.g. "Not Started" the first
-  time an Issue is ever touched, a PR's card mirrored forward from its linked issue on every
+- **Writes**: the card's status, at specific well-defined points - e.g. "Not Started" before an
+  Issue's session when the board holds no status for it (no card, or a card with no status; never
+  over a status the card already holds, and not at all when the card cannot be read, #2062), a PR's card mirrored forward from its linked issue on every
   tick (see [Keeping a PR's card in step with its issue's](#keeping-a-prs-card-in-step-with-its-issues)
   below), or whatever status the agent itself decided to move to as part of its own turn (the
   agent is the one actually setting "Development," "AI Review," etc. - see the board steps of the prompt templates in
