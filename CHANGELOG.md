@@ -198,6 +198,9 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - .NET rewrite (#252): podman runs under an in-process timeout, not coreutils (slice 137 of 140)
 - .NET rewrite (#252): the tool preloads SSH keys itself, not via ssh-add -q (slice 138 of 140)
 - .NET rewrite (#252): the tool calls its own commands directly (slice 138 of 140, part 2)
+- .NET rewrite (#252): item reads, searches and trackers use the workflow MCP (slice 139 of 140)
+- .NET rewrite (#252): board discovery and writes use the workflow MCP tools (slice 139 of 140)
+- .NET rewrite (#252): no REST/GraphQL client or board conversion left (slice 139 of 140)
 ### Deployment Changes
 
 <!--
