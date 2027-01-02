@@ -33,9 +33,9 @@ public sealed partial class TickWorkflowBoard
 
         if (status is null)
         {
-            this._tools.Info(
-                "Workflow: could not read Issue #" + number + "'s card - leaving its board status unchanged this tick"
-            );
+            string message =
+                $"Workflow: could not read Issue #{number}'s card - leaving its board status unchanged this tick";
+            this._tools.Info(message);
 
             return;
         }
