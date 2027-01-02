@@ -100,8 +100,11 @@ github pr-issue-comments
 github pr-review-comments
 github repo-invitations
 github whoami
-github-api api graphql
-github-api api rest
+github-api board add
+github-api board create
+github-api board invite
+github-api board projects
+github-api board set
 github-api invitation accept
 github-api issue comment
 github-api issue create

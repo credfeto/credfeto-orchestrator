@@ -37,6 +37,9 @@
     <ProjectReference Include="../Credfeto.Orchestrator.GitHub/Credfeto.Orchestrator.GitHub.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../test/fixtures/github-api-mcp-parity.json" LogicalName="github-api-mcp-parity.json" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="FunFair.Test.Common" Version="6.4.6.2749" IncludeAssets="compile;runtime" />
     <PackageReference Include="xunit.v3.aot.mtp-v2" Version="4.0.2" IncludeAssets="all" />
   </ItemGroup>

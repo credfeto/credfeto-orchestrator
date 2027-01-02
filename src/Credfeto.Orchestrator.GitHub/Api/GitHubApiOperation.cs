@@ -2,8 +2,6 @@ namespace Credfeto.Orchestrator.GitHub.Api;
 
 public enum GitHubApiOperation
 {
-    GRAPHQL,
-    REST,
     VIEW,
     LABEL_ADD,
     LABEL_REMOVE,
@@ -15,4 +13,9 @@ public enum GitHubApiOperation
     REPOSITORY_VIEW,
     REPOSITORY_EDIT,
     INVITATION_ACCEPT,
+    BOARD_PROJECTS,
+    BOARD_CREATE,
+    BOARD_INVITE,
+    BOARD_ADD,
+    BOARD_SET,
 }

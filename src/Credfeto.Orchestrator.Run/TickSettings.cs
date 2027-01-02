@@ -83,7 +83,7 @@ public sealed partial record TickSettings
 
     public string RateLimitIssueTitle { get; init; } = "oneshot: Unparseable Claude rate-limit reset time";
 
-    public string WfSetupIssueTitle { get; init; } = "Workflow project setup required";
+    public string WfSetupIssueTitle { get; init; } = "chore(board): Workflow project setup required";
 
     public string AgentTimeoutMinutes { get; init; } = "90";
 

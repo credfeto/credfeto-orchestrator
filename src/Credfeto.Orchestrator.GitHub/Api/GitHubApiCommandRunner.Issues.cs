@@ -1,23 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net.Http;
-using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Credfeto.Orchestrator.Jq;
 
 namespace Credfeto.Orchestrator.GitHub.Api;
 
-// gh issue list --search and gh issue create, through GraphQL search and REST (the cfwf MCP server's issue_search
-// matches bodies as well as titles, and its issue_create needs a priority, puts the issue on the board and checks the
-// title's form, none of which gh did): the open issues the search finds, as [{"number":...,"title":...}], and a new
-// issue's URL; a label the repository lacks fails the create before anything is written, as gh failed it
+// gh issue list --search and gh issue create, through the cfwf MCP server (slice 139 of 140 of #252): the open issues
+// whose titles issue_search finds (titleOnly, so a body that quotes the title is never a match), as
+// [{"number":...,"title":...}], and a new issue's URL. An issue created without a priority is an automation tracker
+// (issue_create_tracker: no priority label and no board card, as gh created it; every label must already exist); one
+// with a priority goes through issue_create, which also puts it on the Workflow board as Not Started
 public sealed partial class GitHubApiCommandRunner
 {
-    private const string SEARCH_QUERY =
-        "query($q:String!,$limit:Int!){search(type:ISSUE,first:$limit,query:$q){nodes{...on Issue{number,title}}}}";
-
     private static readonly string[] ListFields = ["number", "title"];
 
     private async ValueTask<GitHubApiAnswer> IssueListAsync(
@@ -32,31 +29,28 @@ public sealed partial class GitHubApiCommandRunner
             return new(Status: USAGE, Output: ReadOnlyMemory<byte>.Empty, Error: "github-api: unknown --json field");
         }
 
-        JqValue data = await this.QueryAsync(
-            body: GraphQlBody.Of([
-                new(Name: "query", Value: SEARCH_QUERY, Typed: false),
-                new(Name: "q", Value: command.Text + " type:issue state:open", Typed: false),
-                new(
-                    Name: "limit",
-                    Value: command.Limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    Typed: true
-                ),
-            ]),
+        JqValue found = await this.McpAsync(
+            tool: "issue_search",
+            arguments: new(StringComparer.Ordinal)
+            {
+                ["repo"] = McpArgument.Of(command.Repository),
+                ["text"] = McpArgument.Of(command.Text),
+                ["state"] = McpArgument.Of("open"),
+                ["limit"] = McpArgument.Of(command.Limit),
+                ["titleOnly"] = McpArgument.Of(true),
+            },
             cancellationToken: cancellationToken
         );
-        IEnumerable<JqValue> issues = ItemExport
-            .Nodes(JqOps.Field(value: data, name: "search"))
+        IReadOnlyList<JqValue> matches = JqOps.Field(value: found, name: "issues") is { Kind: JqKind.ARRAY } list
+            ? list.Items
+            : throw new GitHubApiException("the cfwf MCP server's issue_search gave no issues");
+        string[] picked = [.. fields.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        IEnumerable<JqValue> issues = matches
             .Where(static node => node.Kind == JqKind.DICTIONARY && node.Properties.Count > 0)
-            .Select(node =>
-                JqValue.FromObject([
-                    .. fields
-                        .Distinct(StringComparer.Ordinal)
-                        .Order(StringComparer.Ordinal)
-                        .Select(field => new JqProperty(Name: field, Value: JqOps.Field(value: node, name: field))),
-                ])
-            );
+            .Select(node => Picked(value: node, names: picked));
+        JqValue printed = JqValue.FromArray([.. issues]);
 
-        return Succeeded(JqFormatter.ToJson(JqValue.FromArray([.. issues])) + "\n");
+        return Printed(printed);
     }
 
     private async ValueTask<GitHubApiAnswer> IssueCreateAsync(
@@ -64,44 +58,25 @@ public sealed partial class GitHubApiCommandRunner
         CancellationToken cancellationToken
     )
     {
-        List<string> labels = [];
-
-        foreach (string label in command.Labels)
+        bool tracker = command.Priority.Length == 0;
+        Dictionary<string, JsonElement> arguments = new(StringComparer.Ordinal)
         {
-            string? existing = await this.RepositoryLabelAsync(
-                repository: command.Repository,
-                label: label,
-                cancellationToken: cancellationToken
-            );
+            ["repo"] = McpArgument.Of(command.Repository),
+            ["title"] = McpArgument.Of(command.Text),
+            ["body"] = McpArgument.Of(command.Body),
+            ["labels"] = McpArgument.Of(command.Labels),
+        };
 
-            if (existing is null)
-            {
-                return Failed($"could not add label: '{label}' not found");
-            }
-
-            labels.Add(existing);
+        if (!tracker)
+        {
+            arguments["priority"] = McpArgument.Of(command.Priority);
         }
 
-        JqValue created = await this.RestJsonAsync(
-            method: HttpMethod.Post,
-            path: "repos/" + command.Repository + "/issues",
-            body: IssueBody(title: command.Text, body: command.Body, labels: labels),
-            cancellationToken: cancellationToken
-        );
+        string tool = tracker ? "issue_create_tracker" : "issue_create";
+        JqValue created = await this.McpAsync(tool: tool, arguments: arguments, cancellationToken: cancellationToken);
 
-        return JqOps.Field(value: created, name: "html_url") is { Kind: JqKind.TEXT } url
+        return JqOps.Field(value: created, name: "url") is { Kind: JqKind.TEXT } url
             ? Succeeded(url.Text + "\n")
-            : Failed("GitHub gave no URL for the new issue");
-    }
-
-    private static ReadOnlyMemory<byte> IssueBody(string title, string body, IReadOnlyList<string> labels)
-    {
-        JqValue request = JqValue.FromObject([
-            new(Name: "title", Value: JqValue.FromString(title)),
-            new(Name: "body", Value: JqValue.FromString(body)),
-            new(Name: "labels", Value: JqValue.FromArray([.. labels.Select(JqValue.FromString)])),
-        ]);
-
-        return Encoding.UTF8.GetBytes(JqFormatter.ToJson(request));
+            : Failed("the cfwf MCP server gave no URL for the new issue");
     }
 }

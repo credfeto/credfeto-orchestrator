@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,13 +10,15 @@ using Credfeto.Orchestrator.State;
 namespace Credfeto.Orchestrator.Run;
 
 // lib/workflow-board for the run's tick (slice 128 of 128 of #252): discover_or_create_workflow_project with the
-// project cache on disk and in memory, the old board's conversion (lib/project-status), the missing-board report, the
-// status writes, the plan-approval and status listings, the item's own card and the PR's sync from its linked
-// issues. The run-wide globals bash kept are State and the private caches here; every gh call goes through the tools
-// and every response is read in process by the readers the tool's discovery command answered with
+// project cache on disk and in memory, the missing-board report, the status writes, the plan-approval and status
+// listings, the item's own card and the PR's sync from its linked issues. The run-wide globals bash kept are State
+// and the private caches here. Every GitHub call is a cfwf MCP server tool (slice 139 of 140): the board is found,
+// made and written by name, so its Status "options" are the workflow states themselves, each named by itself, and the
+// old board's conversion is gone (every board is on the built-in Status field)
 public sealed partial class TickWorkflowBoard : ITickBoard
 {
-    private const string WORKFLOW_TITLE = "Workflow";
+    // What the cache records as the Status field: the server writes the board's built-in Status field by name
+    private const string STATUS_FIELD = "Status";
 
     // _WF_STATUS_ORDER (lib/globals): the ordinal of each Workflow status, earliest first
     private static readonly string[] StatusOrder =
@@ -34,9 +37,6 @@ public sealed partial class TickWorkflowBoard : ITickBoard
 
     // _WF_CACHE's discovered boards, keyed by repository
     private readonly Dictionary<string, TickBoardCacheEntry> _discovered = [with(StringComparer.Ordinal)];
-
-    // _WF_CACHE's conversion_failed entries
-    private readonly HashSet<string> _conversionFailed = [with(StringComparer.Ordinal)];
 
     // _WF_REPORTED_REPOS
     private readonly HashSet<string> _reported = [with(StringComparer.Ordinal)];
@@ -60,28 +60,15 @@ public sealed partial class TickWorkflowBoard : ITickBoard
     {
         string repoFull = repository.RepoFull;
 
-        // The live board belongs to the repository last discovered; the conversion failure is per call
+        // The live board belongs to the repository last discovered
         if (StringComparer.Ordinal.Equals(x: this.State.CachedRepo, y: repoFull))
         {
-            this.State.ConversionFailed = false;
-
             return;
         }
 
         if (this._discovered.TryGetValue(key: repoFull, value: out TickBoardCacheEntry? known))
         {
             this.Apply(entry: known, repoFull: repoFull);
-
-            return;
-        }
-
-        // A conversion that failed this run, or within PROJECT_CACHE_TTL on an earlier one, is not retried
-        if (this._conversionFailed.Contains(repoFull) || this.ConversionFailedRecently(repository))
-        {
-            _ = this._conversionFailed.Add(repoFull);
-            this.State.CachedRepo = string.Empty;
-            this.State.ProjectId = string.Empty;
-            this.State.ConversionFailed = true;
 
             return;
         }
@@ -100,27 +87,27 @@ public sealed partial class TickWorkflowBoard : ITickBoard
         }
 
         this.Reset();
-        await this.DiscoverLiveAsync(repository: repository, cancellationToken: cancellationToken);
+        this.DiscoverLive(repository);
     }
 
-    // The discovery's live part: the project found or created, converted when it is not yet, its Status options read
-    private async ValueTask DiscoverLiveAsync(TickRepository repository, CancellationToken cancellationToken)
+    // The discovery's live part: the project found or made, then its states taken
+    private void DiscoverLive(TickRepository repository)
     {
         this.EnableProjects(repository);
 
-        if (!this.FindProject(repository: repository, project: out string? project))
+        if (!this.FindProject(repository: repository, projectId: out string? projectId))
         {
             return;
         }
 
-        if (project is null)
+        if (projectId is null)
         {
             this._tools.Info(
                 "Workflow project: no 'Workflow' project found for " + repository.RepoFull + " - creating one"
             );
-            project = this.CreateProject(repository);
+            projectId = this.CreateProject(repository);
 
-            if (project is null)
+            if (projectId is null)
             {
                 this._tools.Warn(
                     "Workflow project: creation failed for " + repository.RepoFull + " - status updates disabled"
@@ -131,127 +118,16 @@ public sealed partial class TickWorkflowBoard : ITickBoard
             }
         }
 
-        string projectId = TickBoardJson.ProjectId(project);
-
-        if (projectId.Length == 0)
-        {
-            this._tools.Warn("Workflow project: could not read project ID - status updates disabled");
-
-            return;
-        }
-
-        this.State.ProjectId = projectId;
-        string? statusNode = await this.StatusNodeAsync(
-            repository: repository,
-            project: project,
-            cancellationToken: cancellationToken
-        );
-
-        if (statusNode is not null)
-        {
-            this.Ready(repository: repository, statusNode: statusNode);
-        }
+        this.Ready(repository: repository, projectId: projectId);
     }
 
-    // The board's Status field once it carries the workflow states, converting it first when it does not; null, with
-    // ProjectId emptied, when the board cannot be read or the conversion failed
-    private async ValueTask<string?> StatusNodeAsync(
-        TickRepository repository,
-        string project,
-        CancellationToken cancellationToken
-    )
+    // The board's states taken, cached in memory and on disk, and the board made the live one
+    private void Ready(TickRepository repository, string projectId)
     {
-        string repoFull = repository.RepoFull;
-        string? board = this.StatusRead(field: "board-shape", pattern: JsonLine, input: project);
-
-        if (board is null)
-        {
-            return this.Unusable(
-                "Workflow project: could not read the board of " + repoFull + " - status updates disabled this tick"
-            );
-        }
-
-        bool? converted = this.Converted(board);
-
-        if (converted is null)
-        {
-            return this.Unusable(
-                "Workflow project: could not tell whether the board of "
-                    + repoFull
-                    + " is converted - status updates disabled this tick"
-            );
-        }
-
-        if (converted.Value)
-        {
-            return this.StatusRead(field: "status-node", pattern: JsonLineOrNull, input: board) ?? string.Empty;
-        }
-
-        this._tools.Info("Workflow project: converting the Status field of " + repoFull + " to the workflow states");
-
-        // A discovered board is handed over so the conversion does not read it again; a project just created has no
-        // fields in its JSON, so the conversion reads it itself
-        string statusId = this.StatusRead(field: "status-id", pattern: TextLineOrNothing, input: board) ?? string.Empty;
-        string knownBoard = statusId.Length == 0 ? string.Empty : board;
-        ConversionOutcome outcome = await this.ConvertAsync(
-            projectId: this.State.ProjectId,
-            project: knownBoard,
-            cancellationToken: cancellationToken
-        );
-
-        if (outcome.Field is null)
-        {
-            this.ConversionFailed(repository: repository, step: outcome.FailedStep);
-
-            return null;
-        }
-
-        this._tools.RemoveFile(ConversionFailureFile(repository));
-
-        return outcome.Field;
-    }
-
-    private string? Unusable(string message)
-    {
-        this._tools.Warn(message);
-        this.State.ProjectId = string.Empty;
-
-        return null;
-    }
-
-    private void ConversionFailed(TickRepository repository, string step)
-    {
-        string named = step.Length == 0 ? "an unknown step" : step;
-        this._tools.Warn(
-            "Workflow project: converting " + repository.RepoFull + " failed at " + named + " - skipping the repository"
-        );
-        this.NotifyConversionFailed(repoFull: repository.RepoFull, step: named);
-        this.RecordConversionFailure(repository);
-        _ = this._conversionFailed.Add(repository.RepoFull);
-        this.State.ConversionFailed = true;
-        this.State.ProjectId = string.Empty;
-    }
-
-    // The Status field's id and options taken, cached in memory and on disk, and the board made the live one
-    private void Ready(TickRepository repository, string statusNode)
-    {
-        string fieldId = this.StatusRead(field: "id", pattern: TextLineOrNothing, input: statusNode) ?? string.Empty;
-
-        if (fieldId.Length == 0)
-        {
-            _ = this.Unusable(
-                "Workflow project: Status field not found in project "
-                    + this.State.ProjectId
-                    + " - status updates disabled"
-            );
-
-            return;
-        }
-
         TickBoardCacheEntry entry = new(
-            ProjectId: this.State.ProjectId,
-            StatusFieldId: fieldId,
-            Options: TickBoardJson.Options(statusNode)
+            ProjectId: projectId,
+            StatusFieldId: STATUS_FIELD,
+            Options: [.. StatusOrder.Select(static name => new KeyValuePair<string, string>(key: name, value: name))]
         );
         this._discovered[repository.RepoFull] = entry;
         this.Apply(entry: entry, repoFull: repository.RepoFull);
@@ -272,7 +148,6 @@ public sealed partial class TickWorkflowBoard : ITickBoard
 
         this.State.CachedRepo = repoFull;
         this.State.CreationFailed = false;
-        this.State.ConversionFailed = false;
     }
 
     private void Reset()
@@ -280,7 +155,6 @@ public sealed partial class TickWorkflowBoard : ITickBoard
         this.State.ProjectId = string.Empty;
         this.State.StatusFieldId = string.Empty;
         this.State.CreationFailed = false;
-        this.State.ConversionFailed = false;
         this.State.CachedRepo = string.Empty;
         this.State.OptionIds.Clear();
     }
@@ -322,51 +196,39 @@ public sealed partial class TickWorkflowBoard : ITickBoard
         }
     }
 
-    // The repository's first project titled Workflow, read page by page; false (warned) when a page cannot be read,
-    // which disables the board for the call rather than create a second project
-    private bool FindProject(TickRepository repository, out string? project)
+    // The id of the open project titled Workflow linked to the repository (null for none), the one the server writes;
+    // false (warned) when the projects cannot be read or more than one such project is open, which disables the board
+    // for the call rather than make another or write to the wrong one
+    private bool FindProject(TickRepository repository, out string? projectId)
     {
-        project = null;
-        string cursor = string.Empty;
+        projectId = null;
+        SessionOutput response = this._tools.GitHub(
+            arguments: ["board", "projects", "--repo", repository.RepoFull],
+            input: null
+        );
+        IReadOnlyList<string>? found = response.Status == 0 ? TickBoardJson.WorkflowProjects(response.Text) : null;
 
-        while (true)
+        if (found is null)
         {
-            List<string> arguments =
-            [
-                "api",
-                "graphql",
-                "-f",
-                "query=" + PROJECTS_QUERY,
-                "-f",
-                "owner=" + repository.Owner,
-                "-f",
-                "repo=" + repository.Repo,
-            ];
+            this.WarnProjectsFailed(repository: repository, errors: ErrorSummary(response.Errors));
 
-            if (cursor.Length > 0)
-            {
-                arguments.AddRange(["-f", "cursor=" + cursor]);
-            }
-
-            SessionOutput response = this._tools.GitHub(arguments: arguments, input: null);
-            TickBoardProjectsPage? page = response.Status == 0 ? TickBoardJson.ProjectsPage(response.Text) : null;
-
-            if (page is null)
-            {
-                this.WarnProjectsFailed(repository: repository, errors: ErrorSummary(response.Errors));
-
-                return false;
-            }
-
-            if (page.Project is not null || !page.HasNextPage || page.EndCursor.Length == 0)
-            {
-                project = page.Project;
-
-                return true;
-            }
-
-            cursor = page.EndCursor;
+            return false;
         }
+
+        if (found.Count > 1)
+        {
+            string message =
+                "Workflow project: more than one open 'Workflow' project is linked to "
+                + repository.RepoFull
+                + " - status updates disabled";
+            this._tools.Warn(message);
+
+            return false;
+        }
+
+        projectId = found.Count == 1 ? found[0] : null;
+
+        return true;
     }
 
     private void WarnProjectsFailed(TickRepository repository, string errors)
@@ -374,16 +236,16 @@ public sealed partial class TickWorkflowBoard : ITickBoard
         if (AuthFailure.IsMatch(errors))
         {
             this._tools.Warn(
-                "Workflow project: GraphQL auth failed for "
+                "Workflow project: the projects read was refused for "
                     + repository.RepoFull
-                    + " - run 'gh auth refresh -s project' on the host to enable Projects API access"
+                    + " - check the GitHub token the host gives the workflow MCP server"
             );
 
             return;
         }
 
         this._tools.Warn(
-            "Workflow project: GraphQL query failed for "
+            "Workflow project: the projects read failed for "
                 + repository.RepoFull
                 + (errors.Length > 0 ? " - " + errors : string.Empty)
                 + " - status updates disabled"
@@ -478,45 +340,6 @@ public sealed partial class TickWorkflowBoard : ITickBoard
             this.State.StatusFieldId = string.Empty;
             this.State.OptionIds.Clear();
         }
-    }
-
-    // _wf_conversion_failure_file
-    private static string ConversionFailureFile(TickRepository repository)
-    {
-        return repository.SessionBaseDir + "/board-conversion-failed";
-    }
-
-    private void RecordConversionFailure(TickRepository repository)
-    {
-        if (
-            !this._tools.WriteFile(
-                directory: repository.SessionBaseDir,
-                path: ConversionFailureFile(repository),
-                content: this._tools.Now().ToString(CultureInfo.InvariantCulture) + "\n"
-            )
-        )
-        {
-            this._tools.Warn("Workflow project: failed to record the conversion failure for " + repository.RepoFull);
-        }
-    }
-
-    // _wf_conversion_failed_recently: the marker's time within PROJECT_CACHE_TTL of now
-    private bool ConversionFailedRecently(TickRepository repository)
-    {
-        string? marker = this._tools.ReadFile(ConversionFailureFile(repository));
-
-        if (marker is null)
-        {
-            return false;
-        }
-
-        int newline = marker.IndexOf('\n', StringComparison.Ordinal);
-        string failedAt = (newline < 0 ? marker : marker[..newline]).Trim(' ', '\t');
-
-        return failedAt.Length > 0
-            && BashArithmetic.TryValue(value: Encoding.ASCII.GetBytes(failedAt), result: out long at)
-            && this.TryTtl(out long ttl)
-            && this._tools.Now() - at <= ttl;
     }
 
     // PROJECT_CACHE_TTL as a plain number; anything else fails the age checks, as bash's (( )) did

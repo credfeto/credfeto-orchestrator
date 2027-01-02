@@ -301,7 +301,6 @@ internal static class ToolCommands
         {
             return await RunGitHubApiAsync(
                 args: args,
-                input: input,
                 io: io,
                 httpClient: httpClient,
                 cancellationToken: cancellationToken
@@ -319,10 +318,9 @@ internal static class ToolCommands
         );
     }
 
-    // github-api: the GitHub calls oneshot made with gh, made by the tool itself (cfwf MCP server, else GitHub's API)
+    // github-api: the GitHub calls oneshot made with gh, and the board calls, all through the cfwf MCP server
     private static async Task<int> RunGitHubApiAsync(
         string[] args,
-        Stream input,
         ToolIo io,
         HttpClient httpClient,
         CancellationToken cancellationToken
@@ -330,36 +328,10 @@ internal static class ToolCommands
     {
         await using Stream output = io.Output();
         Func<string, string?> variable = io.Variable;
-        string? hostsPath = GhHostsFile.Path(variable);
-        string? hosts = hostsPath is null ? null : await ReadTextAsync(path: hostsPath, cancellationToken);
         GitHubApiCommandRunner runner = new(
-            api: new GitHubApiClient(httpClient: httpClient, settings: () =>
-                GitHubApiSettingsLoader.Load(environment: variable, readFile: path =>
-                    StringComparer.Ordinal.Equals(x: path, y: hostsPath) ? hosts : null
-                )
-            ),
             mcp: new McpToolCaller(httpClient: httpClient, settings: () => CfwfMcpSettingsLoader.Load(variable))
         );
 
-        return await runner.RunAsync(
-            args: args,
-            input: input,
-            output: output,
-            error: io.Error,
-            cancellationToken: cancellationToken
-        );
-    }
-
-    // A file's text, null when it cannot be read (gh's hosts.yml for the token fallback)
-    private static async ValueTask<string?> ReadTextAsync(string path, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await File.ReadAllTextAsync(path: path, cancellationToken: cancellationToken);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
+        return await runner.RunAsync(args: args, output: output, error: io.Error, cancellationToken: cancellationToken);
     }
 }
