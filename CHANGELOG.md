@@ -84,6 +84,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The development-full image build also probes zizmor, now that the tools image ships it (#2258)
 - .NET rewrite (#252): ORCHESTRATOR_DOTNET_RUN hands the tick to the tool run, which re-runs oneshot
 ### Fixed
+- An Issue's board card is set to Not Started only when it holds no status, never moved back (#2062)
 - .NET rewrite (#252): the here-string tests no longer depend on the host's pipe limits
 - oneshot: a version cache of 0 asks the feed, so the run tick retry is not a no-op (#2349)
 - oneshot decides who owns an open PR by its assignees alone, not by commit authors (#1745)

@@ -42,6 +42,15 @@ internal sealed class FakeTickBoard : ITickBoard
         return ValueTask.CompletedTask;
     }
 
+    public ValueTask StartIssueIfUnsetAsync(
+        TickRepository repository,
+        string number,
+        CancellationToken cancellationToken
+    )
+    {
+        return ValueTask.CompletedTask;
+    }
+
     public ValueTask SyncPullRequestFromLinkedIssuesAsync(
         TickRepository repository,
         string pullRequest,

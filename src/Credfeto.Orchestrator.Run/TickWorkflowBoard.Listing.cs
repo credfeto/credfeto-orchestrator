@@ -360,6 +360,17 @@ public sealed partial class TickWorkflowBoard
     // has no Status or one the board's options do not name), absent, or unknown when it cannot be read
     private (string Presence, string OptionId) ReadCard(TickRepository repository, string itemType, string itemId)
     {
+        (string presence, string status) = this.CardStatus(repository: repository, itemType: itemType, itemId: itemId);
+
+        return StringComparer.Ordinal.Equals(x: presence, y: PRESENT)
+            ? (PRESENT, this.State.OptionIds.GetValueOrDefault(key: status, defaultValue: string.Empty))
+            : (presence, string.Empty);
+    }
+
+    // The board-item-status read: present with its Status name (empty when it has none), absent, or unknown when it
+    // cannot be read
+    private (string Presence, string Status) CardStatus(TickRepository repository, string itemType, string itemId)
+    {
         SessionOutput read = this._tools.Tool([
             "github",
             "board-item-status",
@@ -392,6 +403,6 @@ public sealed partial class TickWorkflowBoard
             return (ABSENT, string.Empty);
         }
 
-        return (PRESENT, this.State.OptionIds.GetValueOrDefault(key: fields[1], defaultValue: string.Empty));
+        return (PRESENT, fields[1]);
     }
 }

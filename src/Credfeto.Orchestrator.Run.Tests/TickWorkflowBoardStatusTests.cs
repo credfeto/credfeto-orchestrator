@@ -9,7 +9,8 @@ namespace Credfeto.Orchestrator.Run.Tests;
 // The board's writes and reads in the tick (slice 128 of 128 of #252): the missing-board report once per repository,
 // status writes with and without a board, the plan-approval listing read once per repository, the card read on a
 // listing miss, and the PR's sync from its linked issues: forward only, never below Development, Not Started on first
-// touch of a PR that closes no issue, and nothing written over a card that could not be read
+// touch of a PR that closes no issue, and nothing written over a card that could not be read; an Issue set to Not
+// Started only when the board holds no status for it, never over one, and never when its card could not be read
 public sealed class TickWorkflowBoardStatusTests : TestBase
 {
     private const string ADD = "addProjectV2ItemById";
@@ -437,6 +438,130 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
         );
     }
 
+    [Fact]
+    public async Task AnIssueWithNoCardIsStartedAsync()
+    {
+        FakeTickBoardTools tools = BoardTools();
+        tools.OnTool(words: "github board-items", status: 0, output: string.Empty);
+        tools.OnTool(words: "github board-item-status", status: 0, output: TickBoards.Card(null));
+        TickWorkflowBoard board = await this.DiscoveredAsync(tools);
+
+        await this.StartIssueAsync(board);
+
+        AssertWritten(tools: tools, option: "o0", item: "I7");
+        Assert.Equal(
+            expected:
+            [
+                "github board-items --repo octo/widgets",
+                "github board-item-status --repo octo/widgets --issue 7",
+            ],
+            actual: tools.ToolCalls
+        );
+    }
+
+    [Fact]
+    public async Task AnIssueWhoseCardHasNoStatusIsStartedAsync()
+    {
+        FakeTickBoardTools tools = BoardTools();
+        tools.OnTool(words: "github board-items", status: 0, output: string.Empty);
+        tools.OnTool(words: "github board-item-status", status: 0, output: "present\t\n");
+        TickWorkflowBoard board = await this.DiscoveredAsync(tools);
+
+        await this.StartIssueAsync(board);
+
+        AssertWritten(tools: tools, option: "o0", item: "I7");
+    }
+
+    [Theory]
+    [InlineData("o0")]
+    [InlineData("o1")]
+    [InlineData("o2")]
+    [InlineData("o3")]
+    [InlineData("o8")]
+    public async Task AnIssueTheListingHoldsAtAStatusIsLeftAloneAsync(string option)
+    {
+        FakeTickBoardTools tools = BoardTools();
+        tools.OnTool(words: "github board-items", status: 0, output: TickBoards.Items((false, 7, option)));
+        TickWorkflowBoard board = await this.DiscoveredAsync(tools);
+
+        await this.StartIssueAsync(board);
+
+        AssertWritten(tools: tools, option: null, item: "I7");
+        Assert.Empty(tools.Calls);
+        Assert.Equal(expected: ["github board-items --repo octo/widgets"], actual: tools.ToolCalls);
+    }
+
+    [Theory]
+    [InlineData("o1")]
+    [InlineData("o2")]
+    [InlineData("o3")]
+    public async Task AnIssueWhoseOwnCardHoldsAStatusIsLeftAloneAsync(string option)
+    {
+        FakeTickBoardTools tools = BoardTools();
+        tools.OnTool(words: "github board-items", status: 1, output: string.Empty);
+        tools.OnTool(words: "github board-item-status", status: 0, output: TickBoards.Card(option));
+        TickWorkflowBoard board = await this.DiscoveredAsync(tools);
+
+        await this.StartIssueAsync(board);
+
+        AssertWritten(tools: tools, option: null, item: "I7");
+        Assert.Empty(tools.Calls);
+    }
+
+    [Fact]
+    public async Task AnIssueAtAStatusTheBoardsOptionsDoNotNameIsLeftAloneAsync()
+    {
+        FakeTickBoardTools tools = BoardTools();
+        tools.OnTool(words: "github board-items", status: 0, output: string.Empty);
+        tools.OnTool(words: "github board-item-status", status: 0, output: "present\tShipped\n");
+        TickWorkflowBoard board = await this.DiscoveredAsync(tools);
+
+        await this.StartIssueAsync(board);
+
+        Assert.Empty(tools.Calls);
+    }
+
+    [Theory]
+    [InlineData(1, "")]
+    [InlineData(0, "maybe\n")]
+    public async Task AnIssueWhoseCardCannotBeReadIsNotWrittenAsync(int status, string output)
+    {
+        FakeTickBoardTools tools = BoardTools();
+        tools.OnTool(words: "github board-items", status: 1, output: string.Empty);
+        tools.OnTool(words: "github board-item-status", status: status, output: output);
+        TickWorkflowBoard board = await this.DiscoveredAsync(tools);
+
+        await this.StartIssueAsync(board);
+
+        Assert.Empty(tools.Calls);
+        Assert.Contains(
+            "Workflow: could not read Issue #7's card - leaving its board status unchanged this tick",
+            tools.Infos,
+            StringComparer.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task AnIssueIsNotStartedWithoutABoardAsync()
+    {
+        FakeTickBoardTools tools = new();
+        TickWorkflowBoard board = new(tools: tools, settings: TickBoards.Settings());
+
+        await this.StartIssueAsync(board);
+
+        Assert.Empty(tools.Calls);
+        Assert.Empty(tools.ToolCalls);
+    }
+
+    private ValueTask StartIssueAsync(TickWorkflowBoard board)
+    {
+        return board.StartIssueIfUnsetAsync(
+            repository: TickBoards.Repository(),
+            number: "7",
+            cancellationToken: this.CancellationToken()
+        );
+    }
+
     // The board P1 from the cache, with the item reads and writes answered
     private static FakeTickBoardTools BoardTools()
     {
@@ -460,8 +585,8 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
         return board;
     }
 
-    // The PR's Status write with the option, or no write at all for null
-    private static void AssertWritten(FakeTickBoardTools tools, string? option)
+    // The item's Status write with the option (the PR's unless another item is named), or no write at all for null
+    private static void AssertWritten(FakeTickBoardTools tools, string? option, string item = "I12")
     {
         string[] writes = [.. tools.Calls.Where(static call => call.Contains(SET, StringComparison.Ordinal))];
 
@@ -474,7 +599,7 @@ public sealed class TickWorkflowBoardStatusTests : TestBase
 
         string write = Assert.Single(writes);
         Assert.EndsWith(
-            expectedEndString: "-f i=I12 -f f=F1 -f v=" + option,
+            expectedEndString: "-f i=" + item + " -f f=F1 -f v=" + option,
             actualString: write,
             StringComparison.Ordinal
         );
